@@ -9,8 +9,14 @@ interface Exam { id: string; name: string; at: number; }
 const KEY = 'nexus.countdown.exams';
 
 function load(): Exam[] {
-  const v = readJSON<Exam[]>(KEY, []);
-  return Array.isArray(v) ? v.filter((e) => typeof e.at === 'number') : [];
+  const v = readJSON<unknown>(KEY, []);
+  if (!Array.isArray(v)) return [];
+  // Nur bekannte Felder übernehmen; ungültige Einträge auslassen
+  return v.slice(0, 50).flatMap((e: unknown) => {
+    const x = e as Record<string, unknown> | null;
+    if (!x || typeof x.name !== 'string' || typeof x.at !== 'number' || !Number.isFinite(x.at)) return [];
+    return [{ id: typeof x.id === 'string' ? x.id.slice(0, 64) : crypto.randomUUID(), name: x.name.slice(0, 40), at: x.at }];
+  });
 }
 
 export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {

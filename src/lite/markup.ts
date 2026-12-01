@@ -1,54 +1,102 @@
-// Die leichte 2D-Ansicht als reines HTML. Wird beim Build in index.html geschrieben,
+// Die Projektansicht als reines HTML. Wird beim Build in index.html geschrieben,
 // funktioniert also auch ohne JavaScript und ohne WebGL. Keine DOM-Abhängigkeiten.
-import type { Project } from '../data/projects';
+// Alle Texte laufen durch esc(); Adressen kommen nur aus dem validierten Katalog.
+import type { Media, Project } from '../data/projects';
 import { STATUS_LABEL } from '../data/projects';
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+const KIND_LABEL: Record<Media['kind'], string> = {
+  ingame: 'Aufnahme aus dem Spiel',
+  screenshot: 'Bildschirmfoto der Anwendung',
+  render: 'Rendering in NEXUS',
+  replica: 'Nachbau für NEXUS'
+};
+
+function figure(m: Media, eager = false): string {
+  return `<figure class="lite-figure">
+        <img src="/${esc(m.src)}" alt="${esc(m.alt)}" width="${m.width}" height="${m.height}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">
+        <figcaption><span class="media-kind">${esc(KIND_LABEL[m.kind])}</span> ${esc(m.caption)}${m.license ? ` · Lizenz: ${esc(m.license)}` : ''}</figcaption>
+      </figure>`;
+}
+
+/** Fallstudie: nur bestätigte Felder erscheinen; fehlt alles, entfällt der Block */
+function caseStudy(p: Project): string {
+  const c = p.caseStudy;
+  const rows: [string, string | null][] = [
+    ['Aufgabe', c.task], ['Eigener Beitrag', c.role], ['Team', c.team],
+    ['Technische Entscheidung', c.decision], ['Ergebnis', c.result], ['Grenzen', c.limits]
+  ];
+  const filled = rows.filter((r): r is [string, string] => !!r[1]);
+  const evidence = c.evidence.map((e) => `<li><a href="${esc(e.url)}" rel="noopener">${esc(e.label)}</a></li>`).join('');
+  if (!filled.length && !evidence) return '';
+  return `<div class="lite-case">
+        ${filled.length ? `<dl class="spec">${filled.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}
+        ${evidence ? `<div class="lite-evidence"><span class="label">Belege</span><ul>${evidence}</ul></div>` : ''}
+      </div>`;
+}
 
 function project(p: Project, total: number): string {
   const repo = p.repo
     ? `<a class="lite-link" href="https://github.com/${esc(p.repo)}" rel="noopener">github.com/${esc(p.repo)}</a>`
     : '<span class="lite-hint">Kein öffentliches Repository hinterlegt</span>';
   return `
-    <article class="lite-project" id="${esc(p.id)}" tabindex="-1" aria-labelledby="t-${esc(p.id)}">
+    <article class="lite-project${p.featured ? ' is-featured' : ''}" id="${esc(p.id)}" tabindex="-1" aria-labelledby="t-${esc(p.id)}">
       <header class="lite-project-head">
-        <p class="lite-code"><span>R${esc(p.index)} / ${String(total).padStart(2, '0')}</span><span class="status status-${p.status}"><span class="status-mark"></span><span>${esc(STATUS_LABEL[p.status])}</span></span></p>
-        <h2 class="lite-name" id="t-${esc(p.id)}">${esc(p.name)}</h2>
+        <p class="lite-code"><span>R${esc(p.index)} / ${String(total).padStart(2, '0')}</span><span class="status status-${p.status}"><span class="status-mark" aria-hidden="true"></span><span>${esc(STATUS_LABEL[p.status])}</span></span></p>
+        <h3 class="lite-name" id="t-${esc(p.id)}">${esc(p.name)}</h3>
       </header>
-      ${p.image ? `<figure class="lite-figure"><img src="/${esc(p.image.src)}" alt="${esc(p.image.alt)}" width="${p.image.width}" height="${p.image.height}" loading="lazy" decoding="async"><figcaption>${esc(p.image.caption)}</figcaption></figure>` : ''}
+      ${p.media.map((m) => figure(m)).join('')}
       <p class="lite-summary">${esc(p.summary)}</p>
       <dl class="spec">
         <dt>Bereich</dt><dd>${esc(p.category)}</dd>
-        <dt>Stack</dt><dd><ul class="chips">${p.stack.map((s) => `<li class="chip">${esc(s)}</li>`).join('')}</ul></dd>
+        <dt>Projekt-Stack</dt><dd><ul class="chips">${p.stack.map((s) => `<li class="chip">${esc(s)}</li>`).join('')}</ul></dd>
+        <dt>Demo in NEXUS</dt><dd>${esc(p.demoTech.join(' · '))}</dd>
         <dt>Raum</dt><dd>${esc(p.room)}</dd>
       </dl>
-      <p class="lite-note"><strong>Demo in der Ausstellung:</strong> ${esc(p.demoNote)}</p>
+      ${caseStudy(p)}
+      <p class="lite-note"><strong>Was die Demo zeigt:</strong> ${esc(p.demoNote)}</p>
       <p class="lite-actions">${repo}<button type="button" class="btn lite-open" data-js-only data-room="${esc(p.id)}">Im 3D-Raum ansehen</button></p>
     </article>`;
 }
 
 export function liteMarkup(projects: Project[]): string {
+  const featured = projects.filter((p) => p.featured);
+  const rest = projects.filter((p) => !p.featured);
   return `
-  <main id="lite" class="lite" aria-label="Projektübersicht">
-    <div class="lite-bar"><span class="wordmark">NEXUS</span><span class="label">Portfolio · Liste</span></div>
+  <a class="skip-link" href="#projekte">Zum Inhalt springen</a>
+  <main id="lite" class="lite">
+    <div class="lite-bar"><span class="wordmark">NEXUS</span><span class="label">Portfolio</span></div>
     <header class="lite-hero">
-      <h1 class="lite-title" tabindex="-1">Softwareprojekte von Andrin</h1>
-      <p class="lite-lead">${projects.length} Projekte aus Game Development, Systems, Web und KI. Diese Ansicht benötigt keine 3D-Beschleunigung und eignet sich auch für schwächere Geräte. Die gleichen Projekte gibt es als begehbare Ausstellung mit bedienbaren Demos.</p>
-      <p class="lite-hero-actions" data-js-only>
-        <button type="button" class="btn btn-primary lite-3d">3D-Ausstellung öffnen</button>
-        <span class="lite-hint" id="lite-3d-note"></span>
-      </p>
+      <div class="lite-hero-text">
+        <h1 class="lite-title" tabindex="-1">Softwareprojekte von Andrin</h1>
+        <p class="lite-lead">${projects.length} Projekte aus Game Development, Systems, Web und KI. Diese Ansicht benötigt keine 3D-Beschleunigung und eignet sich auch für schwächere Geräte. Dieselben Projekte gibt es als begehbare 3D-Ausstellung mit bedienbaren Demos.</p>
+        <p class="lite-hero-actions">
+          <a class="btn" href="#projekte">Projekte ansehen</a>
+          <button type="button" class="btn btn-primary lite-3d" data-js-only>3D-Ausstellung betreten</button>
+        </p>
+        <p class="lite-hint" id="lite-3d-note" role="status"></p>
+        <noscript><p class="lite-hint">Die 3D-Ausstellung braucht JavaScript und WebGL 2. Alle Projektinformationen stehen auf dieser Seite.</p></noscript>
+      </div>
+      <figure class="lite-hero-media">
+        <img src="/images/entrance.webp" srcset="/images/entrance_sm.webp 800w, /images/entrance.webp 1600w" sizes="(max-width: 900px) 100vw, 55vw" width="1600" height="900" fetchpriority="high" decoding="async" alt="Eingang der NEXUS-Ausstellung in der Dämmerung: Sichtbetonfassade mit Wandstrahlern, Eingangsschild und Steg über ein Wasserbecken">
+        <figcaption><span class="media-kind">Rendering in NEXUS</span> Der Eingang der 3D-Ausstellung, Stufe Ultra.</figcaption>
+      </figure>
     </header>
-    <div class="lite-body">
+    <p class="lite-unknown" id="lite-unknown" role="status" hidden></p>
+    <div class="lite-body" id="projekte" tabindex="-1">
       <nav class="lite-nav" aria-label="Projekte">
         <span class="label">Index · ${projects.length} Projekte</span>
-        <ol>${projects.map((p) => `<li><a href="#${esc(p.id)}"><span class="lite-index">R${esc(p.index)}</span>${esc(p.name)}</a></li>`).join('')}</ol>
+        <ol>${projects.map((p) => `<li><a href="#${esc(p.id)}"><span class="lite-index">R${esc(p.index)}</span><span>${esc(p.name)}</span></a></li>`).join('')}</ol>
       </nav>
-      <div class="lite-list">${projects.map((p) => project(p, projects.length)).join('')}
+      <div class="lite-list">
+        ${featured.length ? `<section class="lite-section" aria-labelledby="sel-title"><h2 class="lite-section-title" id="sel-title">Ausgewählte Arbeiten</h2>${featured.map((p) => project(p, projects.length)).join('')}</section>` : ''}
+        <section class="lite-section" aria-labelledby="all-title"><h2 class="lite-section-title" id="all-title">Weitere Projekte</h2>${rest.map((p) => project(p, projects.length)).join('')}</section>
         <section class="lite-limits" aria-labelledby="lim-title">
           <h2 id="lim-title">Was echt ist und was nicht</h2>
           <ul>
             <li>Die Demos in der 3D-Ausstellung rechnen echt, aber nur lokal im Browser. Agenten, Server-Hardware und Arbeitsdauern sind simuliert.</li>
+            <li>Bilder sind beschriftet: «Rendering in NEXUS» ist eine Darstellung in dieser Website, keine Aufnahme aus dem Originalprojekt.</li>
             <li>Ein öffentliches Repository ist nur für Useless Mobs Reworked hinterlegt.</li>
             <li>Gerendert wird mit Three.js auf WebGL 2. WebGPU, Rust und WebAssembly sind noch nicht eingebaut.</li>
           </ul>

@@ -1,7 +1,36 @@
-// Projektdaten. Nur Fakten, die Andrin selbst genannt hat.
-// Unbekanntes bleibt `null` und wird in der Oberfläche als «unbekannt» angezeigt.
+// Projektkatalog: einzige Quelle für 2D-Ansicht, 3D-Panels und Adressen.
+// Nur Fakten, die Andrin selbst genannt hat oder die im Code nachweisbar sind.
+// Unbestätigte Angaben bleiben `null` und erscheinen öffentlich nicht.
 
 export type Status = 'dev' | 'experiment' | 'concept' | 'open';
+
+/** Art eines Mediums: echte Aufnahme, NEXUS-Rendering oder erklärender Nachbau */
+export type MediaKind = 'ingame' | 'screenshot' | 'render' | 'replica';
+
+export interface Media {
+  kind: MediaKind;
+  /** Pfad relativ zur Website, ohne Schema */
+  src: string;
+  width: number;
+  height: number;
+  alt: string;
+  caption: string;
+  /** Herkunft, z. B. «NEXUS-Rendering des Mod-Modells» */
+  origin: string;
+  license: string | null;
+}
+
+/** Fallstudie. Jedes Feld bleibt `null`, bis Andrin es bestätigt hat. */
+export interface CaseStudy {
+  task: string | null;
+  role: string | null;
+  team: string | null;
+  decision: string | null;
+  result: string | null;
+  limits: string | null;
+  /** Überprüfbare Belege; nur HTTPS-Adressen */
+  evidence: { label: string; url: string }[];
+}
 
 export interface Project {
   id: string;
@@ -10,7 +39,10 @@ export interface Project {
   room: string;
   category: string;
   status: Status;
+  /** Technologien des Originalprojekts */
   stack: string[];
+  /** Technologien der NEXUS-Demo (nicht des Originalprojekts) */
+  demoTech: string[];
   summary: string;
   /** owner/repo auf GitHub, falls bekannt */
   repo: string | null;
@@ -18,9 +50,30 @@ export interface Project {
   demoNote: string;
   /** Raum ohne Oberlicht (Schattentheater) */
   darkRoom?: boolean;
-  /** Bild für 2D-Ansicht und Panel; Pfad relativ zur Website */
-  image?: { src: string; alt: string; caption: string; width: number; height: number };
+  /** In der Übersicht als ausgewählte Arbeit hervorheben */
+  featured: boolean;
+  media: Media[];
+  caseStudy: CaseStudy;
 }
+
+type ProjectInput = Omit<Project, 'demoTech' | 'featured' | 'media' | 'caseStudy'> & Partial<Pick<Project, 'featured' | 'media' | 'caseStudy'>>;
+
+const EMPTY_CASE: CaseStudy = { task: null, role: null, team: null, decision: null, result: null, limits: null, evidence: [] };
+
+/** Was die jeweilige NEXUS-Demo technisch nutzt (aus dem Code von NEXUS, nicht aus den Originalprojekten) */
+const DEMO_TECH: Record<string, string[]> = {
+  umr: ['Three.js', 'Eigener Bedrock/GeckoLib-Loader'],
+  ferrum: ['Web Worker', 'Typed Arrays', 'GLSL'],
+  agentdock: ['Scheduler in TypeScript', 'GLSL'],
+  orbit: ['Canvas 2D', 'Three.js'],
+  server: ['First-Fit-Planer', 'InstancedMesh'],
+  countdown: ['Canvas 2D', 'localStorage'],
+  classroom: ['GLSL-Signalfeld'],
+  ml: ['Logistische Regression in TypeScript'],
+  cvp: ['InstancedMesh', 'GLSL'],
+  befund: ['Web Crypto (SHA-256)', 'localStorage'],
+  umbra: ['Shadow Mapping in Echtzeit']
+};
 
 export const STATUS_LABEL: Record<Status, string> = {
   dev: 'In Entwicklung',
@@ -29,7 +82,7 @@ export const STATUS_LABEL: Record<Status, string> = {
   open: 'Status offen'
 };
 
-export const PROJECTS: Project[] = [
+const RAW: ProjectInput[] = [
   {
     id: 'umr', index: '01', name: 'Useless Mobs Reworked', room: 'Creature Laboratory',
     category: 'Game Development & 3D Engineering', status: 'dev',
@@ -37,11 +90,14 @@ export const PROJECTS: Project[] = [
     summary: 'Minecraft-Mod, die bestehende Kreaturen mit eigenen Modellen, Animationen, Fähigkeiten und KI-Verhalten überarbeitet.',
     repo: 'AleksZyro/UMR-Useless-mobs-reworked-Mod',
     demoNote: 'Zu sehen ist das echte Modell aus der Mod (Corrupted Silverfish) mit seinen GeckoLib-Animationen, über einen eigenen Loader in Three.js dargestellt. Beleuchtung und Grösse weichen vom Spiel ab.',
-    image: {
-      src: 'images/umr_silverfish.webp', width: 1120, height: 630,
+    featured: true,
+    media: [{
+      kind: 'render', src: 'images/umr_silverfish.webp', width: 1120, height: 630,
       alt: 'Corrupted Silverfish aus Useless Mobs Reworked: segmentierter grauer Panzer mit pinken Kristallen und violetten Beinen',
-      caption: 'Corrupted Silverfish, das Mod-Modell aus UMR. Gerendert in NEXUS (Three.js), keine Aufnahme aus Minecraft.'
-    }
+      caption: 'Corrupted Silverfish, das Mod-Modell aus UMR. Gerendert in NEXUS (Three.js), keine Aufnahme aus Minecraft.',
+      origin: 'NEXUS-Rendering des Mod-Modells (Geometrie V07, Textur V06)', license: null
+    }],
+    caseStudy: { ...EMPTY_CASE, evidence: [{ label: 'Repository auf GitHub', url: 'https://github.com/AleksZyro/UMR-Useless-mobs-reworked-Mod' }] }
   },
   {
     id: 'ferrum', index: '02', name: 'Project Ferrum', room: 'Performance Core',
@@ -125,3 +181,11 @@ export const PROJECTS: Project[] = [
     darkRoom: true
   }
 ];
+
+export const PROJECTS: Project[] = RAW.map((p) => ({
+  ...p,
+  demoTech: DEMO_TECH[p.id] ?? [],
+  featured: p.featured ?? false,
+  media: p.media ?? [],
+  caseStudy: p.caseStudy ?? EMPTY_CASE
+}));

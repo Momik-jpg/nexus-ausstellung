@@ -20,13 +20,15 @@ const storedQuality = readString('nexus.quality');
 const qualityMode: QualityMode = storedQuality === 'auto' || (TIERS as string[]).includes(storedQuality ?? '') ? (storedQuality as QualityMode) : 'auto';
 const storedMotion = readString('nexus.motion');
 let reducedMotion = storedMotion ? storedMotion === 'reduced' : matchMedia('(prefers-reduced-motion: reduce)').matches;
-let view: View = readString('nexus.view') === 'lite' ? 'lite' : '3d';
+// Erstbesuch und alle ohne gespeicherte 3D-Wahl landen in der 2D-Ansicht; 3D ist eine bewusste Auswahl
+let view: View = readString('nexus.view') === '3d' ? '3d' : 'lite';
 let engine: Engine | null = null;
 let enginePromise: Promise<Engine | null> | null = null;
 let threeDFailed = false;
 
+const rawHash = (): string => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; } };
 const routeId = (): string | null => {
-  const id = decodeURIComponent(location.hash.slice(1));
+  const id = rawHash();
   return PROJECTS.some((p) => p.id === id) ? id : null;
 };
 
@@ -83,25 +85,34 @@ function show3D(roomId: string | null) {
   void loadEngine().then((e) => {
     if (!e || view !== '3d') return;
     e.setActive(true);
-    if (roomId) {
-      if (location.hash.slice(1) !== roomId) history.pushState(null, '', `#${roomId}`);
-      e.enter(roomId);
-    }
+    if (roomId && rawHash() !== roomId) history.pushState(null, '', `#${roomId}`);
+    // Direkt eintreten: das Intro ist hier kein zusätzlicher Pflichtschritt
+    e.enter(roomId);
   });
 }
 
-function on3DFailed(reason: string) {
-  threeDFailed = true;
+function on3DFailed(reason: string, retryable: boolean) {
   ui.failed(reason);
-  if (lite3dBtn) lite3dBtn.disabled = true;
-  if (lite3dNote) lite3dNote.textContent = `3D nicht verfügbar: ${reason}`;
-  html.classList.add('no-3d');
+  if (retryable) {
+    // Netzwerk- oder Versionsfehler: erneut versuchen erlauben, nichts dauerhaft sperren
+    enginePromise = null;
+    if (lite3dNote) lite3dNote.textContent = `${reason} Die Projektansicht funktioniert weiter.`;
+  } else {
+    threeDFailed = true;
+    if (lite3dBtn) lite3dBtn.disabled = true;
+    if (lite3dNote) lite3dNote.textContent = `3D nicht verfügbar: ${reason}`;
+    html.classList.add('no-3d');
+  }
   // Nicht speichern: beim nächsten Besuch soll 3D erneut versucht werden
   showLite(routeId(), false);
 }
 
 function loadEngine(): Promise<Engine | null> {
   enginePromise ??= import('./engine')
+    .catch((err: unknown) => {
+      // Der Engine-Chunk fehlt: meist ein alter Tab nach einem neuen Deployment oder kein Netz
+      throw Object.assign(new Error(String(err)), { chunk: true });
+    })
     .then((m) => m.startEngine({
       ui,
       canvas,
@@ -130,8 +141,16 @@ function loadEngine(): Promise<Engine | null> {
     })
     .catch((err: unknown) => {
       console.error(err);
-      const msg = err instanceof Error && /WebGL/i.test(err.message) ? 'Der Browser stellt kein WebGL 2 bereit.' : 'Die 3D-Szene konnte nicht gestartet werden.';
-      on3DFailed(msg);
+      if ((err as { chunk?: boolean }).chunk) {
+        on3DFailed('Die 3D-Dateien konnten nicht geladen werden. Vielleicht gibt es eine neuere Version der Seite oder keine Verbindung.', true);
+        ui.showNotice('Die 3D-Dateien konnten nicht geladen werden. Neu laden holt die aktuelle Version; lokal gespeicherte Daten bleiben erhalten.', [
+          { label: 'Seite neu laden', primary: true, run: () => location.reload() },
+          { label: 'Weiter in 2D', run: () => {} }
+        ]);
+      } else {
+        const webgl = err instanceof Error && /WebGL/i.test(err.message);
+        on3DFailed(webgl ? 'Der Browser stellt kein WebGL 2 bereit.' : 'Die 3D-Szene konnte nicht gestartet werden.', false);
+      }
       return null;
     });
   return enginePromise;
@@ -144,12 +163,20 @@ lite.querySelectorAll<HTMLButtonElement>('.lite-open').forEach((b) => b.addEvent
 // ---------- Browser-Zurück und Direktlinks ----------
 window.addEventListener('popstate', () => { if (view === '3d') engine?.route(routeId()); });
 
+// Unbekannte Projektadresse: verständlicher Hinweis statt stiller Startseite
+const unknownNote = document.getElementById('lite-unknown');
+const checkUnknown = () => {
+  const h = rawHash();
+  const unknown = h !== '' && !routeId() && !document.getElementById(h);
+  if (unknownNote) {
+    unknownNote.hidden = !unknown;
+    unknownNote.textContent = unknown ? `Kein Projekt mit der Adresse «#${h}» gefunden. Hier ist die Übersicht aller Projekte.` : '';
+  }
+};
+window.addEventListener('hashchange', checkUnknown);
+checkUnknown();
+
 // ---------- Start ----------
 // Wer 3D schon einmal gewählt hat, bekommt die Engine sofort; beim Erstbesuch lädt sie erst nach dem Klick.
 // So belastet die Startseite schwache Geräte nicht, bevor jemand 3D ausdrücklich will.
-const returning3D = readString('nexus.view') === '3d';
-if (view === '3d' && returning3D) void loadEngine();
-else if (view === '3d') {
-  const id = routeId();
-  ui.waiting(id ? PROJECTS.find((p) => p.id === id) ?? null : null);
-}
+if (view === '3d') void loadEngine();

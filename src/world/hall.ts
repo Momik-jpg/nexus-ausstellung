@@ -71,7 +71,7 @@ function roomSign(p: Project, total: number): THREE.MeshStandardMaterial {
   g.strokeStyle = 'rgba(255,255,255,0.12)';
   g.lineWidth = 2;
   g.strokeRect(1, 1, 1022, 318);
-  g.fillStyle = '#f0b44a';
+  g.fillStyle = '#ff9f57';
   g.fillRect(48, 52, 18, 18);
   g.font = '500 40px "IBM Plex Mono"';
   g.fillText(`R${p.index} / ${String(total).padStart(2, '0')}`, 84, 72);
@@ -150,7 +150,7 @@ function entrancePlaque(total: number): THREE.MeshStandardMaterial {
   const g = c.getContext('2d')!;
   g.fillStyle = '#121315'; g.fillRect(0, 0, 1280, 320);
   g.strokeStyle = 'rgba(255,255,255,0.14)'; g.lineWidth = 2; g.strokeRect(1, 1, 1278, 318);
-  g.fillStyle = '#f0b44a'; g.fillRect(56, 60, 22, 22);
+  g.fillStyle = '#ff9f57'; g.fillRect(56, 60, 22, 22);
   g.font = '500 44px "IBM Plex Mono"'; g.fillText('NEXUS', 100, 82);
   g.fillStyle = '#f3f4f6'; g.font = '600 84px "IBM Plex Sans"'; g.fillText('Softwareprojekte von Andrin', 54, 200);
   g.fillStyle = 'rgba(220,224,230,0.62)'; g.font = '400 36px "IBM Plex Mono"'; g.fillText(`AUSSTELLUNG · ${total} RÄUME · EINGANG`, 56, 266);

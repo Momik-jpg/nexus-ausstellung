@@ -61,7 +61,8 @@ export function light(pos: [number, number, number], target: [number, number, nu
 export function canvasScreen(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture } {
   const canvas = document.createElement('canvas');
   canvas.width = w; canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
+  // CPU-Canvas: das Hochladen in eine WebGL-Textur vermeidet so die teure Kopie aus einem GPU-Canvas
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   // Bildschirme werden oft neu gezeichnet: ohne Mipmaps spart jedes Hochladen die ganze Mip-Kette

@@ -454,10 +454,11 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   return {
     gpu,
     enter(roomId) {
+      const wasStarted = started;
       start();
       const i = roomId ? PROJECTS.findIndex((p) => p.id === roomId) : -1;
-      if (i >= 0) goTo(i, false);
-      else director.enterTour();
+      if (i >= 0) { if (i !== activeIndex) goTo(i, false); }
+      else if (!wasStarted) director.enterTour();
     },
     goTo: (i) => goTo(i),
     back: () => leaveRoom(),

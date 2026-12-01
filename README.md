@@ -7,7 +7,9 @@ Eine begehbare 3D-Ausstellung mit elf Softwareprojekten. Gebaut ist sie als Hall
 ```powershell
 npm install
 npm run dev      # http://localhost:5181
-npm run build    # Typprüfung + Produktionsbuild nach dist/
+npm test         # Datengrenzen (Befund-Import) und Projektkatalog
+npm run build    # Typprüfung + Tests + Katalogprüfung + Produktionsbuild nach dist/
+npm run preview  # Produktionsbuild mit denselben Sicherheitsheadern wie auf Vercel (Port 5182)
 ```
 
 ## Technik
@@ -32,6 +34,16 @@ npm run build    # Typprüfung + Produktionsbuild nach dist/
 - **Direktlinks:** `…/#umr`, `…/#ferrum` usw. öffnen den Raum oder springen in der 2D-Ansicht zum Projekt. Browser-Zurück führt aus dem Raum in die Halle.
 - **GitHub** (`src/services/github.ts`): Repository-Daten und die letzten Commits kommen live aus der öffentlichen API, 10 Minuten zwischengespeichert.
 - **Mobil:** Unten erscheint ein Sheet, die Projektleiste lässt sich wischen, und Spiele haben Touch-Steuerung. Ohne WebGL zeigt die Seite eine Textfassung.
+
+## Einstieg, Inhalte und Sicherheit
+
+- **Erstbesuch:** Wer noch nie 3D gewählt hat, landet in der Projektansicht (statisches HTML) mit dem vorgerenderten Ausstellungsbild. Vor der ausdrücklichen 3D-Auswahl werden weder die Engine geladen noch WebGL gestartet. Wer 3D wählt, wird gemerkt und bekommt beim nächsten Besuch direkt die Ausstellung; der Knopf «2D» setzt das zurück. Ein Fehler beim Start der 3D-Ansicht überschreibt die gespeicherte Wahl nicht.
+- **Projektkatalog** (`src/data/projects.ts`): einzige Quelle für Projektansicht, 3D-Panels und Adressen. Felder für Aufgabe, eigenen Beitrag, Team, technische Entscheidung, Ergebnis, Grenzen und Belege bleiben `null`, bis Andrin sie bestätigt; unbestätigte Felder erscheinen öffentlich nicht. Medien tragen Art (Aufnahme, Bildschirmfoto, NEXUS-Rendering, Nachbau), Herkunft, Alternativtext und Bildunterschrift. Projekttechnik und Demotechnik sind getrennte Felder.
+- **Katalogprüfung** (`src/data/validate.ts`): läuft bei jedem Build und bricht ihn ab bei doppelten Kennungen, fehlenden Alternativtexten oder Herkunftsangaben, fehlenden Mediendateien, unsicheren Pfaden oder Belegen ohne HTTPS.
+- **Befund-Import** (`src/exhibits/befund-store.ts`): Datei höchstens 1 MiB (geprüft vor dem Einlesen), höchstens 16 Versionen, höchstens 32 KiB UTF-8 je Version, gültige Zeitpunkte, Formatversion 1; das alte Format (reines Array) wird migriert. Nur bekannte Felder werden übernommen. Der neue Bestand wird vollständig vorbereitet und erst dann übernommen; ein ungültiger Import verändert nichts. Gespeicherte Daten durchlaufen denselben Validator, ungültige werden unter `nexus.befund.versions.rescue` aufbewahrt statt gelöscht. Beim Sichern wird geprüft, dass der Bestand als Export wieder importierbar bleibt. SHA-256 ist eine Prüfsumme, keine Verschlüsselung und kein Herkunftsnachweis.
+- **Sicherheitsheader** (`vercel.json`): Content-Security-Policy ohne `unsafe-inline` und ohne `unsafe-eval` (das Inline-Startskript ist per SHA-256 erlaubt; der Build prüft, dass der Hash noch stimmt), `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, eine Permissions-Policy ohne Kamera, Mikrofon und Standort. HSTS setzt Vercel. `npm run preview` sendet dieselben Header.
+- **Ausgabe:** Alle Texte werden als Text gesetzt (`textContent`) beziehungsweise im statischen HTML maskiert. Links aus der GitHub-API werden nur übernommen, wenn sie per HTTPS auf github.com zeigen; sonst gilt der Link aus dem Katalog.
+- **Fehlerfälle:** Fehlt der Engine-Chunk (alter Tab nach einem Deployment, kein Netz), bleibt die Projektansicht nutzbar, ein Hinweis bietet «Seite neu laden» an, und 3D kann erneut versucht werden. Unbekannte Projektadressen (`#…`) zeigen einen Hinweis über der Übersicht.
 
 ## Die Räume
 
@@ -58,15 +70,17 @@ npm run build    # Typprüfung + Produktionsbuild nach dist/
 - WebGPU ist nicht eingebaut. Die eigenen Shader sind GLSL-`ShaderMaterial`s und der Postprocessing-Stack ist WebGL-only; für den WebGPU-Renderer von Three.js müssten sie in TSL neu geschrieben werden.
 - KTX2 ist nicht eingesetzt; die Texturen sind WebP (kleiner als JPG, aber auf der GPU unkomprimiert). Meshopt bringt nichts, weil es keine Modelldateien gibt. Vorberechnete Beleuchtung gibt es nicht; Stufe Niedrig verzichtet stattdessen auf Schatten und nutzt nur Umgebungs- und Pool-Licht.
 - Mehr als die Bildwiederholrate des Monitors (meist 60 Hz) ist im Browser nicht möglich, 120 fps also nur auf 120-Hz-Bildschirmen.
-- Messwerte (1. Dezember 2026, Chrome sichtbar, Intel Iris Xe, 1440 × 900, Dev-Server, Median über 5 Sekunden, nachdem alle Räume gebaut waren):
+- Messwerte Produktionsbuild (1. Dezember 2026, `vite preview` mit Sicherheitsheadern, Chrome sichtbar, Intel Iris Xe, 60-Hz-Anzeige, 1440 × 900, Pixelfaktor 1, Netzbetrieb nicht dokumentiert; je 30 Sekunden nach einer Aufwärmrunde durch alle Räume, Bildzeiten aus `requestAnimationFrame`):
 
-  | Stufe | Halle (vorne / hinten) | Räume |
-  |---|---|---|
-  | Niedrig | 58 / 60 fps | Orbit 50, UMR 58, Ferrum 58 fps |
-  | Mittel | 41 / 60 fps | Orbit 45, UMR 53, Ferrum 46 fps |
-  | Hoch | 14 / 29 fps | Orbit 21, UMR 24, Ferrum 23 fps |
-  | Ultra | 9 / 18 fps | nicht gemessen |
+  | Stufe | Ort | Median | p95 | Bilder > 50 ms |
+  |---|---|---|---|---|
+  | Niedrig | Orbit-Raum | 60 fps | 16,9 ms | 0 |
+  | Niedrig | Halle | 60 fps | 19,4 ms | 0 |
+  | Mittel | Orbit-Raum | 60 fps | 17,0 ms | 0 |
+  | Mittel | Halle | 30 fps | 33,8 ms | 15 |
+  | Niedrig | UMR-Raum (vor der Canvas-Korrektur) | 60 fps | 16,8 ms | 0 |
 
-  Hoch und Ultra sind für stärkere Grafikkarten gedacht; die Automatik wählt sie auf einer Iris Xe nicht und stuft innerhalb weniger Sekunden ab. Die Werte schwanken zwischen Läufen um etwa ±5 fps (Laptop, Wärme). Safari, Firefox und echte Mobilgeräte sind nicht getestet.
-- Gemessene Engpässe und was dagegen getan wurde: Die Bodenspiegelung halbierte auf Hoch die Bildrate (jetzt nur Ultra), GTAO rechnet in halber Auflösung, das Hochladen der Orbit-Spieltextur kostete rund die Hälfte der Bildrate im Raum (jetzt 75 % Auflösung, kein Mipmapping, seltener neu gezeichnet), die Umbra-Lampe warf ihren Schatten auch ausserhalb des Raums (jetzt nur im Raum), und im Raum werden nur noch der eigene und der gegenüberliegende Raum gezeichnet.
+  Je Konfiguration ein Durchlauf von 30 Sekunden, nicht drei von 60 Sekunden; die Werte sind deshalb Hinweise, keine Abnahme. Mittel ist in der Halle auf der Iris Xe GPU-begrenzt, die Automatik senkt dort Auflösung oder Stufe. Ältere Dev-Server-Werte für Hoch: Halle 14 bis 29 fps, Räume 21 bis 24 fps.
+- Ressourcen: Nach einer Aufwärmrunde blieben über vier weitere Runden durch alle Räume Geometrien (499), Texturen (40), Shaderprogramme (178) und DOM-Knoten konstant; der JavaScript-Heap schwankte zwischen 24 und 34 MB ohne Anstieg. Gefordert sind zehn Runden; gebaute Räume werden absichtlich nicht freigegeben (höchstens elf).
+- Gemessene Engpässe und was dagegen getan wurde: Das Hochladen von Canvas-Texturen aus einem GPU-Canvas erzeugte regelmässige Ruckler von 50 ms (Orbit, Mittel: p95 50 ms); mit CPU-Canvas (`willReadFrequently`) sank das p95 auf 17 ms. Die Bodenspiegelung halbierte auf Hoch die Bildrate (jetzt nur Ultra), GTAO rechnet in halber Auflösung, das Hochladen der Orbit-Spieltextur kostete rund die Hälfte der Bildrate im Raum (jetzt 75 % Auflösung, kein Mipmapping, seltener neu gezeichnet), die Umbra-Lampe warf ihren Schatten auch ausserhalb des Raums (jetzt nur im Raum), und im Raum werden nur noch der eigene und der gegenüberliegende Raum gezeichnet.
 - Der Ferrum-Benchmark kam in Chromium auf 0,60× (die Objekte waren schneller als die Typed Arrays). Die App zeigt das Ergebnis so an, wie es gemessen wurde.

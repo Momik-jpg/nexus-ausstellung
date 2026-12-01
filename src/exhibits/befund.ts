@@ -3,11 +3,12 @@ import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, contactShadow, damp, emissive, light, mesh, box } from './kit';
 import { button, el, group, list, note, row } from '../ui/controls';
-import { readJSON, STORAGE_FAILED, write } from '../core/storage';
+import { readString, write } from '../core/storage';
+import { checkVersions, LIMITS, serializeExport, utf8Bytes, type Version } from './befund-store';
 
-interface Version { id: string; at: number; hash: string; content: string; }
 const KEY = 'nexus.befund.versions';
-const MAX = 16;
+const RESCUE_KEY = 'nexus.befund.versions.rescue';
+const MAX = LIMITS.versions;
 
 async function sha256(text: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -18,8 +19,27 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   const { mats } = env;
   const root = new THREE.Group();
   let versions: Version[] = [];
-  versions = readJSON<Version[]>(KEY, []);
-  if (!Array.isArray(versions)) versions = [];
+  let storageNote: string | null = null;
+  // Gespeicherte Daten mit demselben Validator prüfen wie Importe; Ungültiges zur Rettung aufbewahren statt löschen
+  {
+    const raw = readString(KEY);
+    if (raw !== null) {
+      let parsed: unknown = null;
+      try { parsed = JSON.parse(raw); } catch { /* unten als ungültig behandelt */ }
+      const res = checkVersions(parsed);
+      if (res.ok) {
+        const stored = Array.isArray(parsed) ? (parsed as Partial<Version>[]) : [];
+        versions = res.versions.map((v, i) => ({
+          id: typeof stored[i]?.id === 'string' ? (stored[i].id as string) : crypto.randomUUID(),
+          at: v.at, content: v.content,
+          hash: typeof stored[i]?.hash === 'string' && /^[0-9a-f]{64}$/.test(stored[i].hash as string) ? (stored[i].hash as string) : ''
+        }));
+      } else {
+        if (readString(RESCUE_KEY) === null) write(RESCUE_KEY, raw);
+        storageNote = `Gespeicherte Versionen waren ungültig (${res.error}) und wurden unverändert unter «${RESCUE_KEY}» aufbewahrt.`;
+      }
+    }
+  }
 
   // Archivregal: Stahlrahmen mit Glasschubladen
   const RX = 0, RZ = -6.6;
@@ -101,7 +121,10 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   let area: HTMLTextAreaElement | null = null;
   let listEl: HTMLOListElement | null = null;
 
-  const persist = () => { if (!write(KEY, versions)) env.toast(STORAGE_FAILED); };
+  /** @returns false, wenn der Browser nicht dauerhaft speichern konnte */
+  const persist = (next: Version[]): boolean => write(KEY, next);
+  // Fehlende Prüfsummen (alte Daten) nachrechnen
+  void Promise.all(versions.map(async (v) => { if (!v.hash) v.hash = await sha256(v.content); })).then(() => sync());
   const sync = () => {
     plates.forEach((p, i) => {
       p.mesh.visible = i < versions.length;
@@ -131,12 +154,17 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
 
   const saveVersion = async () => {
     const content = area?.value ?? '';
+    if (utf8Bytes(content) > LIMITS.contentBytes) { env.toast(`Zu gross: höchstens ${LIMITS.contentBytes / 1024} KiB pro Version.`); return; }
     const hash = await sha256(content);
     if (versions.at(-1)?.hash === hash) { env.toast('Keine Änderung seit der letzten Version'); return; }
-    versions.push({ id: crypto.randomUUID(), at: Date.now(), hash, content });
-    if (versions.length > MAX) versions.shift();
+    const next = [...versions, { id: crypto.randomUUID(), at: Date.now(), hash, content }];
+    if (next.length > MAX) next.shift();
+    // Jeder Bestand muss als Export wieder importierbar bleiben
+    if (utf8Bytes(serializeExport(next)) > LIMITS.fileBytes) { env.toast('Nicht gesichert: Der Gesamtbestand würde das Export-Limit von 1 MiB überschreiten.'); return; }
+    const stored = persist(next);
+    versions = next;
     selected = versions.at(-1)!.id;
-    persist();
+    env.toast(stored ? 'Version gesichert (lokal in diesem Browser)' : 'Nur für diese Sitzung gesichert: Der Browser erlaubt keinen dauerhaften Speicher.');
     sync();
   };
 
@@ -165,12 +193,18 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
       button(r, 'Version sichern', () => { void saveVersion(); }, 'primary');
       button(r, 'Alle löschen', () => {
         if (!confirm('Alle lokal gespeicherten Versionen löschen? Das kann nicht rückgängig gemacht werden.')) return;
-        versions = []; selected = null; persist(); sync();
+        if (!persist([])) env.toast('Löschen konnte nicht gespeichert werden; nach dem Neuladen sind die Versionen wieder da.');
+        versions = []; selected = null; sync();
       });
+      const size = el('p', 'tiny');
+      const updateSize = () => { size.textContent = `${(utf8Bytes(area!.value) / 1024).toFixed(1)} von ${LIMITS.contentBytes / 1024} KiB · höchstens ${MAX} Versionen`; };
+      area.addEventListener('input', updateSize);
+      updateSize();
+      g.append(size);
       const io = row(host);
       button(io, 'Exportieren', () => {
         if (!versions.length) { env.toast('Noch keine Version zum Exportieren'); return; }
-        const url = URL.createObjectURL(new Blob([JSON.stringify(versions, null, 2)], { type: 'application/json' }));
+        const url = URL.createObjectURL(new Blob([serializeExport(versions)], { type: 'application/json' }));
         const a = el('a'); a.href = url; a.download = 'nexus-befund-versionen.json'; a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       });
@@ -179,24 +213,27 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
         const f = file.files?.[0];
         file.value = '';
         if (!f) return;
-        try {
-          const data = JSON.parse(await f.text()) as Version[];
-          const ok = Array.isArray(data) && data.every((v) => typeof v.content === 'string' && typeof v.at === 'number');
-          if (!ok) throw new Error();
-          // Hash beim Import neu berechnen, statt der Datei zu glauben
-          const checked: Version[] = [];
-          for (const v of data.slice(-MAX)) checked.push({ id: crypto.randomUUID(), at: v.at, content: v.content, hash: await sha256(v.content) });
-          versions = checked;
-          selected = versions.at(-1)?.id ?? null;
-          if (area) area.value = versions.at(-1)?.content ?? '';
-          persist(); sync();
-          env.toast(`${versions.length} Versionen importiert`);
-        } catch { env.toast('Die Datei ist kein gültiger Versionsexport'); }
+        // Grösse prüfen, bevor die Datei gelesen wird
+        if (f.size > LIMITS.fileBytes) { env.toast(`Datei zu gross (${(f.size / 1024 / 1024).toFixed(1)} MiB); erlaubt ist höchstens 1 MiB. Bestehende Versionen bleiben unverändert.`); return; }
+        let parsed: unknown;
+        try { parsed = JSON.parse(await f.text()); } catch { env.toast('Die Datei ist kein gültiges JSON. Bestehende Versionen bleiben unverändert.'); return; }
+        const res = checkVersions(parsed);
+        if (!res.ok) { env.toast(`${res.error} Bestehende Versionen bleiben unverändert.`); return; }
+        // Erst den vollständigen neuen Bestand vorbereiten; Prüfsummen neu berechnen, statt der Datei zu glauben
+        const next: Version[] = [];
+        for (const v of res.versions) next.push({ id: crypto.randomUUID(), at: v.at, content: v.content, hash: await sha256(v.content) });
+        const stored = persist(next);
+        versions = next;
+        selected = versions.at(-1)?.id ?? null;
+        if (area) { area.value = versions.at(-1)?.content ?? ''; area.dispatchEvent(new Event('input')); }
+        sync();
+        env.toast(stored ? `${versions.length} Versionen importiert` : `${versions.length} Versionen nur für diese Sitzung übernommen: dauerhaftes Speichern ist hier nicht möglich.`);
       });
       button(io, 'Importieren', () => file.click());
       io.append(file);
       listEl = list(host, 'ctl-items');
-      note(host, 'Jede Version bekommt einen SHA-256-Hash und wird lokal in deinem Browser gespeichert (höchstens 16). Befund selbst nutzt Firebase, mit dem diese Demo nicht verbunden ist.');
+      if (storageNote) note(host, storageNote);
+      note(host, 'Jede Version bekommt eine SHA-256-Prüfsumme und wird lokal in deinem Browser gespeichert. Die Prüfsumme verschlüsselt nichts und belegt keine Urheberschaft. Befund selbst nutzt Firebase, mit dem diese Demo nicht verbunden ist.');
       sync();
     }
   };

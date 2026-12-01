@@ -3,6 +3,12 @@ import { fetchRepo, GitHubError, readCached, relTime, type RepoInfo } from '../s
 import { TIER_LABEL, type FrameStats, type QualityMode, type Tier } from '../core/quality';
 import { isTouchDevice } from '../core/quality';
 import { el } from './controls';
+import { isSafeHttpsUrl } from '../data/validate';
+
+/** Links aus der GitHub-API nur übernehmen, wenn sie wirklich auf github.com zeigen */
+function githubHref(url: string, fallback: string): string {
+  return isSafeHttpsUrl(url) && new URL(url).hostname === 'github.com' ? url : fallback;
+}
 
 export type QualityChoice = QualityMode | 'lite';
 
@@ -361,19 +367,21 @@ export class UI {
     head.append(meta, h2);
     const summary = el('p', 'panel-summary', p.summary);
     let figure: HTMLElement | null = null;
-    if (p.image) {
+    const m = p.media[0];
+    if (m) {
       figure = el('figure', 'panel-figure');
       const img = el('img');
-      img.src = `${import.meta.env.BASE_URL}${p.image.src}`;
-      img.alt = p.image.alt; img.width = p.image.width; img.height = p.image.height; img.loading = 'lazy'; img.decoding = 'async';
-      figure.append(img, el('figcaption', '', p.image.caption));
+      img.src = `${import.meta.env.BASE_URL}${m.src}`;
+      img.alt = m.alt; img.width = m.width; img.height = m.height; img.loading = 'lazy'; img.decoding = 'async';
+      figure.append(img, el('figcaption', '', m.caption));
     }
     const stackList = el('ul', 'chips');
     p.stack.forEach((s) => stackList.append(el('li', 'chip', s)));
     const spec = el('dl', 'spec');
     const specRow = (k: string, v: string | HTMLElement) => { const dd = el('dd'); dd.append(v); spec.append(el('dt', '', k), dd); };
     specRow('Bereich', p.category);
-    specRow('Stack', stackList);
+    specRow('Projekt-Stack', stackList);
+    specRow('Demo in NEXUS', p.demoTech.join(' · '));
     specRow('Raum', p.room);
     const stack = spec;
 
@@ -459,7 +467,7 @@ export class UI {
   private renderRepo(host: HTMLElement, r: RepoInfo, stale: boolean) {
     host.replaceChildren();
     const a = el('a', 'gh-repo', r.fullName);
-    a.href = r.url; a.target = '_blank'; a.rel = 'noopener';
+    a.href = githubHref(r.url, `https://github.com/${r.fullName}`); a.target = '_blank'; a.rel = 'noopener';
     const facts = el('dl', 'readouts');
     const fact = (k: string, v: string) => { const d = el('div', 'readout'); d.append(el('dt', '', k), el('dd', '', v)); facts.append(d); };
     fact('Letzter Push', relTime(r.pushedAt));
@@ -472,7 +480,7 @@ export class UI {
       for (const c of r.commits) {
         const li = el('li');
         const link = el('a', 'commit-sha', c.sha);
-        link.href = c.url; link.target = '_blank'; link.rel = 'noopener';
+        link.href = githubHref(c.url, a.href); link.target = '_blank'; link.rel = 'noopener';
         li.append(link, el('span', 'commit-msg', c.message), el('span', 'commit-date', c.date ? relTime(c.date) : ''));
         ol.append(li);
       }

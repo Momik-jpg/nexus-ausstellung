@@ -6,22 +6,28 @@
   <meta name="theme-color" content="#0b0b0c">
   <title>NEXUS – Softwareprojekte von Andrin</title>
   <meta name="description" content="Elf Softwareprojekte von Andrin: als leichte Projektübersicht oder als begehbare 3D-Ausstellung mit bedienbaren Demos.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://nexus-sigma-beige.vercel.app/">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://nexus-sigma-beige.vercel.app/">
+  <meta property="og:image" content="https://nexus-sigma-beige.vercel.app/images/entrance.webp">
+  <meta property="og:image:width" content="1600">
+  <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="Eingang der NEXUS-Ausstellung in der Dämmerung">
+  <meta name="twitter:card" content="summary_large_image">
   <meta property="og:title" content="NEXUS – Softwareprojekte von Andrin">
   <meta property="og:description" content="Elf Softwareprojekte als Übersicht oder als begehbare 3D-Ausstellung mit bedienbaren Demos.">
   <script>
     // Ansicht vor dem ersten Zeichnen festlegen, damit nichts aufblitzt
     (function () {
-      var v = '3d';
-      try { if (localStorage.getItem('nexus.view') === 'lite') v = 'lite'; } catch (e) {}
+      var v = 'lite';
+      try { if (localStorage.getItem('nexus.view') === '3d') v = '3d'; } catch (e) {}
       document.documentElement.className = 'js view-' + v;
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <!-- Schriften blockieren das erste Zeichnen nicht; bis sie da sind, gelten die Ersatzschriften -->
-  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap"></noscript>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap">
 </head>
 <body>
   <canvas id="gl" aria-label="3D-Ausstellung" role="img"></canvas>
