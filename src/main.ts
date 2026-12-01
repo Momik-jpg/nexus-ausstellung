@@ -52,17 +52,17 @@ ui.setQualityChoice(qualityMode);
 let currentQuality: QualityMode = qualityMode;
 const qualityModeNow = () => currentQuality;
 
-function setView(v: View) {
+function setView(v: View, persist = true) {
   view = v;
   html.classList.toggle('view-lite', v === 'lite');
   html.classList.toggle('view-3d', v === '3d');
-  write('nexus.view', v);
+  if (persist) write('nexus.view', v);
 }
 
-function showLite(focusId: string | null = routeId()) {
-  setView('lite');
+function showLite(focusId: string | null = routeId(), persist = true) {
+  setView('lite', persist);
   engine?.setActive(false);
-  const target = (focusId && document.getElementById(focusId)) || lite.querySelector<HTMLElement>('.lite-word');
+  const target = (focusId && document.getElementById(focusId)) || lite.querySelector<HTMLElement>('.lite-title');
   if (focusId && target) target.scrollIntoView({ block: 'start' });
   else window.scrollTo(0, 0);
   target?.setAttribute('tabindex', '-1');
@@ -89,7 +89,8 @@ function on3DFailed(reason: string) {
   if (lite3dBtn) lite3dBtn.disabled = true;
   if (lite3dNote) lite3dNote.textContent = `3D nicht verfügbar: ${reason}`;
   html.classList.add('no-3d');
-  showLite();
+  // Nicht speichern: beim nächsten Besuch soll 3D erneut versucht werden
+  showLite(routeId(), false);
 }
 
 function loadEngine(): Promise<Engine | null> {

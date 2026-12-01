@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { damp, emissive, light, mesh, plinth } from './kit';
-import { segmented, slider } from '../ui/controls';
+import { damp, emissive, light, mesh, plinth, box } from './kit';
+import { note, segmented, slider } from '../ui/controls';
+import { loadBedrock, type BedrockRig } from './bedrock';
 
 type Anim = 'idle' | 'walk' | 'attack';
 type View = 'material' | 'wire' | 'bones';
@@ -44,7 +45,7 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   ring.position.y = 0.065;
   turntable.add(ring);
   for (let i = 0; i < 3; i++) {
-    const pane = mesh(new THREE.BoxGeometry(2.2, 4.2, 0.04), mats.frostedGlass, false);
+    const pane = mesh(box(2.2, 4.2, 0.04), mats.frostedGlass, false);
     pane.position.set(-2.6 + i * 2.6, 2.1, -9.4 + Math.abs(i - 1) * 0.5);
     pane.rotation.y = (i - 1) * -0.25;
     root.add(pane);
@@ -53,11 +54,11 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
     root.add(edge);
   }
   // Werkbank mit Messwerkzeugen
-  const bench = mesh(new THREE.BoxGeometry(2.6, 0.06, 0.8), mats.blackMetal);
+  const bench = mesh(box(2.6, 0.06, 0.8), mats.blackMetal);
   bench.position.set(4.3, 0.92, -7.6);
   root.add(bench);
   for (const x of [3.1, 5.5]) {
-    const leg = mesh(new THREE.BoxGeometry(0.05, 0.9, 0.7), mats.metal);
+    const leg = mesh(box(0.05, 0.9, 0.7), mats.metal);
     leg.position.set(x, 0.45, -7.6);
     root.add(leg);
   }
@@ -122,20 +123,57 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   turntable.add(bones);
   const boneMat = new THREE.LineBasicMaterial({ color: 0xbfb3ff, depthTest: false, transparent: true });
   const jointMat = new THREE.MeshBasicMaterial({ color: 0xd9d2ff, depthTest: false, transparent: true });
-  const joints = [rig, body, neck, tail, ...legs];
-  const jointMeshes = joints.map(() => {
-    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.045), jointMat);
-    m.renderOrder = 20;
-    bones.add(m);
-    return m;
-  });
-  const pairs: [THREE.Object3D, THREE.Object3D][] = [[rig, body], [body, neck], [body, tail], ...legs.map((l) => [body, l] as [THREE.Object3D, THREE.Object3D])];
-  const lineGeo = new THREE.BufferGeometry();
-  lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pairs.length * 6), 3));
+  let joints: THREE.Object3D[] = [];
+  let jointMeshes: THREE.Mesh[] = [];
+  let pairs: [THREE.Object3D, THREE.Object3D][] = [];
+  let lineGeo = new THREE.BufferGeometry();
   const lines = new THREE.LineSegments(lineGeo, boneMat);
   lines.renderOrder = 20;
   lines.frustumCulled = false;
   bones.add(lines);
+  const setSkeleton = (j: THREE.Object3D[], pr: [THREE.Object3D, THREE.Object3D][], jointSize: number) => {
+    jointMeshes.forEach((m) => { bones.remove(m); m.geometry.dispose(); });
+    joints = j;
+    pairs = pr;
+    jointMeshes = j.map(() => {
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(jointSize), jointMat);
+      m.renderOrder = 20;
+      bones.add(m);
+      return m;
+    });
+    lineGeo.dispose();
+    lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pr.length * 6), 3));
+    lines.geometry = lineGeo;
+  };
+  setSkeleton([rig, body, neck, tail, ...legs], [[rig, body], [body, neck], [body, tail], ...legs.map((l) => [body, l] as [THREE.Object3D, THREE.Object3D])], 0.045);
+
+  // ---------- Echtes Modell aus der Mod ----------
+  // Corrupted Silverfish: Geometrie V07, Textur V06, Animationen V08 (aus dem aktiven UMR-Worktree kopiert)
+  let real: BedrockRig | null = null;
+  const animName: Record<Anim, string> = { idle: 'idle', walk: 'walk', attack: 'attack' };
+  const modelDir = `${import.meta.env.BASE_URL}models/umr/`;
+  loadBedrock(`${modelDir}silverfish_v07.geo.json`, `${modelDir}silverfish_v06.png`, `${modelDir}silverfish_v08.animation.json`)
+    .then((r) => {
+      real = r;
+      // Auf den Drehteller einpassen: im Spiel knapp einen Block lang, hier vergrössert
+      const holder = new THREE.Group();
+      holder.add(r.root);
+      const bb = new THREE.Box3().setFromObject(r.root);
+      const size = bb.getSize(new THREE.Vector3());
+      const k = 2.3 / Math.max(size.x, size.z);
+      holder.scale.setScalar(k);
+      holder.position.y = 0.065 - bb.min.y * k;
+      turntable.add(holder);
+      rig.visible = false;
+      allMats.push(r.material);
+      r.material.wireframe = view === 'wire';
+      r.material.transparent = view === 'bones';
+      r.material.opacity = view === 'bones' ? 0.35 : 1;
+      setSkeleton(r.bones.map((b) => b.group), r.bones.filter((b) => b.parent).map((b) => [b.parent!.group, b.group] as [THREE.Object3D, THREE.Object3D]), 0.03);
+      r.play(animName[anim]);
+    })
+    .catch((e) => console.warn('UMR-Modell nicht geladen, Würfel-Nachbau bleibt', e));
 
   let anim: Anim = 'idle';
   let view: View = 'material';
@@ -157,6 +195,11 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       if (spin) turntable.rotation.y += dt * 0.25;
       phase += dt * speed;
       const p = phase;
+      if (real) {
+        real.update(dt * speed);
+        if (bones.visible) syncBones();
+        return;
+      }
       // Grundhaltung zurücksetzen
       body.position.y = 0.78; body.rotation.set(0, 0, 0); neck.rotation.set(0, 0, 0);
       if (anim === 'idle') {
@@ -196,7 +239,27 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       }
       if (anim !== 'attack') { neck.position.z = 0.68; tail.rotation.x = 0; spines.forEach((s) => (s.scale.y = 1)); }
 
-      if (bones.visible) {
+      if (bones.visible) syncBones();
+    },
+    buildControls(host) {
+      segmented<Anim>(host, 'Animation', [
+        { value: 'idle', label: 'Ruhe' }, { value: 'walk', label: 'Laufen' }, { value: 'attack', label: 'Angriff' }
+      ], anim, (v) => { anim = v; phase = 0; real?.play(animName[v]); });
+      segmented<View>(host, 'Ansicht', [
+        { value: 'material', label: 'Textur' }, { value: 'wire', label: 'Drahtgitter' }, { value: 'bones', label: 'Knochen' }
+      ], view, (v) => {
+        view = v;
+        for (const m of allMats) { m.wireframe = v === 'wire'; m.transparent = v === 'bones'; m.opacity = v === 'bones' ? 0.35 : 1; m.needsUpdate = true; }
+        bones.visible = v === 'bones';
+      });
+      segmented<'on' | 'off'>(host, 'Drehteller', [{ value: 'on', label: 'Dreht' }, { value: 'off', label: 'Steht' }], spin ? 'on' : 'off', (v) => { spin = v === 'on'; });
+      slider(host, 'Tempo', 0.2, 2, 0.05, speed, (v) => { speed = v; }, (v) => `${v.toFixed(2)}×`);
+      note(host, real
+        ? `Echtes Mod-Modell: ${real.bones.length} Knochen, ${real.cubeCount} Würfel, Animationen aus der GeckoLib-Datei. Gerendert mit einem eigenen Bedrock-Loader für Three.js, grösser als im Spiel.`
+        : 'Das Mod-Modell lädt noch oder ist nicht verfügbar; zu sehen ist ein Würfel-Nachbau.');
+    }
+  };
+  function syncBones() {
         turntable.updateMatrixWorld(true);
         joints.forEach((j, i) => {
           j.getWorldPosition(tmp);
@@ -209,22 +272,6 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
           b.getWorldPosition(tmp); turntable.worldToLocal(tmp); arr.set([tmp.x, tmp.y, tmp.z], i * 6 + 3);
         });
         lineGeo.attributes.position.needsUpdate = true;
-      }
-    },
-    buildControls(host) {
-      segmented<Anim>(host, 'Animation', [
-        { value: 'idle', label: 'Ruhe' }, { value: 'walk', label: 'Laufen' }, { value: 'attack', label: 'Angriff' }
-      ], anim, (v) => { anim = v; phase = 0; });
-      segmented<View>(host, 'Ansicht', [
-        { value: 'material', label: 'Textur' }, { value: 'wire', label: 'Drahtgitter' }, { value: 'bones', label: 'Knochen' }
-      ], view, (v) => {
-        view = v;
-        for (const m of allMats) { m.wireframe = v === 'wire'; m.transparent = v === 'bones'; m.opacity = v === 'bones' ? 0.35 : 1; m.needsUpdate = true; }
-        bones.visible = v === 'bones';
-      });
-      segmented<'on' | 'off'>(host, 'Drehteller', [{ value: 'on', label: 'Dreht' }, { value: 'off', label: 'Steht' }], 'on', (v) => { spin = v === 'on'; });
-      slider(host, 'Tempo', 0.2, 2, 0.05, speed, (v) => { speed = v; }, (v) => `${v.toFixed(2)}×`);
-    }
-  };
+  }
   return exhibit;
 }

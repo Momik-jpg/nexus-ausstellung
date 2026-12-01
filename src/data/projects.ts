@@ -34,7 +34,7 @@ export const PROJECTS: Project[] = [
     stack: ['Java', 'Minecraft Forge', 'GeckoLib'],
     summary: 'Minecraft-Mod, die bestehende Kreaturen mit eigenen Modellen, Animationen, Fähigkeiten und KI-Verhalten überarbeitet.',
     repo: 'AleksZyro/UMR-Useless-mobs-reworked-Mod',
-    demoNote: 'Die Kreatur hier ist ein NEXUS-Nachbau aus Würfeln mit prozeduraler Animation, kein exportiertes Mod-Modell.'
+    demoNote: 'Zu sehen ist das echte Modell aus der Mod (Corrupted Silverfish) mit seinen GeckoLib-Animationen, über einen eigenen Loader in Three.js dargestellt. Beleuchtung und Grösse weichen vom Spiel ab.'
   },
   {
     id: 'ferrum', index: '02', name: 'Project Ferrum', room: 'Performance Core',

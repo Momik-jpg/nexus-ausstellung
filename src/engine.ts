@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PROJECTS } from './data/projects';
@@ -40,7 +41,7 @@ const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()
 
 async function loadFonts(maxMs: number) {
   // Die Wandgravuren werden in Canvas-Texturen gezeichnet und brauchen die echten Schriften.
-  const fonts = ['italic 100px "Instrument Serif"', '400 100px "Instrument Serif"', '500 40px "JetBrains Mono"', '400 30px "Inter Tight"'];
+  const fonts = ['300 100px "IBM Plex Sans"', '400 100px "IBM Plex Sans"', '600 100px "IBM Plex Sans"', '400 40px "IBM Plex Mono"', '500 40px "IBM Plex Mono"'];
   await Promise.race([Promise.all(fonts.map((f) => document.fonts.load(f))).catch(() => undefined), new Promise((r) => setTimeout(r, maxMs))]);
 }
 
@@ -84,16 +85,16 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b0b0c);
-  scene.fog = new THREE.FogExp2(0x0b0b0c, 0.011);
+  scene.fog = new THREE.FogExp2(0x0a0b0c, 0.0065);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
-  scene.environmentIntensity = 0.42;
+  scene.environmentIntensity = 0.3;
 
   const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.05, 220);
   const director = new Director(camera, canvas);
@@ -102,9 +103,10 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
   ui.setLoading('Schriften werden geladen');
   await loadFonts(1200);
-  ui.setLoading('Beton, Estrich und Metall werden berechnet');
+  ui.setLoading('Oberflächen werden geladen');
   await nextFrame();
-  const mats = createMaterials(isTouchDevice() || quality.tier === 'low' ? 512 : 1024);
+  const small = isTouchDevice() || quality.tier === 'low';
+  const mats = await createMaterials(small ? 512 : 1024, small, Math.min(small ? 4 : 8, renderer.capabilities.getMaxAnisotropy()));
 
   ui.setLoading('Halle wird gebaut');
   await nextFrame();
@@ -123,6 +125,34 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   // Postprocessing
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 }));
   composer.addPass(new RenderPass(scene, camera));
+  // Umgebungsverdeckung: dunkelt Ecken, Fugen und Kontaktstellen ab (nur Hoch und Ultra)
+  const gtao = new GTAOPass(scene, camera, 256, 256);
+  gtao.output = GTAOPass.OUTPUT.Default;
+  gtao.blendIntensity = 0.85;
+  gtao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1.2, scale: 1.0, samples: 12 });
+  gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+  // AO in halber Auflösung: weich genug, kostet aber nur ein Viertel der Pixel
+  const gtaoSetSize = gtao.setSize.bind(gtao);
+  gtao.setSize = (w: number, h: number) => gtaoSetSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
+  composer.addPass(gtao);
+  // Transparente Flächen (Lichtschächte, Glas) sollen keine Verdeckung werfen: während des AO-Durchgangs ausblenden
+  let aoHidden: THREE.Object3D[] = [];
+  let aoDirty = true;
+  const gtaoRender = gtao.render.bind(gtao);
+  gtao.render = (...args: Parameters<GTAOPass['render']>) => {
+    if (aoDirty) {
+      aoHidden = [];
+      scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if ((o as THREE.Mesh).isMesh && m && !Array.isArray(m) && (m.transparent || (m as THREE.MeshPhysicalMaterial).transmission > 0)) aoHidden.push(o);
+      });
+      aoDirty = false;
+    }
+    const was = aoHidden.map((o) => o.visible);
+    aoHidden.forEach((o) => { o.visible = false; });
+    gtaoRender(...args);
+    aoHidden.forEach((o, i) => { o.visible = was[i]; });
+  };
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.5, 0.95);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
@@ -150,6 +180,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     mats.applyTier(settings);
     hall.applyTier(settings);
     bloom.enabled = settings.bloom;
+    gtao.enabled = settings.ao;
+    aoDirty = true;
     composer.renderTarget1.samples = settings.msaa;
     composer.renderTarget2.samples = settings.msaa;
     composer.renderTarget1.dispose();
@@ -176,6 +208,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     // compileAsync erfasst nur sichtbare Objekte; bis die Shader fertig sind, bleibt der Raum danach ausgeblendet
     bay.group.visible = true;
     building.add(i);
+    aoDirty = true;
     renderer.compileAsync(bay.group, camera, scene).catch(() => undefined).finally(() => building.delete(i));
     return ex;
   };
@@ -350,10 +383,15 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
     // Räume: höchstens einen neuen pro Bild bauen, entfernte ausblenden und nicht animieren
     let builtThisFrame = false;
+    // Im Raum nur den eigenen und den gegenüberliegenden Raum zeichnen; die übrigen liegen hinter Wänden
+    const inRoom = director.mode === 'room' && activeIndex >= 0;
+    const activeZ = inRoom ? hall.bays[activeIndex].z : 0;
     hall.bays.forEach((b, i) => {
       const d = b.worldFocus.distanceTo(camera.position);
       if (!b.exhibit && d < BUILD_RADIUS && !builtThisFrame) { ensureRoom(i); builtThisFrame = true; }
-      b.group.visible = d < VISIBLE_RADIUS && !building.has(i);
+      b.group.visible = d < VISIBLE_RADIUS && !building.has(i) && (!inRoom || Math.abs(b.z - activeZ) <= 7);
+      // Auf schwachen Stufen nur nahe Exponate zeichnen; ferne Räume zeigen ihre Hülle
+      if (b.exhibit) b.exhibit.root.visible = i === activeIndex || d < settings.exhibitRadius;
       const isActive = i === activeIndex && director.mode === 'room';
       if (b.exhibit && (d < 30 || isActive)) b.exhibit.update(dt, t, isActive);
       lightScore[i] = b.exhibit ? d : Infinity;
@@ -373,8 +411,9 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       s.intensity = L.intensity * 0.4 * THREE.MathUtils.smoothstep(34 - d, 0, 10);
     });
 
+    if (started) ui.setProgress(director.progress);
     const near = nearestBay();
-    if (near !== lastNear) { ui.setPassing(started ? near : null); lastNear = near; }
+    if (near !== lastNear) { ui.setPassing(started ? near : null); hall.setNear(started ? near : null); lastNear = near; }
 
     finalPass.uniforms.uTime.value = t;
     if (settings.postprocessing) composer.render(dt);
@@ -409,7 +448,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
   // Nur im Dev-Server: Zugriff für Leistungsmessungen in der Konsole
   if (import.meta.env.DEV) {
-    (window as unknown as { __nexus: unknown }).__nexus = { renderer, scene, camera, quality, director, hall };
+    (window as unknown as { __nexus: unknown }).__nexus = { renderer, scene, camera, quality, director, hall, composer, gtao, bloom };
   }
 
   return {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { canvasScreen, light, mesh } from './kit';
+import { canvasScreen, light, mesh, box } from './kit';
 import { button, el, group, list, note } from '../ui/controls';
 import { readJSON, STORAGE_FAILED, write } from '../core/storage';
 
@@ -19,22 +19,22 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
   let exams = load();
 
   // Monolith
-  const mono = mesh(new THREE.BoxGeometry(1.8, 4.4, 0.5), mats.blackMetal);
+  const mono = mesh(box(1.8, 4.4, 0.5), mats.blackMetal);
   mono.position.set(0, 2.2, -5.6);
   root.add(mono);
   const disp = canvasScreen(720, 1600);
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 3.6), new THREE.MeshBasicMaterial({ map: disp.tex, color: new THREE.Color(1.25, 1.25, 1.25) }));
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 3.6), new THREE.MeshBasicMaterial({ map: disp.tex, color: new THREE.Color(0.92, 0.92, 0.92), toneMapped: false }));
   face.position.set(0, 2.35, -5.345);
   root.add(face);
-  const foot = mesh(new THREE.BoxGeometry(2.4, 0.08, 1.0), mats.metal);
+  const foot = mesh(box(2.4, 0.08, 1.0), mats.metal);
   foot.position.set(0, 0.04, -5.6);
   root.add(foot);
 
   // Kalenderrelief an der Rückwand: 7 × 6 Betonsteine
-  const tileGeo = new THREE.BoxGeometry(0.5, 0.5, 0.12);
+  const tileGeo = box(0.5, 0.5, 0.12);
   const tiles = new THREE.InstancedMesh(tileGeo, mats.concreteDark, 42);
   const inlayMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.92, 0.75).multiplyScalar(2.5) });
-  const inlays = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.04, 0.01), inlayMat, 42);
+  const inlays = new THREE.InstancedMesh(box(0.36, 0.04, 0.01), inlayMat, 42);
   tiles.castShadow = true; tiles.receiveShadow = true;
   root.add(tiles, inlays);
   const m4 = new THREE.Matrix4();
@@ -62,7 +62,7 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
     const g = calLabel.ctx;
     g.clearRect(0, 0, 1024, 128);
     g.fillStyle = 'rgba(25,25,25,0.85)';
-    g.font = '500 54px "JetBrains Mono"';
+    g.font = '500 54px "IBM Plex Mono"';
     g.fillText(ref.toLocaleDateString('de-CH', { month: 'long', year: 'numeric' }).toUpperCase(), 0, 80);
     calLabel.tex.needsUpdate = true;
   };
@@ -76,34 +76,34 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
     g.fillRect(0, 0, 720, 1600);
     const n = next();
     g.fillStyle = '#f2efe9';
-    g.font = '500 34px "JetBrains Mono"';
+    g.font = '500 34px "IBM Plex Mono"';
     g.fillText('NÄCHSTE PRÜFUNG', 60, 120);
     if (!n) {
-      g.font = 'italic 110px "Instrument Serif"';
+      g.font = '600 110px "IBM Plex Sans"';
       g.fillText('Keine', 60, 330);
       g.fillText('Prüfung', 60, 440);
-      g.font = '400 30px "Inter Tight"';
+      g.font = '400 30px "IBM Plex Sans"';
       g.fillStyle = '#a8a39b';
       g.fillText('Im Panel eine Prüfung eintragen.', 60, 540);
     } else {
       const ms = n.at - Date.now();
       const d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24, mi = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60;
-      g.font = 'italic 76px "Instrument Serif"';
+      g.font = '600 76px "IBM Plex Sans"';
       const name = n.name.length > 16 ? n.name.slice(0, 15) + '…' : n.name;
       g.fillText(name, 60, 240);
-      g.font = '400 470px "Instrument Serif"';
+      g.font = '300 470px "IBM Plex Sans"';
       g.fillText(String(d), 40, 780);
-      g.font = '500 40px "JetBrains Mono"';
+      g.font = '500 40px "IBM Plex Mono"';
       g.fillStyle = '#a8a39b';
       g.fillText(d === 1 ? 'TAG' : 'TAGE', 66, 860);
       g.fillStyle = '#f2efe9';
-      g.font = '500 96px "JetBrains Mono"';
+      g.font = '500 96px "IBM Plex Mono"';
       g.fillText(`${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}:${String(s).padStart(2, '0')}`, 60, 1060);
-      g.font = '400 34px "Inter Tight"';
+      g.font = '400 34px "IBM Plex Sans"';
       g.fillStyle = '#a8a39b';
       g.fillText(new Date(n.at).toLocaleString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), 60, 1140);
       const later = exams.filter((e) => e.at > n.at).sort((a, b) => a.at - b.at).slice(0, 4);
-      g.font = '500 28px "JetBrains Mono"';
+      g.font = '500 28px "IBM Plex Mono"';
       later.forEach((e, i) => {
         const dd = Math.ceil((e.at - Date.now()) / 86400000);
         g.fillText(`${String(dd).padStart(3, ' ')} T  ${e.name.slice(0, 22)}`, 60, 1290 + i * 56);

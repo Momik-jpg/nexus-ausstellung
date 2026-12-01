@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { hitPlaneY, light, mesh } from './kit';
+import { hitPlaneY, light, mesh, box } from './kit';
 import { button, note, readouts, row, slider } from '../ui/controls';
 
 const MAX_AP = 4;
@@ -65,10 +65,10 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
   // Pulte und Laptops
   const desks: THREE.Vector3[] = [];
   for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) desks.push(new THREE.Vector3(-3.2 + c * 3.2, 0, -2.8 - r * 1.9));
-  const tops = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, 0.05, 0.7), mats.concreteDark, desks.length);
-  const legs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.04, 0.72, 0.6), mats.metal, desks.length * 2);
-  const screens = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.28, 0.01), new THREE.MeshBasicMaterial({ color: 0xffffff }), desks.length);
-  const bases = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.015, 0.3), mats.metal, desks.length);
+  const tops = new THREE.InstancedMesh(box(1.6, 0.05, 0.7), mats.concreteDark, desks.length);
+  const legs = new THREE.InstancedMesh(box(0.04, 0.72, 0.6), mats.metal, desks.length * 2);
+  const screens = new THREE.InstancedMesh(box(0.42, 0.28, 0.01), new THREE.MeshBasicMaterial({ color: 0xffffff }), desks.length);
+  const bases = new THREE.InstancedMesh(box(0.42, 0.015, 0.3), mats.metal, desks.length);
   tops.castShadow = legs.castShadow = true;
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.25);

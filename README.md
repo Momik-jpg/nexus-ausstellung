@@ -13,7 +13,13 @@ npm run build    # Typprüfung + Produktionsbuild nach dist/
 ## Technik
 
 - **Rendering:** Three.js r180 auf WebGL 2, PBR-Materialien (`MeshStandardMaterial` / `MeshPhysicalMaterial` mit Transmission, Anisotropie und Clearcoat). Die Umgebungsreflexionen kommen aus einem PMREM.
-- **Prozedurale Texturen** (`src/world/textures.ts`): Sichtbeton mit Schalungspaneelen und Ankerlöchern, polierter Estrich und gebürstetes Metall. Alles wird zur Laufzeit erzeugt (Farbe, Rauheit, Normalen), es gibt keine Bilddateien.
+- **Oberflächen** (`src/world/materials.ts`): Beton und Estrich sind fotogescannte PBR-Texturen von Poly Haven (CC0, siehe `public/textures/CREDITS.txt`), als WebP in zwei Grössen (Stufe Niedrig und Mobilgeräte laden die kleine). Schalungsfugen, Ankerlöcher und Estrichfugen legt der Browser zur Laufzeit darüber; ein Shader-Zusatz variiert die Farbe grossräumig in Weltkoordinaten, damit sich die Kacheln nicht sichtbar wiederholen, und dunkelt Wände zum Boden hin ab. Fällt der Download aus, nutzt die App die prozeduralen Texturen aus `src/world/textures.ts`. Metall bleibt prozedural.
+- **Modelle:** Bauteile der Räume haben gefaste Kanten (`RoundedBoxGeometry`), Sockel einen weichen Kontaktschatten. Im UMR-Raum steht das echte Mod-Modell; Geometrie, Textur und Animationen liegen unter `public/models/umr/` (Kopie aus dem aktiven UMR-Worktree, Animationen gekürzt auf Ruhe, Laufen, Angriff).
+- **Umgebungsverdeckung:** Ab Stufe Hoch dunkelt ein GTAO-Pass Ecken, Fugen und Kontaktstellen ab; Glas und Lichtschächte sind davon ausgenommen.
+- **Räume:** Im Arcade-Raum stehen zwei Spielautomaten, deren Bildschirme das laufende Minispiel zeigen; die grosse Bildschirmwand beleuchtet den Raum über ein Flächenlicht. Im Version Vault beleuchtet ein Streiflicht die Archivwand.
+- **Vorplatz:** Dämmerungshimmel als eigener Shader, Wasserbecken mit leicht bewegter Oberfläche und beleuchtetem Steg, Wandstrahler auf der Fassade (als additive Lichtverläufe, ohne echte Lichtquellen) und ein Eingangsschild.
+- **Halle:** Über jeder Raumöffnung hängt ein Schild mit Nummer und Projektname, am Boden markiert eine Lichtschwelle den Eingang. Der Raum, an dem man gerade vorbeigeht, hebt Schild und Schwelle sanft hervor. Das Portal hat eine Laibung aus schwarzem Metall mit Lichtband, die Fassade eine Metallabdeckung mit Schattenfuge.
+- **Oberfläche (UI):** Gestaltung «Technisches Instrument»: IBM Plex Sans und Mono, Haarlinien, eine Signalfarbe. Das Intro zeigt die echten Ladeschritte mit gemessener Dauer, der Index links markiert die Position im Gang.
 - **Eigene GLSL-Shader:** Lichtschächte mit 3D-Rauschen, Staubpartikel, ein Abschluss-Pass mit Korn, Vignette und Tonkurve, Leiterbahnen mit Truchet-Muster (Ferrum), Kabelimpulse (AgentDock), Signalfeld (Classroom), Entscheidungsgrenze (ML) und ein Verzauberungsschimmer (Armory).
 - **Licht:** Die Sonne fällt durch Deckenschlitze und wirft echte Schatten. Ihre Schattenkamera folgt dem Geschehen. Drei Spots werden als Pool immer den nächsten Räumen zugeteilt, so bleiben die Shaderkosten konstant.
 - **Kamera** (`src/core/director.ts`): Intro-Einstellung, Rundgang per Scrollen, Pfeiltasten oder Wischen, Bézier-Flüge zwischen den Räumen und begrenzte Orbit-Kamera im Raum.
@@ -29,7 +35,7 @@ npm run build    # Typprüfung + Produktionsbuild nach dist/
 
 | # | Projekt | Raum | Demo |
 |---|---|---|---|
-| 01 | Useless Mobs Reworked | Creature Laboratory | Würfel-Kreatur mit Knochenhierarchie: Ruhe, Laufen und Angriff, Drahtgitter- und Knochenansicht, GitHub live |
+| 01 | Useless Mobs Reworked | Creature Laboratory | Echtes Mod-Modell (Corrupted Silverfish, 23 Knochen, 69 Würfel) mit den GeckoLib-Animationen Ruhe, Laufen und Angriff, geladen mit eigenem Bedrock-Loader (`src/exhibits/bedrock.ts`); Drahtgitter- und Knochenansicht, GitHub live |
 | 02 | Project Ferrum | Performance Core | Benchmark im Web Worker: Objekte gegen Typed Arrays, gemessen auf dem eigenen Gerät |
 | 03 | AgentDock | Intelligence Network | Scheduler mit «geringste Last» oder «reihum», die Agenten sind simuliert |
 | 04 | Orbit Defender | Arcade Chamber | Spielbares Minispiel auf der Leinwand, Rekord lokal gespeichert |
@@ -48,7 +54,17 @@ npm run build    # Typprüfung + Produktionsbuild nach dist/
 - Ein Repository ist nur für UMR hinterlegt. Bei den anderen Projekten steht deshalb «nicht hinterlegt».
 - Simuliert sind die Agenten, die Server-Hardware und die Arbeitsdauern. Alles Gespeicherte bleibt lokal im Browser.
 - WebGPU ist nicht eingebaut. Die eigenen Shader sind GLSL-`ShaderMaterial`s und der Postprocessing-Stack ist WebGL-only; für den WebGPU-Renderer von Three.js müssten sie in TSL neu geschrieben werden.
-- KTX2 und Meshopt bringen hier nichts: Es gibt keine Bild- oder Modelldateien, alles entsteht zur Laufzeit. Vorberechnete Beleuchtung gibt es nicht; Stufe Niedrig verzichtet stattdessen auf Schatten und nutzt nur Umgebungs- und Pool-Licht.
+- KTX2 ist nicht eingesetzt; die Texturen sind WebP (kleiner als JPG, aber auf der GPU unkomprimiert). Meshopt bringt nichts, weil es keine Modelldateien gibt. Vorberechnete Beleuchtung gibt es nicht; Stufe Niedrig verzichtet stattdessen auf Schatten und nutzt nur Umgebungs- und Pool-Licht.
 - Mehr als die Bildwiederholrate des Monitors (meist 60 Hz) ist im Browser nicht möglich, 120 fps also nur auf 120-Hz-Bildschirmen.
-- Messwerte: Die alten Zahlen (Iris Xe, Mittel: Halle rund 42 fps, Raum rund 50 fps) stammen von vor diesem Umbau. Die neue Fassung ist noch nicht auf einem sichtbaren Fenster neu gemessen. Safari, Firefox und echte Mobilgeräte sind nicht getestet.
+- Messwerte (1. Dezember 2026, Chrome sichtbar, Intel Iris Xe, 1440 × 900, Dev-Server, Median über 5 Sekunden, nachdem alle Räume gebaut waren):
+
+  | Stufe | Halle (vorne / hinten) | Räume |
+  |---|---|---|
+  | Niedrig | 58 / 60 fps | Orbit 50, UMR 58, Ferrum 58 fps |
+  | Mittel | 41 / 60 fps | Orbit 45, UMR 53, Ferrum 46 fps |
+  | Hoch | 14 / 29 fps | Orbit 21, UMR 24, Ferrum 23 fps |
+  | Ultra | 9 / 18 fps | nicht gemessen |
+
+  Hoch und Ultra sind für stärkere Grafikkarten gedacht; die Automatik wählt sie auf einer Iris Xe nicht und stuft innerhalb weniger Sekunden ab. Die Werte schwanken zwischen Läufen um etwa ±5 fps (Laptop, Wärme). Safari, Firefox und echte Mobilgeräte sind nicht getestet.
+- Gemessene Engpässe und was dagegen getan wurde: Die Bodenspiegelung halbierte auf Hoch die Bildrate (jetzt nur Ultra), GTAO rechnet in halber Auflösung, das Hochladen der Orbit-Spieltextur kostete rund die Hälfte der Bildrate im Raum (jetzt 75 % Auflösung, kein Mipmapping, seltener neu gezeichnet), die Umbra-Lampe warf ihren Schatten auch ausserhalb des Raums (jetzt nur im Raum), und im Raum werden nur noch der eigene und der gegenüberliegende Raum gezeichnet.
 - Der Ferrum-Benchmark kam in Chromium auf 0,60× (die Objekte waren schneller als die Typed Arrays). Die App zeigt das Ergebnis so an, wie es gemessen wurde.

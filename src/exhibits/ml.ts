@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { hitPlaneY, light, mesh } from './kit';
+import { hitPlaneY, light, mesh, box } from './kit';
 import { button, note, readouts, row, segmented } from '../ui/controls';
 
 // Logistische Regression mit optional quadratischen Merkmalen, trainiert per Gradientenabstieg.
@@ -43,11 +43,11 @@ export function createML(project: Project, env: ExhibitEnv): Exhibit {
   const root = new THREE.Group();
 
   // Tisch: Glasplatte auf Stahlrahmen, darunter die Entscheidungsfläche
-  const frame = mesh(new THREE.BoxGeometry(TW + 0.12, 0.06, TD + 0.12), mats.blackMetal);
+  const frame = mesh(box(TW + 0.12, 0.06, TD + 0.12), mats.blackMetal);
   frame.position.set(CENTER.x, TABLE_Y - 0.04, CENTER.z);
   root.add(frame);
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    const leg = mesh(new THREE.BoxGeometry(0.06, TABLE_Y - 0.07, 0.06), mats.metal);
+    const leg = mesh(box(0.06, TABLE_Y - 0.07, 0.06), mats.metal);
     leg.position.set(CENTER.x + sx * (TW / 2 - 0.05), (TABLE_Y - 0.07) / 2, CENTER.z + sz * (TD / 2 - 0.05));
     root.add(leg);
   }
@@ -56,7 +56,7 @@ export function createML(project: Project, env: ExhibitEnv): Exhibit {
   surface.rotation.x = -Math.PI / 2;
   surface.position.set(CENTER.x, TABLE_Y, CENTER.z);
   root.add(surface);
-  const glassTop = mesh(new THREE.BoxGeometry(TW, 0.02, TD), mats.glass, false);
+  const glassTop = mesh(box(TW, 0.02, TD), mats.glass, false);
   glassTop.position.set(CENTER.x, TABLE_Y + 0.012, CENTER.z);
   root.add(glassTop);
 

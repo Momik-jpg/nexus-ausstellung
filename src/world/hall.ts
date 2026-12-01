@@ -38,6 +38,8 @@ export interface Hall {
   applyTier(s: TierSettings): void;
   /** Hängt einen fertig gebauten Raum in seine Nische */
   attach(index: number, ex: Exhibit): void;
+  /** Hebt Schild und Lichtschwelle des nächstgelegenen Raums hervor */
+  setNear(index: number | null): void;
 }
 
 function engraving(lines: { text: string; font: string; y: number; color: string; tracking?: number }[], w: number, h: number, px: number): THREE.MeshStandardMaterial {
@@ -59,7 +61,110 @@ function engraving(lines: { text: string; font: string; y: number; color: string
   return new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.6, metalness: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
 }
 
+/** Raumschild über der Öffnung: dunkle Metallplatte, Code in Signalfarbe, Projektname */
+function roomSign(p: Project, total: number): THREE.MeshStandardMaterial {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 320;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#121315';
+  g.fillRect(0, 0, 1024, 320);
+  g.strokeStyle = 'rgba(255,255,255,0.12)';
+  g.lineWidth = 2;
+  g.strokeRect(1, 1, 1022, 318);
+  g.fillStyle = '#f0b44a';
+  g.fillRect(48, 52, 18, 18);
+  g.font = '500 40px "IBM Plex Mono"';
+  g.fillText(`R${p.index} / ${String(total).padStart(2, '0')}`, 84, 72);
+  g.fillStyle = '#f3f4f6';
+  g.font = '600 92px "IBM Plex Sans"';
+  let size = 92;
+  while (g.measureText(p.name).width > 930 && size > 50) { size -= 4; g.font = `600 ${size}px "IBM Plex Sans"`; }
+  g.fillText(p.name, 46, 196);
+  g.fillStyle = 'rgba(220,224,230,0.62)';
+  g.font = '400 36px "IBM Plex Mono"';
+  g.fillText(p.room.toUpperCase(), 48, 264);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.45, metalness: 0.4 });
+}
+
+/** Senkrechter Lichtverlauf: wirkt wie ein Bodenstrahler, der eine Wand anstrahlt (ohne echte Lichtquelle) */
+function washTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 256;
+  const g = c.getContext('2d')!;
+  const v = g.createLinearGradient(0, 256, 0, 0);
+  v.addColorStop(0, 'rgba(255,255,255,0.95)');
+  v.addColorStop(0.18, 'rgba(255,255,255,0.45)');
+  v.addColorStop(0.6, 'rgba(255,255,255,0.08)');
+  v.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = v;
+  g.fillRect(0, 0, 64, 256);
+  // seitlich weich ausblenden
+  g.globalCompositeOperation = 'destination-in';
+  const h = g.createLinearGradient(0, 0, 64, 0);
+  h.addColorStop(0, 'rgba(0,0,0,0)'); h.addColorStop(0.5, 'rgba(0,0,0,1)'); h.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = h;
+  g.fillRect(0, 0, 64, 256);
+  return new THREE.CanvasTexture(c);
+}
+
+/** Himmel in der Dämmerung: dunkles Blau oben, warmer, gedämpfter Horizont */
+function createSky(): THREE.Mesh {
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {},
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        float h = clamp(vDir.y, -0.2, 1.0);
+        vec3 zenith = vec3(0.025, 0.032, 0.05);
+        vec3 mid = vec3(0.07, 0.075, 0.09);
+        vec3 horizon = vec3(0.2, 0.15, 0.11);
+        vec3 c = mix(horizon, mid, smoothstep(0.0, 0.16, h));
+        c = mix(c, zenith, smoothstep(0.16, 0.7, h));
+        c *= 1.0 - smoothstep(0.0, -0.2, h) * 0.6;
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const m = new THREE.Mesh(new THREE.SphereGeometry(190, 32, 16), mat);
+  m.renderOrder = -10;
+  m.frustumCulled = false;
+  return m;
+}
+
+/** Eingangsschild in der Gestaltung der Oberfläche */
+function entrancePlaque(total: number): THREE.MeshStandardMaterial {
+  const c = document.createElement('canvas');
+  c.width = 1280; c.height = 320;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#121315'; g.fillRect(0, 0, 1280, 320);
+  g.strokeStyle = 'rgba(255,255,255,0.14)'; g.lineWidth = 2; g.strokeRect(1, 1, 1278, 318);
+  g.fillStyle = '#f0b44a'; g.fillRect(56, 60, 22, 22);
+  g.font = '500 44px "IBM Plex Mono"'; g.fillText('NEXUS', 100, 82);
+  g.fillStyle = '#f3f4f6'; g.font = '600 84px "IBM Plex Sans"'; g.fillText('Softwareprojekte von Andrin', 54, 200);
+  g.fillStyle = 'rgba(220,224,230,0.62)'; g.font = '400 36px "IBM Plex Mono"'; g.fillText(`AUSSTELLUNG · ${total} RÄUME · EINGANG`, 56, 266);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.45, metalness: 0.4 });
+}
+
 export function buildHall(projects: Project[], mats: Materials, settings: TierSettings): Hall {
+  const threshold = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.82, 0.55).multiplyScalar(1.8) });
+  const sillBase = threshold.color.clone();
+  const highlights: { sign: THREE.MeshStandardMaterial; sill: THREE.MeshBasicMaterial; level: number }[] = [];
+  let nearIndex: number | null = null;
   const group = new THREE.Group();
   group.name = 'hall';
   const shafts: THREE.ShaderMaterial[] = [];
@@ -140,8 +245,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   endWall.position.set(0, CEIL_HALL / 2, HALL_END_Z - 0.4);
   add(endWall);
   const endText = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.2), engraving([
-    { text: 'NEXUS', font: 'italic 420px "Instrument Serif"', y: 380, color: 'rgba(20,20,20,0.78)' },
-    { text: 'ELF PROJEKTE · EINE AUSSTELLUNG', font: '500 44px "JetBrains Mono"', y: 470, color: 'rgba(30,30,30,0.7)', tracking: 10 }
+    { text: 'NEXUS', font: '600 420px "IBM Plex Sans"', y: 380, color: 'rgba(20,20,20,0.78)' },
+    { text: 'ELF PROJEKTE · EINE AUSSTELLUNG', font: '500 44px "IBM Plex Mono"', y: 470, color: 'rgba(30,30,30,0.7)', tracking: 10 }
   ], 9, 2.2, 230));
   endText.position.set(0, 3.6, HALL_END_Z + 0.02);
   group.add(endText);
@@ -169,11 +274,88 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     frame.position.copy(pane.position).add(new THREE.Vector3(0, 0, 0.8).applyAxisAngle(new THREE.Vector3(0, 1, 0), s * 0.6));
     group.add(frame);
   }
-  const facadeText = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.2), engraving([
-    { text: 'NEXUS', font: '500 150px "JetBrains Mono"', y: 160, color: 'rgba(25,25,25,0.85)', tracking: 60 }
-  ], 5, 1.2, 200));
-  facadeText.position.set(-11, 7.2, facadeZ + 0.41);
-  group.add(facadeText);
+  // Portal mit Laibung aus schwarzem Metall und warmem Lichtband im Sturz
+  {
+    const portalH = CEIL_HALL + 0.7 - 2.6;
+    const inner = 3.3;
+    for (const sgn of [-1, 1]) {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.14, portalH, 0.92), mats.blackMetal);
+      jamb.position.set(sgn * (inner - 0.07), portalH / 2, facadeZ);
+      jamb.castShadow = true;
+      group.add(jamb);
+    }
+    const head = new THREE.Mesh(new THREE.BoxGeometry(inner * 2, 0.14, 0.92), mats.blackMetal);
+    head.position.set(0, portalH - 0.07, facadeZ);
+    group.add(head);
+    const glowLine = new THREE.Mesh(new THREE.BoxGeometry(inner * 2 - 0.4, 0.02, 0.04), threshold);
+    glowLine.position.set(0, portalH - 0.15, facadeZ + 0.3);
+    group.add(glowLine);
+    // Attika: Abdeckung aus Metall und Schattenfuge darunter
+    const coping = new THREE.Mesh(new THREE.BoxGeometry(36.6, 0.12, 1.02), mats.blackMetal);
+    coping.position.set(0, CEIL_HALL + 0.76, facadeZ);
+    group.add(coping);
+    const reveal = new THREE.Mesh(new THREE.BoxGeometry(36.4, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: 0x050506 }));
+    reveal.position.set(0, CEIL_HALL + 0.32, facadeZ + 0.411);
+    group.add(reveal);
+  }
+
+  // Eingangsschild statt Gravur: gleiche Sprache wie die Raumschilder
+  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.4), entrancePlaque(projects.length));
+  plaque.position.set(-11.4, 6.6, facadeZ + 0.41);
+  group.add(plaque);
+
+  // ---------- Vorplatz: Wasserbecken mit Steg, Himmel, Wandstrahler ----------
+  group.add(createSky());
+  const poolZ0 = facadeZ + 0.4, poolZ1 = 30, poolX = 17.4, pathW = 3.6, rimH = 0.26;
+  const pool = new THREE.Group();
+  pool.name = 'forecourt';
+  const addP = (m: THREE.Mesh) => { pool.add(m); fixUV(m); return m; };
+  // Steg zum Portal
+  const path = slab(pathW, rimH, poolZ1 - poolZ0, mats.concreteDark);
+  path.position.set(0, rimH / 2, (poolZ0 + poolZ1) / 2);
+  // Ränder des Beckens
+  const front = slab(poolX * 2, rimH, 0.5, mats.concreteDark);
+  front.position.set(0, rimH / 2, poolZ1 + 0.25);
+  const sideL = slab(0.5, rimH, poolZ1 - poolZ0, mats.concreteDark);
+  sideL.position.set(-poolX - 0.25, rimH / 2, (poolZ0 + poolZ1) / 2);
+  const sideR = sideL.clone();
+  sideR.position.x = poolX + 0.25;
+  // Wasser: dunkel und glänzend, leicht bewegt; ab Stufe Hoch scheint die Bodenspiegelung durch
+  const water = new THREE.MeshPhysicalMaterial({
+    color: 0x07090b, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.72,
+    envMapIntensity: 1.4, clearcoat: 1, clearcoatRoughness: 0.08,
+    normalMap: mats.floor.normalMap ? mats.floor.normalMap.clone() : null, normalScale: new THREE.Vector2(0.25, 0.25)
+  });
+  if (water.normalMap) { water.normalMap.wrapS = water.normalMap.wrapT = THREE.RepeatWrapping; water.normalMap.repeat.set(3, 2); water.normalMap.needsUpdate = true; }
+  for (const sgn of [-1, 1]) {
+    const w = (poolX - pathW / 2);
+    const surf = new THREE.Mesh(new THREE.PlaneGeometry(w, poolZ1 - poolZ0), water);
+    surf.rotation.x = -Math.PI / 2;
+    surf.position.set(sgn * (pathW / 2 + w / 2), rimH - 0.08, (poolZ0 + poolZ1) / 2);
+    surf.receiveShadow = true;
+    pool.add(surf);
+  }
+  [path, front, sideL, sideR].forEach(addP);
+  // Lichtleisten im Steg
+  for (const sgn of [-1, 1]) {
+    const line = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.012, poolZ1 - poolZ0 - 0.6), threshold);
+    line.position.set(sgn * (pathW / 2 - 0.18), rimH + 0.006, (poolZ0 + poolZ1) / 2);
+    pool.add(line);
+  }
+  group.add(pool);
+  // Wandstrahler auf die Fassade: Leuchtkörper am Boden, Lichtkegel als additiver Verlauf
+  const washMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.78, 0.55), map: washTexture(), transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false });
+  const fixtureMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.85, 0.6).multiplyScalar(2.2) });
+  for (const x of [-16.2, -13.2, -10.2, -7.2, 7.2, 10.2, 13.2, 16.2]) {
+    const wash = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 7.5), washMat);
+    wash.position.set(x, 3.75 + rimH, facadeZ + 0.42);
+    wash.renderOrder = 5;
+    group.add(wash);
+    const fx = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.12), fixtureMat);
+    fx.position.set(x, rimH + 0.03, facadeZ + 0.55);
+    group.add(fx);
+  }
+  const waterNormal = water.normalMap;
 
   // ---------- Räume ----------
   const bays: Bay[] = [];
@@ -216,7 +398,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     }
     // Lichtschacht unter dem Oberlicht
     if (!p.darkRoom) {
-      const shaftMat = createShaftMaterial(0xfff1dc, 0.16);
+      const shaftMat = createShaftMaterial(0xfff1dc, 0.1);
       shafts.push(shaftMat);
       const geo = new THREE.CylinderGeometry(0.72, 1.0, CEIL_BAY, 4, 1, true);
       geo.rotateY(Math.PI / 4);
@@ -231,11 +413,22 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
 
     // Wandgravur: Nummer und Raumname an der Rückwand
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.6), engraving([
-      { text: p.index, font: '400 230px "Instrument Serif"', y: 200, color: 'rgba(22,22,22,0.82)' },
-      { text: p.room.toUpperCase(), font: '500 38px "JetBrains Mono"', y: 268, color: 'rgba(28,28,28,0.75)', tracking: 9 }
+      { text: p.index, font: '300 230px "IBM Plex Sans"', y: 200, color: 'rgba(22,22,22,0.82)' },
+      { text: p.room.toUpperCase(), font: '500 38px "IBM Plex Mono"', y: 268, color: 'rgba(28,28,28,0.75)', tracking: 9 }
     ], 6, 1.6, 180));
     plate.position.set(-2.6, 5.4, -D + 0.01);
     bay.add(plate);
+
+    // Schild über der Öffnung und Lichtschwelle am Boden: macht die Räume vom Gang aus lesbar
+    const signMat = roomSign(p, projects.length);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.0), signMat);
+    sign.position.set(0, PORTAL_H + 0.95, 0.03);
+    bay.add(sign);
+    const sillMat = threshold.clone();
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.012, 0.05), sillMat);
+    highlights.push({ sign: signMat, sill: sillMat, level: 0 });
+    sill.position.set(0, 0.006, -0.1);
+    bay.add(sill);
 
     // Klickfläche in der Öffnung
     const hit = new THREE.Mesh(new THREE.PlaneGeometry(12, PORTAL_H), new THREE.MeshBasicMaterial({ visible: false }));
@@ -259,7 +452,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
 
   // Korridor-Lichtschächte unter dem Schlitz
   for (let z = HALL_START_Z - 7; z > HALL_END_Z + 3; z -= 14) {
-    const m = createShaftMaterial(0xfff4e6, 0.09);
+    const m = createShaftMaterial(0xfff4e6, 0.035);
     shafts.push(m);
     const geo = new THREE.CylinderGeometry(0.6, 0.95, CEIL_HALL, 4, 1, true);
     geo.rotateY(Math.PI / 4);
@@ -268,11 +461,12 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     s.position.set(0.9, CEIL_HALL / 2, z);
     s.rotation.z = 0.18;
     s.userData.shaft = true;
+    s.userData.hallShaft = true;
     group.add(s);
   }
 
   // ---------- Licht ----------
-  const sun = new THREE.DirectionalLight(0xfff0dd, 5.5);
+  const sun = new THREE.DirectionalLight(0xfff0dd, 4.2);
   sun.position.set(6, 30, 4);
   sun.target.position.set(0, 0, 0);
   sun.castShadow = true;
@@ -282,7 +476,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   sc.left = -22; sc.right = 22; sc.top = 22; sc.bottom = -22; sc.near = 1; sc.far = 60;
   group.add(sun, sun.target);
 
-  const hemi = new THREE.HemisphereLight(0xd8dde4, 0x2a2622, 0.35);
+  const hemi = new THREE.HemisphereLight(0xc9d0da, 0x1e1c1a, 0.22);
   group.add(hemi);
 
   // Staub
@@ -306,8 +500,18 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       b.worldLight.pos.copy(toWorld(ex.light.pos));
       b.worldLight.target.copy(toWorld(ex.light.target));
     },
+    setNear(i) { nearIndex = i; },
     update(dt, t, focus) {
       for (const s of shafts) s.uniforms.uTime.value = t;
+      // Nächster Raum: Schild und Schwelle sanft heller
+      highlights.forEach((h, i) => {
+        const target = i === nearIndex ? 1 : 0;
+        if (Math.abs(h.level - target) < 0.002) return;
+        h.level += (target - h.level) * (1 - Math.exp(-6 * dt));
+        h.sign.emissiveIntensity = 0.55 + h.level * 0.6;
+        h.sill.color.copy(sillBase).multiplyScalar(1 + h.level * 1.6);
+      });
+      if (waterNormal) waterNormal.offset.set(t * 0.004, t * 0.0025);
       (dust.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
       // Schattenkamera folgt dem Geschehen, damit die Auflösung dort bleibt
       sun.target.position.set(focus.x, 0, focus.z);
@@ -315,11 +519,11 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     },
     applyTier(s) {
       sun.castShadow = s.shadows;
-      sun.intensity = s.shadows ? 5.5 : 1.1;
-      hemi.intensity = s.shadows ? 0.35 : 0.45;
+      sun.intensity = s.shadows ? 4.2 : 0.9;
+      hemi.intensity = s.shadows ? 0.22 : 0.34;
       sun.shadow.mapSize.set(s.shadowMapSize, s.shadowMapSize);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null as unknown as THREE.WebGLRenderTarget; }
-      group.traverse((o) => { if (o.userData.shaft) o.visible = s.shafts; });
+      group.traverse((o) => { if (o.userData.shaft) o.visible = o.userData.hallShaft ? s.hallShafts : s.shafts; });
       if (s.reflections && !mirror) {
         mirror = makeMirror();
         group.add(mirror);

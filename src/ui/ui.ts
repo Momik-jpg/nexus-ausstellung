@@ -34,7 +34,12 @@ export interface TechInfo {
 export class UI {
   readonly root: HTMLElement;
   private intro: HTMLElement;
-  private loadLine: HTMLElement;
+  private bootlog: HTMLOListElement;
+  private bootStep: { li: HTMLElement; t0: number } | null = null;
+  private crumb: HTMLElement;
+  private railMarker: HTMLElement;
+  private railBody: HTMLElement;
+  private lastProgress = -1;
   private enterBtn: HTMLButtonElement;
   private chrome: HTMLElement;
   private rail: HTMLElement;
@@ -61,33 +66,44 @@ export class UI {
     // ---------- Intro ----------
     this.intro = el('section', 'intro');
     this.intro.setAttribute('aria-label', 'Willkommen');
-    const kicker = el('p', 'intro-kicker', `Eine begehbare Ausstellung · ${PROJECTS.length} Projekte`);
-    const word = el('h1', 'intro-word', 'Nexus');
-    const sub = el('p', 'intro-sub', 'Softwareprojekte von Andrin, gebaut als Halle aus Beton, Glas und Licht. Jeder Raum zeigt ein Projekt mit einer Demo, die du wirklich bedienen kannst.');
+    const id = el('p', 'intro-id label');
+    id.append(el('span', 'mark'), el('span', '', 'NEXUS · Portfolio'));
+    const word = el('h1', 'intro-title', 'Softwareprojekte von Andrin');
+    const sub = el('p', 'intro-sub', `Eine begehbare 3D-Ausstellung mit ${PROJECTS.length} Projekten aus Game Development, Systems, Web und KI. Jeder Raum hat eine Demo, die im Browser wirklich rechnet.`);
+    const facts = el('ul', 'intro-facts');
+    for (const f of ['Three.js · WebGL 2', 'Eigene GLSL-Shader', 'Adaptive Grafikstufen', 'Auch als Liste ohne 3D']) facts.append(el('li', '', f));
     const actions = el('div', 'intro-actions');
     this.enterBtn = el('button', 'btn btn-primary btn-large', '3D wird vorbereitet …');
     this.enterBtn.type = 'button';
     this.enterBtn.disabled = true;
     this.enterBtn.addEventListener('click', () => h.enter());
-    const liteBtn = el('button', 'btn btn-ghost btn-large', 'Projekte direkt ansehen');
+    const liteBtn = el('button', 'btn btn-ghost btn-large', 'Projekte als Liste ansehen');
     liteBtn.type = 'button';
     liteBtn.addEventListener('click', () => h.lite());
     actions.append(this.enterBtn, liteBtn);
-    this.loadLine = el('p', 'intro-load', 'Grafik wird geladen');
-    this.loadLine.setAttribute('role', 'status');
-    const tech = el('p', 'intro-tech', 'Three.js · WebGL 2 · eigene GLSL-Shader · PBR-Materialien');
     const introInner = el('div', 'intro-inner');
-    introInner.append(kicker, word, sub, actions, this.loadLine);
-    this.intro.append(introInner, tech);
+    introInner.append(id, word, sub, actions, facts);
+    // Startprotokoll: echte Ladeschritte mit gemessener Dauer
+    this.bootlog = el('ol', 'bootlog');
+    this.bootlog.setAttribute('aria-label', 'Ladeschritte');
+    this.bootlog.setAttribute('aria-live', 'polite');
+    const head = el('li', 'bootlog-head');
+    head.append(el('span', '', 'Start'), el('span', '', 'ms'));
+    this.bootlog.append(head);
+    this.intro.append(introInner, this.bootlog);
 
     // ---------- Chrome ----------
     this.chrome = el('div', 'chrome');
     this.chrome.inert = true;
     const top = el('header', 'topbar');
+    const brand = el('div', 'brand');
     const mark = el('button', 'wordmark', 'NEXUS');
     mark.type = 'button';
     mark.setAttribute('aria-label', 'Zur Halle');
     mark.addEventListener('click', () => h.back());
+    this.crumb = el('span', 'crumb');
+    this.crumb.append(el('b', '', 'Halle'));
+    brand.append(mark, this.crumb);
     const tools = el('div', 'tools');
     this.tierEl = el('span', 'meter');
     const qLabel = el('label', 'sr-only', 'Grafikqualität');
@@ -119,26 +135,38 @@ export class UI {
     info.type = 'button';
     info.setAttribute('aria-label', 'Grenzen und Technik');
     info.addEventListener('click', () => this.limits.showModal());
-    tools.append(this.tierEl, qLabel, this.qualitySelect, this.motionBtn, sound, lite, info);
-    top.append(mark, tools);
+    const group1 = el('div', 'toolgroup');
+    group1.append(qLabel, this.qualitySelect);
+    const group2 = el('div', 'toolgroup');
+    group2.append(this.motionBtn, sound, lite, info);
+    tools.append(this.tierEl, group1, group2);
+    top.append(brand, tools);
 
     // Index-Schiene
     this.rail = el('nav', 'rail');
     this.rail.setAttribute('aria-label', 'Projekte');
+    const rh = el('div', 'rail-head');
+    rh.append(el('span', 'label', 'Index'), el('span', 'label', `${PROJECTS.length} Räume`));
+    this.railBody = el('div', 'rail-body');
+    const track = el('div', 'rail-track');
+    track.setAttribute('aria-hidden', 'true');
+    this.railMarker = el('div', 'rail-marker');
+    track.append(this.railMarker);
     const ol = el('ol');
     PROJECTS.forEach((p, i) => {
       const li = el('li');
       const b = el('button', 'rail-item');
       b.type = 'button';
-      b.append(el('span', 'rail-index', p.index), el('span', 'rail-name', p.name));
+      b.append(el('span', 'rail-index', `R${p.index}`), el('span', 'rail-name', p.name), el('span', 'rail-state', 'nah'));
       b.addEventListener('click', () => h.goTo(i));
       li.append(b);
       ol.append(li);
       this.railItems.push(b);
     });
-    this.rail.append(ol);
+    this.railBody.append(track, ol);
+    this.rail.append(rh, this.railBody);
 
-    this.title = el('div', 'room-title');
+    this.title = el('div', 'plate');
     this.title.setAttribute('aria-hidden', 'true');
     this.panel = el('aside', 'panel');
     this.panel.setAttribute('aria-label', 'Projektdetails');
@@ -162,11 +190,12 @@ export class UI {
       'GitHub-Daten kommen live aus der öffentlichen API, ohne Anmeldung: höchstens 60 Anfragen pro Stunde, 10 Minuten zwischengespeichert. Ein Repository ist nur für UMR hinterlegt.',
       'Die Lichtschächte sind eine Shader-Näherung, kein echtes volumetrisches Raymarching. Die Bodenspiegelung (ab Stufe Hoch) ist ein planarer Spiegel unter halbtransparentem Estrich.',
       'Agenten, Server-Hardware und Arbeitsdauern sind simuliert. Countdown, Versionstresor, ML-Training, Benchmark und Minispiel rechnen echt, aber nur lokal im Browser.',
-      'Texturen und Modelle entstehen zur Laufzeit im Code. Es gibt keine Bild- oder Modelldateien, deshalb auch keine KTX2- oder Meshopt-Kompression.'
+      'Beton und Estrich sind fotogescannte Texturen von Poly Haven (CC0) als WebP, nicht als KTX2. Die Modelle entstehen im Code; Modelldateien gibt es keine.'
     ];
     const ul = el('ul');
     items.forEach((t) => ul.append(el('li', '', t)));
-    const th = el('h3', 'section-title', 'Technik, live gemessen');
+    const th = el('div', 'section-head');
+    th.append(el('h3', 'section-title', 'Technik'), el('span', 'section-tag', 'live gemessen'));
     this.tech = el('dl', 'readouts tech');
     const close = el('button', 'btn btn-ghost', 'Schliessen');
     close.type = 'button';
@@ -182,12 +211,28 @@ export class UI {
 
   get dialogOpen() { return this.limits.open; }
 
-  setLoading(text: string) { this.loadLine.textContent = text; }
+  private finishStep(state: 'done' | 'fail') {
+    if (!this.bootStep) return;
+    const { li, t0 } = this.bootStep;
+    li.className = `is-${state}`;
+    (li.querySelector('.st') as HTMLElement).textContent = state === 'done' ? 'ok' : 'err';
+    (li.querySelector('.ms') as HTMLElement).textContent = String(Math.round(performance.now() - t0));
+    this.bootStep = null;
+  }
+
+  /** Neuer Ladeschritt; der vorige wird mit seiner gemessenen Dauer abgeschlossen */
+  setLoading(text: string) {
+    this.finishStep('done');
+    const li = el('li', 'is-run');
+    li.append(el('span', 'st', '..'), el('span', '', text), el('span', 'ms', ''));
+    this.bootlog.append(li);
+    this.bootStep = { li, t0: performance.now() };
+  }
 
   ready(deepLink: Project | null) {
+    this.finishStep('done');
     this.enterBtn.disabled = false;
     this.enterBtn.textContent = deepLink ? `Raum «${deepLink.name}» betreten` : '3D-Ausstellung betreten';
-    this.loadLine.textContent = 'Bereit';
     if (!this.intro.hidden && document.activeElement === document.body) this.enterBtn.focus();
   }
 
@@ -195,7 +240,10 @@ export class UI {
   failed(reason: string) {
     this.enterBtn.disabled = true;
     this.enterBtn.textContent = '3D nicht verfügbar';
-    this.loadLine.textContent = reason;
+    if (!this.bootStep) this.setLoading('3D starten');
+    const step = this.bootStep as { li: HTMLElement } | null;
+    if (step) step.li.children[1].textContent = reason;
+    this.finishStep('fail');
   }
 
   showChrome() {
@@ -209,7 +257,7 @@ export class UI {
   setQualityChoice(mode: QualityMode) { this.qualitySelect.value = mode; }
 
   setTier(tier: Tier, mode: QualityMode) {
-    this.tierEl.textContent = mode === 'auto' ? `Auto · ${TIER_LABEL[tier]}` : TIER_LABEL[tier];
+    this.tierEl.textContent = mode === 'auto' ? `Stufe ${TIER_LABEL[tier]} · auto` : `Stufe ${TIER_LABEL[tier]}`;
     this.qualitySelect.value = mode;
   }
 
@@ -261,8 +309,15 @@ export class UI {
     this.railItems.forEach((b, i) => b.classList.toggle('is-near', i === index));
     if (index === null) { this.passing.classList.remove('is-on'); return; }
     const p = PROJECTS[index];
-    this.passing.replaceChildren(el('span', 'passing-index', p.index), el('span', 'passing-name', p.name), el('span', 'passing-cta', this.touch ? 'Antippen' : 'Klick oder Enter'));
+    this.passing.replaceChildren(el('span', 'passing-index', `R${p.index}`), el('span', 'passing-name', p.name), el('span', 'passing-cta', this.touch ? 'Antippen' : 'Enter / Klick'));
     this.passing.classList.add('is-on');
+  }
+
+  /** Position im Gang (0 bis 1) als Marke am Index */
+  setProgress(p: number) {
+    if (Math.abs(p - this.lastProgress) < 0.002) return;
+    this.lastProgress = p;
+    this.railMarker.style.top = `${(4 + p * 92).toFixed(2)}%`;
   }
 
   setHover(on: boolean) { document.body.style.cursor = on ? 'pointer' : ''; }
@@ -276,7 +331,8 @@ export class UI {
     this.passing.classList.remove('is-on');
     this.railItems.forEach((b, i) => { b.classList.toggle('is-active', i === index); b.setAttribute('aria-current', i === index ? 'true' : 'false'); });
 
-    this.title.replaceChildren(el('span', 'room-index', p.index), el('span', 'room-name', p.room));
+    this.title.replaceChildren(el('p', 'plate-code', `R${p.index} · Raum`), el('p', 'plate-name', p.room));
+    this.crumb.replaceChildren(el('span', '', 'Halle'), el('span', '', '/'), el('b', '', `R${p.index} ${p.room}`));
     this.title.classList.remove('is-on');
     void this.title.offsetWidth;
     this.title.classList.add('is-on');
@@ -284,13 +340,23 @@ export class UI {
     const head = el('header', 'panel-head');
     const h2 = el('h2', 'panel-title', p.name);
     h2.tabIndex = -1;
-    head.append(el('p', 'panel-kicker', p.category), h2, statusDot(p));
+    const meta = el('div', 'panel-meta');
+    meta.append(el('span', 'panel-code', `R${p.index} / ${String(PROJECTS.length).padStart(2, '0')}`), statusDot(p));
+    head.append(meta, h2);
     const summary = el('p', 'panel-summary', p.summary);
-    const stack = el('ul', 'chips');
-    p.stack.forEach((s) => stack.append(el('li', 'chip', s)));
+    const stackList = el('ul', 'chips');
+    p.stack.forEach((s) => stackList.append(el('li', 'chip', s)));
+    const spec = el('dl', 'spec');
+    const specRow = (k: string, v: string | HTMLElement) => { const dd = el('dd'); dd.append(v); spec.append(el('dt', '', k), dd); };
+    specRow('Bereich', p.category);
+    specRow('Stack', stackList);
+    specRow('Raum', p.room);
+    const stack = spec;
 
     const demo = el('section', 'panel-section');
-    demo.append(el('h3', 'section-title', 'Demo'));
+    const dh = el('div', 'section-head');
+    dh.append(el('h3', 'section-title', 'Demo'), el('span', 'section-tag', 'läuft im Browser'));
+    demo.append(dh);
     const demoBody = el('div', 'demo');
     demo.append(demoBody);
     buildControls(demoBody);
@@ -299,13 +365,15 @@ export class UI {
     const sections: HTMLElement[] = [head, summary, stack, demo];
     if (p.repo) {
       const gh = el('section', 'panel-section');
-      gh.append(el('h3', 'section-title', 'GitHub'));
+      const ghh = el('div', 'section-head');
+      ghh.append(el('h3', 'section-title', 'GitHub'), el('span', 'section-tag', 'live, ohne Token'));
+      gh.append(ghh);
       const ghBody = el('div', 'gh');
       gh.append(ghBody);
       this.renderGitHub(p, p.repo, ghBody);
       sections.push(gh);
     } else {
-      sections.push(el('p', 'tiny panel-norepo', 'Kein öffentliches Repository hinterlegt.'));
+      sections.push(el('p', 'panel-norepo', 'Kein öffentliches Repository hinterlegt.'));
     }
 
     const nav = el('nav', 'panel-nav');
@@ -351,6 +419,7 @@ export class UI {
     this.panel.classList.remove('is-on');
     this.panel.inert = true;
     this.title.classList.remove('is-on');
+    this.crumb.replaceChildren(el('b', '', 'Halle'));
     this.railItems.forEach((b) => { b.classList.remove('is-active'); b.setAttribute('aria-current', 'false'); });
     this.hint.textContent = this.tourHint();
     if (restoreFocus && hadFocus) {

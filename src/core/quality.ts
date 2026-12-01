@@ -20,7 +20,13 @@ export interface TierSettings {
   reflections: boolean;
   transmission: boolean;
   shafts: boolean;
+  /** Lichtschächte im Gang (grosse, additive Flächen: viel Füllrate) */
+  hallShafts: boolean;
+  /** Bis zu dieser Entfernung werden Exponate im Gang gezeichnet (Raumhüllen weiter) */
+  exhibitRadius: number;
   particles: number;
+  /** Umgebungsverdeckung (GTAO) im Postprocessing */
+  ao: boolean;
   /** Ziel-Bildrate, an der die Automatik misst */
   targetFps: number;
 }
@@ -31,13 +37,13 @@ export const TIER_LABEL: Record<Tier, string> = { low: 'Niedrig', medium: 'Mitte
 export function settingsFor(tier: Tier): TierSettings {
   switch (tier) {
     case 'low':
-      return { tier, maxDpr: 1, pixelBudget: 0.92e6, postprocessing: false, msaa: 0, shadows: false, shadowMapSize: 512, bloom: false, reflections: false, transmission: false, shafts: false, particles: 0, targetFps: 30 };
+      return { tier, maxDpr: 1, pixelBudget: 0.92e6, postprocessing: false, msaa: 0, shadows: false, shadowMapSize: 512, bloom: false, reflections: false, transmission: false, shafts: false, hallShafts: false, exhibitRadius: 24, particles: 0, ao: false, targetFps: 30 };
     case 'medium':
-      return { tier, maxDpr: 1.25, pixelBudget: 1.6e6, postprocessing: true, msaa: 0, shadows: true, shadowMapSize: 1024, bloom: true, reflections: false, transmission: false, shafts: true, particles: 600, targetFps: 50 };
+      return { tier, maxDpr: 1.25, pixelBudget: 1.6e6, postprocessing: true, msaa: 0, shadows: true, shadowMapSize: 1024, bloom: true, reflections: false, transmission: false, shafts: true, hallShafts: false, exhibitRadius: 28, particles: 400, ao: false, targetFps: 50 };
     case 'high':
-      return { tier, maxDpr: 1.5, pixelBudget: 2.8e6, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 2048, bloom: true, reflections: true, transmission: true, shafts: true, particles: 1400, targetFps: 50 };
+      return { tier, maxDpr: 1.5, pixelBudget: 2.8e6, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 2048, bloom: true, reflections: false, transmission: true, shafts: true, hallShafts: true, exhibitRadius: 52, particles: 1400, ao: true, targetFps: 50 };
     case 'ultra':
-      return { tier, maxDpr: 2, pixelBudget: 8.3e6, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 4096, bloom: true, reflections: true, transmission: true, shafts: true, particles: 2400, targetFps: 50 };
+      return { tier, maxDpr: 2, pixelBudget: 8.3e6, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 4096, bloom: true, reflections: true, transmission: true, shafts: true, hallShafts: true, exhibitRadius: 52, particles: 2400, ao: true, targetFps: 50 };
   }
 }
 
@@ -100,7 +106,10 @@ export class AdaptiveQuality {
   onResolution: (scale: number) => void = () => {};
   onSuggestLite: () => void = () => {};
 
+  private readonly start: Tier;
+
   constructor(start: Tier, mode: QualityMode = 'auto') {
+    this.start = start;
     this.mode = mode;
     this.tier = mode === 'auto' ? start : mode;
   }
@@ -109,10 +118,10 @@ export class AdaptiveQuality {
     this.mode = mode;
     this.slowStreak = this.fastStreak = this.lowStreak = 0;
     this.cooldown = 1.5;
-    if (mode !== 'auto') {
-      this.setRes(1);
-      this.applyTier(mode);
-    }
+    this.setRes(1);
+    // Zurück auf Auto: wieder bei der geschätzten Startstufe beginnen, nicht bei der zuletzt manuell gewählten
+    this.dropped = false;
+    this.applyTier(mode === 'auto' ? this.start : mode);
   }
 
   /** Nach Pausen (Tab im Hintergrund, 2D-Ansicht) die Messung neu beginnen */
@@ -165,6 +174,15 @@ export class AdaptiveQuality {
     this.fastStreak = fast ? this.fastStreak + 1 : 0;
 
     const i = TIERS.indexOf(this.tier);
+    // Deutlich zu langsam: Stufe sofort senken, statt erst die Auflösung schrittweise zu verringern
+    if (fps < target * 0.6 && i > 0 && this.slowStreak >= 1) {
+      this.slowStreak = 0;
+      this.dropped = true;
+      this.setRes(1);
+      this.applyTier(TIERS[i - 1]);
+      this.cooldown = 1;
+      return;
+    }
     if (this.slowStreak >= 2) {
       this.slowStreak = 0;
       this.cooldown = 1;

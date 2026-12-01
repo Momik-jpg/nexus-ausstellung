@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { canvasScreen, damp, emissive, light, mesh, plinth } from './kit';
+import { canvasScreen, damp, emissive, light, mesh, plinth, box } from './kit';
 import { button, note, readouts, segmented } from '../ui/controls';
 
 /** Eigener Shader: «geschmolzene» Leiterbahnen auf dem Die, Fluss und Hitze hängen von uHeat ab. */
@@ -53,7 +53,7 @@ export function createFerrum(project: Project, env: ExhibitEnv): Exhibit {
   root.add(base);
 
   // Kühlkörper: Lamellen als InstancedMesh
-  const fins = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, 0.5, 0.025), mats.metal, 26);
+  const fins = new THREE.InstancedMesh(box(2.6, 0.5, 0.025), mats.metal, 26);
   fins.castShadow = true; fins.receiveShadow = true;
   const m4 = new THREE.Matrix4();
   for (let i = 0; i < 26; i++) {
@@ -61,10 +61,10 @@ export function createFerrum(project: Project, env: ExhibitEnv): Exhibit {
     fins.setMatrixAt(i, m4);
   }
   root.add(fins);
-  const spreader = mesh(new THREE.BoxGeometry(2.7, 0.12, 2.7), mats.blackMetal);
+  const spreader = mesh(box(2.7, 0.12, 2.7), mats.blackMetal);
   spreader.position.set(C.x, 1.29, C.z);
   root.add(spreader);
-  const dieFrame = mesh(new THREE.BoxGeometry(1.9, 0.08, 1.9), mats.brass);
+  const dieFrame = mesh(box(1.9, 0.08, 1.9), mats.brass);
   dieFrame.position.set(C.x, 1.39, C.z);
   root.add(dieFrame);
   const trace = traceMaterial();
@@ -82,18 +82,18 @@ export function createFerrum(project: Project, env: ExhibitEnv): Exhibit {
   const pulses: THREE.Mesh[] = [];
   for (let i = 0; i < 8; i++) {
     const x = -4.9 + (i % 4) * 0.36 + (i >= 4 ? 8.7 : 0);
-    const lane = mesh(new THREE.BoxGeometry(0.12, 0.03, 8.6), mats.glass, false);
+    const lane = mesh(box(0.12, 0.03, 8.6), mats.glass, false);
     lane.position.set(x, 0.015, -5.3);
     root.add(lane);
     lanes.push(lane);
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.035, 0.5), pulseMat);
+    const p = new THREE.Mesh(box(0.08, 0.035, 0.5), pulseMat);
     p.position.set(x, 0.03, -1.2);
     root.add(p);
     pulses.push(p);
   }
 
   // Ergebnis-Säulen mit Beschriftung
-  const barGeo = new THREE.BoxGeometry(0.42, 1, 0.42);
+  const barGeo = box(0.42, 1, 0.42);
   barGeo.translate(0, 0.5, 0);
   const barA = mesh(barGeo, mats.concreteDark);
   const barB = mesh(barGeo, new THREE.MeshPhysicalMaterial({ color: 0xff8a4c, metalness: 1, roughness: 0.25, emissive: 0x2a0d00 }));
@@ -111,13 +111,13 @@ export function createFerrum(project: Project, env: ExhibitEnv): Exhibit {
     g.fillStyle = 'rgba(15,10,8,0.82)';
     g.fillRect(0, 0, 1024, 512);
     g.fillStyle = '#ff9a5c';
-    g.font = '500 30px "JetBrains Mono"';
+    g.font = '500 30px "IBM Plex Mono"';
     g.fillText('BROWSER-BENCHMARK · DIESES GERÄT', 40, 64);
     g.fillStyle = '#f1e9e4';
-    g.font = '400 120px "Instrument Serif"';
+    g.font = '300 120px "IBM Plex Sans"';
     g.fillText(aos === null ? '—' : `${aos.toFixed(1)} ms`, 40, 210);
     g.fillText(soa === null ? '—' : `${soa.toFixed(1)} ms`, 40, 350);
-    g.font = '500 28px "JetBrains Mono"';
+    g.font = '500 28px "IBM Plex Mono"';
     g.fillStyle = '#b8a89e';
     g.fillText('Objekte pro Entity (AoS)', 520, 200);
     g.fillText('Typed Arrays (SoA)', 520, 340);

@@ -1,0 +1,5 @@
+Texturen: Poly Haven (https://polyhaven.com), Lizenz CC0 1.0 (gemeinfrei)
+- concrete_wall_008  -> wall_color/rough/normal_{hi,lo}.webp
+- concrete_floor_02  -> floor_color/rough/normal_{hi,lo}.webp
+Aus den 2K-JPGs nach WebP umgerechnet (hi 2048 px, lo 1024 px).
+Schalungsfugen, Ankerlöcher und Estrichfugen werden zur Laufzeit im Browser darübergelegt.

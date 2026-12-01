@@ -159,11 +159,12 @@ export function floorSet(size: number, seed: number): PBRSet {
 /** Gebürstetes Metall: feine Längsriefen in der Rauheit. */
 export function brushedRoughness(size: number, seed: number): THREE.CanvasTexture {
   return canvasTex(size, (img) => {
+    // Feine Riefen mit geringem Kontrast; ein harter Zeilenwechsel wirkt sonst wie ein Strichcode
     for (let y = 0; y < size; y++) {
-      const row = hash(0, y, seed);
+      const row = (hash(0, y, seed) + hash(0, y + 1, seed) + hash(0, y - 1, seed)) / 3;
       for (let x = 0; x < size; x++) {
-        const streak = fbm(x / size, y / size, 2, 2, seed) * 0.4 + row * 0.6;
-        const r = (0.22 + streak * 0.22) * 255;
+        const cloud = fbm(x / size, y / size, 3, 3, seed);
+        const r = (0.26 + (row - 0.5) * 0.05 + (cloud - 0.5) * 0.1) * 255;
         const i = (y * size + x) * 4;
         img.data[i] = r; img.data[i + 1] = r; img.data[i + 2] = r; img.data[i + 3] = 255;
       }

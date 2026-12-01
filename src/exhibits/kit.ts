@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import type { Materials } from '../world/materials';
 import type { BayLight } from './types';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+/** Quader mit leicht gerundeten Kanten: fängt Streiflicht wie echte, gefaste Bauteile */
+export function box(w: number, h: number, d: number): THREE.BufferGeometry {
+  const r = Math.min(0.018, Math.min(w, h, d) * 0.2);
+  return r < 0.003 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 2, r);
+}
 
 export function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, shadow = true): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat);
@@ -9,14 +16,38 @@ export function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, shadow = tr
   return m;
 }
 
+let contactMat: THREE.MeshBasicMaterial | null = null;
+/** Weicher Kontaktschatten als Textur: erdet Objekte auch dort, wo keine Echtzeitschatten laufen */
+export function contactShadow(w: number, d: number, strength = 0.55): THREE.Mesh {
+  if (!contactMat) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d')!;
+    const grd = g.createRadialGradient(64, 64, 8, 64, 64, 64);
+    grd.addColorStop(0, 'rgba(255,255,255,1)');
+    grd.addColorStop(0.45, 'rgba(255,255,255,0.55)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 128, 128);
+    contactMat = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 1 });
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), contactMat.clone());
+  (m.material as THREE.MeshBasicMaterial).opacity = strength;
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = 0.003;
+  m.renderOrder = -1;
+  return m;
+}
+
 /** Sockel aus Beton mit eingelassener Metallplatte */
 export function plinth(mats: Materials, w: number, h: number, d: number): THREE.Group {
   const g = new THREE.Group();
-  const base = mesh(new THREE.BoxGeometry(w, h, d), mats.concreteDark);
+  g.add(contactShadow(w * 1.7, d * 1.7, 0.6));
+  const base = mesh(box(w, h, d), mats.concreteDark);
   base.position.y = h / 2;
-  const top = mesh(new THREE.BoxGeometry(w - 0.08, 0.03, d - 0.08), mats.metal);
+  const top = mesh(box(w - 0.08, 0.03, d - 0.08), mats.metal);
   top.position.y = h + 0.012;
-  const shadowGap = mesh(new THREE.BoxGeometry(w - 0.12, 0.05, d - 0.12), mats.blackMetal, false);
+  const shadowGap = mesh(box(w - 0.12, 0.05, d - 0.12), mats.blackMetal, false);
   shadowGap.position.y = 0.025;
   g.add(base, top, shadowGap);
   return g;
@@ -33,7 +64,9 @@ export function canvasScreen(w: number, h: number): { canvas: HTMLCanvasElement;
   const ctx = canvas.getContext('2d')!;
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  // Bildschirme werden oft neu gezeichnet: ohne Mipmaps spart jedes Hochladen die ganze Mip-Kette
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
   return { canvas, ctx, tex };
 }
 

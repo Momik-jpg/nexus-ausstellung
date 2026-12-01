@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { canvasScreen, light, mesh } from './kit';
+import { canvasScreen, contactShadow, light, mesh, box } from './kit';
 import { button, note, readouts, row } from '../ui/controls';
 import { readString, write } from '../core/storage';
 
@@ -18,9 +18,11 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   const root = new THREE.Group();
 
   // Bildschirmwand: Rahmen aus schwarzem Metall, Spielfläche als Textur
-  const screen = canvasScreen(W, H);
+  // Spielfläche in 75 % Auflösung: das Hochladen der Textur kostet sonst auf schwachen GPUs viel
+  const RES = 0.75;
+  const screen = canvasScreen(W * RES, H * RES);
   const sw = 6.4, sh = 3.6;
-  const frame = mesh(new THREE.BoxGeometry(sw + 0.24, sh + 0.24, 0.16), mats.blackMetal);
+  const frame = mesh(box(sw + 0.24, sh + 0.24, 0.16), mats.blackMetal);
   frame.position.set(0, 3.0, -10.38);
   root.add(frame);
   const scrMat = new THREE.MeshBasicMaterial({ map: screen.tex, color: new THREE.Color(1.35, 1.35, 1.35) });
@@ -28,14 +30,14 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   scr.position.set(0, 3.0, -10.29);
   root.add(scr);
   // Podest mit Steuerpult
-  const stage = mesh(new THREE.BoxGeometry(7.5, 0.12, 3.2), mats.blackMetal);
+  const stage = mesh(box(7.5, 0.12, 3.2), mats.blackMetal);
   stage.position.set(0, 0.06, -6.6);
   root.add(stage);
-  const desk = mesh(new THREE.BoxGeometry(1.4, 0.95, 0.7), mats.concreteDark);
+  const desk = mesh(box(1.4, 0.95, 0.7), mats.concreteDark);
   desk.position.set(0, 0.6, -5.6);
   desk.rotation.x = 0;
   root.add(desk);
-  const deskTop = mesh(new THREE.BoxGeometry(1.45, 0.05, 0.75), mats.metal);
+  const deskTop = mesh(box(1.45, 0.05, 0.75), mats.metal);
   deskTop.position.set(0, 1.1, -5.6);
   root.add(deskTop);
   const stick = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.22, 12), mats.blackMetal);
@@ -45,16 +47,61 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   const fireBtn = mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 24), new THREE.MeshStandardMaterial({ color: 0xff7fb6, emissive: 0x6a1840, roughness: 0.4 }));
   fireBtn.position.set(0.3, 1.14, -5.6);
   root.add(stick, knob, fireBtn);
+  // Leuchtfläche der Bildschirmwand: weiches, kühles Licht auf Boden und Pult
+  // Die Tabellen für Flächenlichter sind gross (rund 100 KB) und werden erst mit dem Raum geladen
+  void import('three/addons/lights/RectAreaLightUniformsLib.js').then(({ RectAreaLightUniformsLib }) => {
+    RectAreaLightUniformsLib.init();
+    const glow = new THREE.RectAreaLight(0xb8c8ff, 2.2, sw, sh);
+    glow.position.set(0, 3.0, -10.2);
+    glow.lookAt(0, 2.2, -4);
+    root.add(glow);
+  });
+
+  // Zwei Spielautomaten an den Seiten; ihre Bildschirme zeigen dasselbe laufende Spiel
+  const cabMat = new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: 0.45, metalness: 0.3 });
+  const trim = new THREE.MeshStandardMaterial({ color: 0xff7fb6, emissive: 0xff4f9a, emissiveIntensity: 0.9, roughness: 0.4 });
+  const marquee = canvasScreen(512, 128);
+  {
+    const g = marquee.ctx;
+    g.fillStyle = '#0d0d10'; g.fillRect(0, 0, 512, 128);
+    g.fillStyle = '#ffd27a'; g.font = '600 54px "IBM Plex Sans"'; g.textAlign = 'center';
+    g.fillText('ORBIT DEFENDER', 256, 82);
+    g.fillStyle = '#ff7fb6'; g.fillRect(40, 104, 432, 4);
+    marquee.tex.needsUpdate = true;
+  }
+  const marqueeMat = new THREE.MeshBasicMaterial({ map: marquee.tex, toneMapped: false });
+  const cabScreenMat = new THREE.MeshBasicMaterial({ map: screen.tex, color: new THREE.Color(0.95, 0.95, 0.95), toneMapped: false });
+  for (const s of [-1, 1]) {
+    const cab = new THREE.Group();
+    cab.position.set(s * 3.5, 0, -8.4);
+    cab.rotation.y = -s * 0.35;
+    const bodyM = mesh(box(0.86, 1.05, 0.8), cabMat); bodyM.position.y = 0.525;
+    const upper = mesh(box(0.86, 0.95, 0.42), cabMat); upper.position.set(0, 1.5, -0.19);
+    const panel = mesh(box(0.86, 0.06, 0.42), cabMat); panel.position.set(0, 1.1, 0.12); panel.rotation.x = -0.32;
+    const hood = mesh(box(0.86, 0.32, 0.5), cabMat); hood.position.set(0, 2.14, -0.12);
+    const marq = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.2), marqueeMat); marq.position.set(0, 2.14, 0.131);
+    const scrn = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.4), cabScreenMat); scrn.position.set(0, 1.56, 0.03); scrn.rotation.x = -0.18;
+    const kick = new THREE.Mesh(new THREE.BoxGeometry(0.87, 0.02, 0.81), trim); kick.position.y = 0.02;
+    const side1 = new THREE.Mesh(new THREE.BoxGeometry(0.005, 1.9, 0.02), trim); side1.position.set(0.432, 1.1, 0.25);
+    const side2 = side1.clone(); side2.position.x = -0.432;
+    const stk = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 8), mats.blackMetal); stk.position.set(-0.18, 1.17, 0.14);
+    const ball = mesh(new THREE.SphereGeometry(0.035, 16, 12), trim); ball.position.set(-0.18, 1.23, 0.14);
+    const b1 = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 16), mats.brass); b1.position.set(0.1, 1.13, 0.13); b1.rotation.x = -0.32;
+    const b2 = b1.clone(); b2.position.x = 0.22;
+    cab.add(bodyM, upper, panel, hood, marq, scrn, kick, side1, side2, stk, ball, b1, b2, contactShadow(1.5, 1.4, 0.55));
+    root.add(cab);
+  }
+
   // Orbit-Skulptur: geneigter Messingring
   const sculpt = mesh(new THREE.TorusGeometry(1.5, 0.03, 12, 160), mats.brass);
-  sculpt.position.set(-4.2, 1.6, -7.8);
+  sculpt.position.set(-4.6, 1.6, -5.6);
   sculpt.rotation.set(0.3, 0.6, 0.2);
   root.add(sculpt);
-  const sculptBase = mesh(new THREE.BoxGeometry(0.5, 0.1, 0.5), mats.concreteDark);
-  sculptBase.position.set(-4.2, 0.05, -7.8);
+  const sculptBase = mesh(box(0.5, 0.1, 0.5), mats.concreteDark);
+  sculptBase.position.set(-4.6, 0.05, -5.6);
   root.add(sculptBase);
   const rod = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.2, 8), mats.blackMetal);
-  rod.position.set(-4.2, 0.15, -7.8);
+  rod.position.set(-4.6, 0.15, -5.6);
   root.add(rod);
 
   // ---------- Spiel ----------
@@ -121,6 +168,7 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
 
   const draw = () => {
     const g = screen.ctx;
+    g.setTransform(RES, 0, 0, RES, 0, 0);
     g.fillStyle = '#07060a';
     g.fillRect(0, 0, W, H);
     // Sterne (deterministisch)
@@ -179,20 +227,20 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
     g.shadowBlur = 0;
     // HUD
     g.fillStyle = '#ffd6e8';
-    g.font = '500 26px "JetBrains Mono"';
+    g.font = '500 26px "IBM Plex Mono"';
     g.fillText(`PUNKTE ${String(score).padStart(5, '0')}`, 40, 56);
     g.fillText(`REKORD ${String(high).padStart(5, '0')}`, W - 290, 56);
     g.fillText('♥'.repeat(Math.max(0, lives)), 40, 96);
     g.textAlign = 'center';
     if (mode === 'attract') {
-      g.font = 'italic 84px "Instrument Serif"';
+      g.font = '600 84px "IBM Plex Sans"';
       g.fillText('Orbit Defender', CX, H - 120);
-      g.font = '500 22px "JetBrains Mono"';
+      g.font = '500 22px "IBM Plex Mono"';
       g.fillText('DEMO · IM PANEL «SPIELEN» DRÜCKEN', CX, H - 70);
     } else if (mode === 'over') {
-      g.font = 'italic 96px "Instrument Serif"';
+      g.font = '600 96px "IBM Plex Sans"';
       g.fillText('Planet verloren', CX, CY - 220);
-      g.font = '500 24px "JetBrains Mono"';
+      g.font = '500 24px "IBM Plex Mono"';
       g.fillText(`${score} PUNKTE · «SPIELEN» FÜR NEUSTART`, CX, CY + 250);
     }
     g.textAlign = 'left';
@@ -222,7 +270,8 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
       step(Math.min(dt, 0.05));
       if (mode === 'over' && !active) mode = 'attract';
       drawAcc += dt;
-      if (drawAcc > 1 / 30) { drawAcc = 0; draw(); }
+      // Im Spiel 30 Bilder pro Sekunde, in der Vorführung und ausserhalb des Raums 15
+      if (drawAcc > (mode === 'play' && active ? 1 / 30 : 1 / 15)) { drawAcc = 0; draw(); }
       knob.position.x = -0.3 + ((right ? 1 : 0) - (left ? 1 : 0)) * 0.03;
       out('score', String(score));
       out('high', String(high));

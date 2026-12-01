@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { damp, light, mesh, plinth } from './kit';
+import { damp, light, mesh, plinth, box } from './kit';
 import { button, list, note, readouts, row, segmented } from '../ui/controls';
 
 const MAX_PULSES = 6;
@@ -69,22 +69,22 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
     const g = new THREE.Group();
     g.position.copy(pos);
     g.lookAt(core.x, 0, core.z);
-    const foot = mesh(new THREE.BoxGeometry(1.1, 0.12, 0.5), mats.concreteDark);
+    const foot = mesh(box(1.1, 0.12, 0.5), mats.concreteDark);
     foot.position.y = 0.06;
-    const fin = mesh(new THREE.BoxGeometry(0.9, 3.4, 0.12), mats.frostedGlass, false);
+    const fin = mesh(box(0.9, 3.4, 0.12), mats.frostedGlass, false);
     // Metallkanten machen die Glasfinne auch ohne Transmission lesbar
     for (const sx of [-1, 1]) {
-      const edge = mesh(new THREE.BoxGeometry(0.03, 3.4, 0.14), mats.metal);
+      const edge = mesh(box(0.03, 3.4, 0.14), mats.metal);
       edge.position.set(sx * 0.465, 1.82, 0);
       g.add(edge);
     }
     fin.position.y = 1.82;
     const barMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.7, 0.66, 1.0) });
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1, 0.05), barMat);
+    const bar = new THREE.Mesh(box(0.05, 1, 0.05), barMat);
     bar.geometry.translate(0, 0.5, 0);
     bar.position.y = 0.2;
     bar.scale.y = 0.02;
-    const cap = mesh(new THREE.BoxGeometry(0.92, 0.04, 0.14), mats.metal);
+    const cap = mesh(box(0.92, 0.04, 0.14), mats.metal);
     cap.position.y = 3.53;
     g.add(foot, fin, bar, cap);
     root.add(g);

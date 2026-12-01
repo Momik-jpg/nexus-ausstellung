@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { canvasScreen, damp, emissive, light, mesh } from './kit';
+import { canvasScreen, contactShadow, damp, emissive, light, mesh, box } from './kit';
 import { button, el, group, list, note, row } from '../ui/controls';
 import { readJSON, STORAGE_FAILED, write } from '../core/storage';
 
@@ -24,11 +24,11 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   // Archivregal: Stahlrahmen mit Glasschubladen
   const RX = 0, RZ = -6.6;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const post = mesh(new THREE.BoxGeometry(0.06, 3.6, 0.06), mats.blackMetal);
+    const post = mesh(box(0.06, 3.6, 0.06), mats.blackMetal);
     post.position.set(RX + sx * 1.0, 1.8, RZ + sz * 0.7);
     root.add(post);
   }
-  const top = mesh(new THREE.BoxGeometry(2.1, 0.05, 1.5), mats.blackMetal);
+  const top = mesh(box(2.1, 0.05, 1.5), mats.blackMetal);
   top.position.set(RX, 3.6, RZ);
   root.add(top);
   const plates: { mesh: THREE.Group; out: number }[] = [];
@@ -36,8 +36,8 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   const edgeOff = new THREE.MeshStandardMaterial({ color: 0x3a4650, metalness: 0.6, roughness: 0.35, emissive: 0x16222c });
   for (let i = 0; i < MAX; i++) {
     const g = new THREE.Group();
-    const glass = mesh(new THREE.BoxGeometry(1.8, 0.03, 1.3), mats.frostedGlass, false);
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.035, 0.02), edgeOff);
+    const glass = mesh(box(1.8, 0.03, 1.3), mats.frostedGlass, false);
+    const edge = new THREE.Mesh(box(1.8, 0.035, 0.02), edgeOff);
     edge.position.z = 0.66;
     edge.name = 'edge';
     g.add(glass, edge);
@@ -49,8 +49,8 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   // Archivwand: Schubladenfronten aus dunklem Beton mit Messinggriffen
   {
     const cols = 8, rows = 5;
-    const fronts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.9, 0.5, 0.08), mats.concreteDark, cols * rows);
-    const pulls = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.03, 0.04), mats.brass, cols * rows);
+    const fronts = new THREE.InstancedMesh(box(0.9, 0.5, 0.08), mats.concreteDark, cols * rows);
+    const pulls = new THREE.InstancedMesh(box(0.22, 0.03, 0.04), mats.brass, cols * rows);
     const m4 = new THREE.Matrix4();
     for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
       const i = c * rows + r;
@@ -65,6 +65,22 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     root.add(fronts, pulls);
   }
 
+  // Streiflicht von oben auf die Archivwand, damit Fronten und Griffe plastisch werden
+  void import('three/addons/lights/RectAreaLightUniformsLib.js').then(({ RectAreaLightUniformsLib }) => {
+    RectAreaLightUniformsLib.init();
+    const wash = new THREE.RectAreaLight(0xe4ecff, 4, 9.4, 0.35);
+    wash.position.set(-0.6, 4.3, -9.2);
+    wash.lookAt(-0.6, 1.2, -10);
+    root.add(wash);
+  });
+  // Bodenplatte unter dem Regal: Schatten und eine schmale Lichtfuge
+  const shelfShadow = contactShadow(3.4, 2.6, 0.65);
+  shelfShadow.position.set(RX, 0.003, RZ);
+  root.add(shelfShadow);
+  const seam = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.01, 0.02), emissive(0xbfe6ff, 2.2));
+  seam.position.set(RX, 0.006, RZ + 0.95);
+  root.add(seam);
+
   // Messingschild mit Hash der gewählten Version
   const plaque = canvasScreen(1024, 256);
   const plaqueMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshStandardMaterial({ map: plaque.tex, metalness: 1, roughness: 0.3, color: 0xd9b77a }));
@@ -74,9 +90,9 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     const g = plaque.ctx;
     g.fillStyle = '#c8a46a'; g.fillRect(0, 0, 1024, 256);
     g.fillStyle = '#2a1e0e';
-    g.font = '500 30px "JetBrains Mono"';
+    g.font = '500 30px "IBM Plex Mono"';
     g.fillText(v ? `VERSION ${versions.indexOf(v) + 1} · ${new Date(v.at).toLocaleString('de-CH')}` : 'NOCH KEINE VERSION', 40, 80);
-    g.font = '500 28px "JetBrains Mono"';
+    g.font = '500 28px "IBM Plex Mono"';
     if (v) { g.fillText(`SHA-256 ${v.hash.slice(0, 32)}`, 40, 150); g.fillText(`        ${v.hash.slice(32)}`, 40, 196); }
     plaque.tex.needsUpdate = true;
   };
@@ -130,7 +146,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     accent: '#bfe6ff',
     focus: new THREE.Vector3(0, 1.5, -6.8),
     view: new THREE.Vector3(2.6, 2.4, 1.8),
-    light: light([0, 6.9, -4.6], [0, 1.6, -6.6], 0xeef6ff, 180, 0.5),
+    light: light([0.6, 6.9, -3.8], [0, 1.4, -6.6], 0xf1f6ff, 300, 0.62),
     update(dt) {
       plates.forEach((p, i) => {
         const on = versions[i]?.id === selected;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { damp, emissive, light, mesh } from './kit';
+import { damp, emissive, light, mesh, box } from './kit';
 import { note, segmented, slider } from '../ui/controls';
 
 // Schattentheater: eine Lichtquelle folgt dem Zeiger und wirft Echtzeitschatten von Scherenschnitten.
@@ -18,7 +18,7 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
 
   // Projektionswand aus hellem Kalkputz
   const plaster = new THREE.MeshStandardMaterial({ color: 0xa9a49b, roughness: 0.95 });
-  const screen = mesh(new THREE.BoxGeometry(11.8, 6.2, 0.1), plaster, false);
+  const screen = mesh(box(11.8, 6.2, 0.1), plaster, false);
   screen.position.set(0, 3.1, -10.42);
   screen.receiveShadow = true;
   root.add(screen);
@@ -34,7 +34,7 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
     const rod = mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.9, 6), mats.metal);
     rod.position.set(f.x, 0.45, f.z + 0.01);
     root.add(rod);
-    const foot = mesh(new THREE.BoxGeometry(0.3, 0.03, 0.3), mats.blackMetal);
+    const foot = mesh(box(0.3, 0.03, 0.3), mats.blackMetal);
     foot.position.set(f.x, 0.015, f.z);
     root.add(foot);
     return { mesh: m, rod, foot, name: f.name };
@@ -42,7 +42,7 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
 
   // Lichtquelle
   const spot = new THREE.SpotLight(0xffd9a8, 0, 18, 0.55, 0.35, 1.6);
-  spot.castShadow = true;
+  spot.castShadow = false;
   spot.shadow.mapSize.set(1024, 1024);
   spot.shadow.bias = -0.0006;
   spot.shadow.camera.near = 0.3;
@@ -61,6 +61,7 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
   const target = new THREE.Vector3(0, 1.6, -3.0);
   let flicker = true, power = 1, active = false;
   let lightLevel = 0;
+  let shadowsAllowed = true;
 
   return {
     project,
@@ -86,9 +87,10 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
       segmented<'on' | 'off'>(host, 'Flackern', [{ value: 'on', label: 'Kerze' }, { value: 'off', label: 'Ruhig' }], 'on', (v) => { flicker = v === 'on'; });
       note(host, 'Bewege den Zeiger durch den Raum: Die Lampe folgt ihm, die Schatten werden jedes Bild neu berechnet. Das ist eine Demo für NEXUS, kein Spiel von Umbra.');
     },
-    setTier(s) { spot.castShadow = s.shadows; },
-    onEnter() { active = true; },
-    onLeave() { active = false; },
+    // Eigener Schattendurchgang nur, wenn man im Raum steht: sonst kostet die Lampe überall in der Halle
+    setTier(s) { shadowsAllowed = s.shadows; spot.castShadow = shadowsAllowed && active; },
+    onEnter() { active = true; spot.castShadow = shadowsAllowed; },
+    onLeave() { active = false; spot.castShadow = false; },
     pointer(ray, type) {
       if (type === 'up') return false;
       // Zeiger auf eine senkrechte Ebene vor den Figuren projizieren

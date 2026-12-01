@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { light, mesh } from './kit';
+import { light, mesh, box } from './kit';
 import { el, group, note, readouts } from '../ui/controls';
 
 interface Service { id: string; name: string; units: number; color: THREE.Color; on: boolean; }
@@ -14,12 +14,16 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
 
   // Doppelboden aus gelochten Metallplatten
   {
-    const tileGeo = new THREE.BoxGeometry(0.97, 0.04, 0.97);
+    const tileGeo = box(0.97, 0.04, 0.97);
     const cells: [number, number][] = [];
     for (let x = -5; x <= 5; x++) for (let z = -10; z <= -1; z++) cells.push([x, z]);
-    const bright = cells.filter(([x, z]) => (x + z) % 3 === 0);
-    const dark = cells.filter(([x, z]) => (x + z) % 3 !== 0);
-    for (const [list, mat] of [[bright, mats.metal], [dark, mats.blackMetal]] as const) {
+    // Ruhiger Doppelboden: matte Platten, nur vereinzelte Lüftungsplatten etwas heller
+    const vent = (x: number, z: number) => ((x * 7 + z * 3) % 11 + 11) % 11 === 0;
+    const plateMat = new THREE.MeshStandardMaterial({ color: 0x26282c, metalness: 0.55, roughness: 0.58 });
+    const ventMat = new THREE.MeshStandardMaterial({ color: 0x3a3d42, metalness: 0.7, roughness: 0.45 });
+    const vents = cells.filter(([x, z]) => vent(x, z));
+    const plates = cells.filter(([x, z]) => !vent(x, z));
+    for (const [list, mat] of [[vents, ventMat], [plates, plateMat]] as const) {
       const inst = new THREE.InstancedMesh(tileGeo, mat, list.length);
       const tm = new THREE.Matrix4();
       list.forEach(([x, z], i) => { tm.makeTranslation(x, 0.02, z + 0.1); inst.setMatrixAt(i, tm); });
@@ -29,21 +33,21 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
   }
 
   // Racks
-  const unitGeo = new THREE.BoxGeometry(0.5, 0.11, 0.05);
+  const unitGeo = box(0.5, 0.11, 0.05);
   const units = new THREE.InstancedMesh(unitGeo, mats.metal, RACKS * UNITS);
-  const ledGeo = new THREE.BoxGeometry(0.03, 0.018, 0.01);
+  const ledGeo = box(0.03, 0.018, 0.01);
   const leds = new THREE.InstancedMesh(ledGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), RACKS * UNITS * 2);
   const m = new THREE.Matrix4();
   const off = new THREE.Color(0.06, 0.06, 0.07);
   const rackX = [-2.2, 0, 2.2];
   rackX.forEach((x, r) => {
-    const cab = mesh(new THREE.BoxGeometry(0.72, 2.2, 1.1), mats.blackMetal);
+    const cab = mesh(box(0.72, 2.2, 1.1), mats.blackMetal);
     cab.position.set(x, 1.14, -7.2);
     root.add(cab);
-    const door = mesh(new THREE.BoxGeometry(0.66, 2.1, 0.02), mats.glass, false);
+    const door = mesh(box(0.66, 2.1, 0.02), mats.glass, false);
     door.position.set(x, 1.14, -6.63);
     root.add(door);
-    const handle = mesh(new THREE.BoxGeometry(0.02, 0.4, 0.03), mats.metal);
+    const handle = mesh(box(0.02, 0.4, 0.03), mats.metal);
     handle.position.set(x + 0.28, 1.2, -6.6);
     root.add(handle);
     for (let u = 0; u < UNITS; u++) {
@@ -62,12 +66,12 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
 
   // Kabeltrasse über den Racks
   for (const s of [-1, 1]) {
-    const rail = mesh(new THREE.BoxGeometry(6.4, 0.04, 0.04), mats.metal);
+    const rail = mesh(box(6.4, 0.04, 0.04), mats.metal);
     rail.position.set(0, 3.0, -7.2 + s * 0.25);
     root.add(rail);
   }
   for (let i = 0; i < 17; i++) {
-    const rung = mesh(new THREE.BoxGeometry(0.03, 0.03, 0.5), mats.metal);
+    const rung = mesh(box(0.03, 0.03, 0.5), mats.metal);
     rung.position.set(-3.2 + i * 0.4, 3.0, -7.2);
     root.add(rung);
   }
@@ -77,10 +81,10 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
     root.add(drop);
   }
   // Konsole
-  const console_ = mesh(new THREE.BoxGeometry(1.6, 0.05, 0.6), mats.concreteDark);
+  const console_ = mesh(box(1.6, 0.05, 0.6), mats.concreteDark);
   console_.position.set(3.8, 0.95, -4.2);
   root.add(console_);
-  const leg = mesh(new THREE.BoxGeometry(0.06, 0.92, 0.5), mats.metal);
+  const leg = mesh(box(0.06, 0.92, 0.5), mats.metal);
   leg.position.set(3.8, 0.46, -4.2);
   root.add(leg);
 
