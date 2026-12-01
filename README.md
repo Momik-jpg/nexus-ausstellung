@@ -43,4 +43,5 @@ npm run build    # Typprüfung + Produktionsbuild nach dist/
 - Die Lichtschächte sind eine Shader-Näherung, kein Raymarching.
 - Ein Repository ist nur für UMR hinterlegt. Bei den anderen Projekten steht deshalb «nicht hinterlegt».
 - Simuliert sind die Agenten, die Server-Hardware und die Arbeitsdauern. Alles Gespeicherte bleibt lokal im Browser.
-- Getestet wurde nur in Chromium auf einer Intel Iris Xe: Stufe Niedrig lief mit rund 40 fps, Stufe Mittel mit rund 20 bis 25 fps. Safari, Firefox und echte Mobilgeräte sind nicht getestet.
+- Getestet wurde nur in Chromium auf einer Intel Iris Xe. Auf Stufe Mittel lief die Halle mit rund 42 fps und ein Raum mit rund 50 fps. Safari, Firefox und echte Mobilgeräte sind nicht getestet.
+- Der Ferrum-Benchmark kam in Chromium auf 0,60× (die Objekte waren schneller als die Typed Arrays). Die App zeigt das Ergebnis so an, wie es gemessen wurde.
