@@ -31,7 +31,13 @@ const routeId = (): string | null => {
 };
 
 const ui = new UI(uiHost, {
-  enter: () => engine?.enter(routeId()),
+  enter: () => {
+    if (engine) { engine.enter(routeId()); return; }
+    // Erstbesuch: erst jetzt Three.js laden und danach direkt eintreten
+    write('nexus.view', '3d');
+    ui.loadingStarted();
+    void loadEngine().then((e) => e?.enter(routeId()));
+  },
   goTo: (i) => engine?.goTo(i),
   back: () => engine?.back(),
   quality: (m: QualityChoice) => {
@@ -73,6 +79,7 @@ function show3D(roomId: string | null) {
   if (threeDFailed) return;
   setView('3d');
   window.scrollTo(0, 0);
+  if (!enginePromise) ui.loadingStarted();
   void loadEngine().then((e) => {
     if (!e || view !== '3d') return;
     e.setActive(true);
@@ -138,4 +145,11 @@ lite.querySelectorAll<HTMLButtonElement>('.lite-open').forEach((b) => b.addEvent
 window.addEventListener('popstate', () => { if (view === '3d') engine?.route(routeId()); });
 
 // ---------- Start ----------
-if (view === '3d') void loadEngine();
+// Wer 3D schon einmal gewählt hat, bekommt die Engine sofort; beim Erstbesuch lädt sie erst nach dem Klick.
+// So belastet die Startseite schwache Geräte nicht, bevor jemand 3D ausdrücklich will.
+const returning3D = readString('nexus.view') === '3d';
+if (view === '3d' && returning3D) void loadEngine();
+else if (view === '3d') {
+  const id = routeId();
+  ui.waiting(id ? PROJECTS.find((p) => p.id === id) ?? null : null);
+}

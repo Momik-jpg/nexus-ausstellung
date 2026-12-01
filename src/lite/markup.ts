@@ -15,6 +15,7 @@ function project(p: Project, total: number): string {
         <p class="lite-code"><span>R${esc(p.index)} / ${String(total).padStart(2, '0')}</span><span class="status status-${p.status}"><span class="status-mark"></span><span>${esc(STATUS_LABEL[p.status])}</span></span></p>
         <h2 class="lite-name" id="t-${esc(p.id)}">${esc(p.name)}</h2>
       </header>
+      ${p.image ? `<figure class="lite-figure"><img src="/${esc(p.image.src)}" alt="${esc(p.image.alt)}" width="${p.image.width}" height="${p.image.height}" loading="lazy" decoding="async"><figcaption>${esc(p.image.caption)}</figcaption></figure>` : ''}
       <p class="lite-summary">${esc(p.summary)}</p>
       <dl class="spec">
         <dt>Bereich</dt><dd>${esc(p.category)}</dd>
@@ -32,7 +33,7 @@ export function liteMarkup(projects: Project[]): string {
     <div class="lite-bar"><span class="wordmark">NEXUS</span><span class="label">Portfolio · Liste</span></div>
     <header class="lite-hero">
       <h1 class="lite-title" tabindex="-1">Softwareprojekte von Andrin</h1>
-      <p class="lite-lead">${projects.length} Projekte aus Game Development, Systems, Web und KI. Diese Ansicht braucht keine 3D-Grafik und läuft auf jedem Gerät. Die gleichen Projekte gibt es als begehbare Ausstellung mit bedienbaren Demos.</p>
+      <p class="lite-lead">${projects.length} Projekte aus Game Development, Systems, Web und KI. Diese Ansicht benötigt keine 3D-Beschleunigung und eignet sich auch für schwächere Geräte. Die gleichen Projekte gibt es als begehbare Ausstellung mit bedienbaren Demos.</p>
       <p class="lite-hero-actions" data-js-only>
         <button type="button" class="btn btn-primary lite-3d">3D-Ausstellung öffnen</button>
         <span class="lite-hint" id="lite-3d-note"></span>

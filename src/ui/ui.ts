@@ -229,6 +229,22 @@ export class UI {
     this.bootStep = { li, t0: performance.now() };
   }
 
+  /** Erstbesuch: Einstieg sofort bedienbar, die 3D-Engine lädt erst nach dem Klick */
+  waiting(deepLink: Project | null) {
+    this.enterBtn.disabled = false;
+    this.enterBtn.textContent = deepLink ? `Raum «${deepLink.name}» betreten` : '3D-Ausstellung betreten';
+    const li = el('li');
+    li.append(el('span', 'st', '--'), el('span', '', '3D lädt erst nach dem Klick'), el('span', 'ms', ''));
+    this.bootlog.append(li);
+  }
+
+  /** Klick auf «betreten», die Engine wird jetzt geladen */
+  loadingStarted() {
+    this.enterBtn.disabled = true;
+    this.enterBtn.textContent = '3D wird geladen …';
+    this.setLoading('3D-Engine herunterladen');
+  }
+
   ready(deepLink: Project | null) {
     this.finishStep('done');
     this.enterBtn.disabled = false;
@@ -344,6 +360,14 @@ export class UI {
     meta.append(el('span', 'panel-code', `R${p.index} / ${String(PROJECTS.length).padStart(2, '0')}`), statusDot(p));
     head.append(meta, h2);
     const summary = el('p', 'panel-summary', p.summary);
+    let figure: HTMLElement | null = null;
+    if (p.image) {
+      figure = el('figure', 'panel-figure');
+      const img = el('img');
+      img.src = `${import.meta.env.BASE_URL}${p.image.src}`;
+      img.alt = p.image.alt; img.width = p.image.width; img.height = p.image.height; img.loading = 'lazy'; img.decoding = 'async';
+      figure.append(img, el('figcaption', '', p.image.caption));
+    }
     const stackList = el('ul', 'chips');
     p.stack.forEach((s) => stackList.append(el('li', 'chip', s)));
     const spec = el('dl', 'spec');
@@ -362,7 +386,7 @@ export class UI {
     buildControls(demoBody);
     demo.append(el('p', 'demo-note', p.demoNote));
 
-    const sections: HTMLElement[] = [head, summary, stack, demo];
+    const sections: HTMLElement[] = [head, ...(figure ? [figure] : []), summary, stack, demo];
     if (p.repo) {
       const gh = el('section', 'panel-section');
       const ghh = el('div', 'section-head');
