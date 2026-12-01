@@ -3,6 +3,7 @@ import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, damp, emissive, light, mesh } from './kit';
 import { button, el, group, list, note, row } from '../ui/controls';
+import { readJSON, STORAGE_FAILED, write } from '../core/storage';
 
 interface Version { id: string; at: number; hash: string; content: string; }
 const KEY = 'nexus.befund.versions';
@@ -17,7 +18,8 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   const { mats } = env;
   const root = new THREE.Group();
   let versions: Version[] = [];
-  try { versions = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { versions = []; }
+  versions = readJSON<Version[]>(KEY, []);
+  if (!Array.isArray(versions)) versions = [];
 
   // Archivregal: Stahlrahmen mit Glasschubladen
   const RX = 0, RZ = -6.6;
@@ -83,7 +85,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   let area: HTMLTextAreaElement | null = null;
   let listEl: HTMLOListElement | null = null;
 
-  const persist = () => localStorage.setItem(KEY, JSON.stringify(versions));
+  const persist = () => { if (!write(KEY, versions)) env.toast(STORAGE_FAILED); };
   const sync = () => {
     plates.forEach((p, i) => {
       p.mesh.visible = i < versions.length;
@@ -149,6 +151,34 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
         if (!confirm('Alle lokal gespeicherten Versionen löschen? Das kann nicht rückgängig gemacht werden.')) return;
         versions = []; selected = null; persist(); sync();
       });
+      const io = row(host);
+      button(io, 'Exportieren', () => {
+        if (!versions.length) { env.toast('Noch keine Version zum Exportieren'); return; }
+        const url = URL.createObjectURL(new Blob([JSON.stringify(versions, null, 2)], { type: 'application/json' }));
+        const a = el('a'); a.href = url; a.download = 'nexus-befund-versionen.json'; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+      const file = el('input'); file.type = 'file'; file.accept = 'application/json,.json'; file.hidden = true;
+      file.addEventListener('change', async () => {
+        const f = file.files?.[0];
+        file.value = '';
+        if (!f) return;
+        try {
+          const data = JSON.parse(await f.text()) as Version[];
+          const ok = Array.isArray(data) && data.every((v) => typeof v.content === 'string' && typeof v.at === 'number');
+          if (!ok) throw new Error();
+          // Hash beim Import neu berechnen, statt der Datei zu glauben
+          const checked: Version[] = [];
+          for (const v of data.slice(-MAX)) checked.push({ id: crypto.randomUUID(), at: v.at, content: v.content, hash: await sha256(v.content) });
+          versions = checked;
+          selected = versions.at(-1)?.id ?? null;
+          if (area) area.value = versions.at(-1)?.content ?? '';
+          persist(); sync();
+          env.toast(`${versions.length} Versionen importiert`);
+        } catch { env.toast('Die Datei ist kein gültiger Versionsexport'); }
+      });
+      button(io, 'Importieren', () => file.click());
+      io.append(file);
       listEl = list(host, 'ctl-items');
       note(host, 'Jede Version bekommt einen SHA-256-Hash und wird lokal in deinem Browser gespeichert (höchstens 16). Befund selbst nutzt Firebase, mit dem diese Demo nicht verbunden ist.');
       sync();

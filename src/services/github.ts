@@ -65,6 +65,16 @@ export async function fetchRepo(repo: string): Promise<RepoInfo> {
   return info;
 }
 
+/** Letzter gespeicherter Stand, egal wie alt. Für den Fall, dass die API gerade nicht antwortet. */
+export function readCached(repo: string): RepoInfo | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(`nexus.gh.${repo}`) || 'null') as RepoInfo | null;
+    return c ? { ...c, fromCache: true } : null;
+  } catch {
+    return null;
+  }
+}
+
 export function relTime(iso: string): string {
   const d = (Date.now() - new Date(iso).getTime()) / 1000;
   const rtf = new Intl.RelativeTimeFormat('de-CH', { numeric: 'auto' });

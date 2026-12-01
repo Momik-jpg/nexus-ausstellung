@@ -4,16 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0b0c">
-  <title>NEXUS – Eine begehbare Ausstellung</title>
-  <meta name="description" content="NEXUS: elf Softwareprojekte als begehbare 3D-Ausstellung, mit Three.js und eigenen GLSL-Shadern gerendert.">
+  <title>NEXUS – Softwareprojekte von Andrin</title>
+  <meta name="description" content="Elf Softwareprojekte von Andrin: als leichte Projektübersicht oder als begehbare 3D-Ausstellung mit bedienbaren Demos.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="NEXUS – Softwareprojekte von Andrin">
+  <meta property="og:description" content="Elf Softwareprojekte als Übersicht oder als begehbare 3D-Ausstellung mit bedienbaren Demos.">
+  <script>
+    // Ansicht vor dem ersten Zeichnen festlegen, damit nichts aufblitzt
+    (function () {
+      var v = '3d';
+      try { if (localStorage.getItem('nexus.view') === 'lite') v = 'lite'; } catch (e) {}
+      document.documentElement.className = 'js view-' + v;
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <!-- Schriften blockieren das erste Zeichnen nicht; bis sie da sind, gelten die Ersatzschriften -->
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"></noscript>
 </head>
 <body>
   <canvas id="gl" aria-label="3D-Ausstellung" role="img"></canvas>
   <div id="ui"></div>
-  <noscript>NEXUS braucht JavaScript und WebGL.</noscript>
+  <!--LITE-->
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

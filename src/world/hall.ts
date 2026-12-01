@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import type { Exhibit } from '../exhibits/types';
+import type { Project } from '../data/projects';
 import type { Materials } from './materials';
 import { fixUV, slab } from './materials';
 import { createDust, createShaftMaterial } from '../shaders/atmosphere';
@@ -15,7 +16,9 @@ export const HALL_START_Z = 14;
 export const HALL_END_Z = -82;
 
 export interface Bay {
-  exhibit: Exhibit;
+  project: Project;
+  /** Wird erst bei Annäherung oder Auswahl gebaut */
+  exhibit: Exhibit | null;
   group: THREE.Group;
   side: 1 | -1;
   z: number;
@@ -33,6 +36,8 @@ export interface Hall {
   sun: THREE.DirectionalLight;
   update(dt: number, t: number, focus: THREE.Vector3): void;
   applyTier(s: TierSettings): void;
+  /** Hängt einen fertig gebauten Raum in seine Nische */
+  attach(index: number, ex: Exhibit): void;
 }
 
 function engraving(lines: { text: string; font: string; y: number; color: string; tracking?: number }[], w: number, h: number, px: number): THREE.MeshStandardMaterial {
@@ -54,7 +59,7 @@ function engraving(lines: { text: string; font: string; y: number; color: string
   return new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.6, metalness: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
 }
 
-export function buildHall(exhibits: Exhibit[], mats: Materials, settings: TierSettings): Hall {
+export function buildHall(projects: Project[], mats: Materials, settings: TierSettings): Hall {
   const group = new THREE.Group();
   group.name = 'hall';
   const shafts: THREE.ShaderMaterial[] = [];
@@ -109,7 +114,7 @@ export function buildHall(exhibits: Exhibit[], mats: Materials, settings: TierSe
   }
 
   // Seitenwände des Korridors mit Öffnungen zu den Räumen
-  const bayZ: { side: 1 | -1; z: number }[] = exhibits.map((_, i) => ({
+  const bayZ: { side: 1 | -1; z: number }[] = projects.map((_, i) => ({
     side: (i % 2 === 0 ? -1 : 1) as 1 | -1,
     z: -Math.floor(i / 2) * 14 - (i % 2 === 1 ? 7 : 0)
   }));
@@ -172,7 +177,7 @@ export function buildHall(exhibits: Exhibit[], mats: Materials, settings: TierSe
 
   // ---------- Räume ----------
   const bays: Bay[] = [];
-  exhibits.forEach((ex, i) => {
+  projects.forEach((p, i) => {
     const { side, z } = bayZ[i];
     const bay = new THREE.Group();
     bay.position.set(side * cw, 0, z);
@@ -205,12 +210,12 @@ export function buildHall(exhibits: Exhibit[], mats: Materials, settings: TierSe
     plinth.position.set(0, 0.04, -D + 0.02);
     bay.add(plinth);
 
-    if (ex.dark) {
+    if (p.darkRoom) {
       const lid = bAdd(slab(slitL + 0.2, 0.6, slitW + 0.2, mats.concrete));
       lid.position.set(0, CEIL_BAY + 0.3, slitZ);
     }
     // Lichtschacht unter dem Oberlicht
-    if (!ex.dark) {
+    if (!p.darkRoom) {
       const shaftMat = createShaftMaterial(0xfff1dc, 0.16);
       shafts.push(shaftMat);
       const geo = new THREE.CylinderGeometry(0.72, 1.0, CEIL_BAY, 4, 1, true);
@@ -225,7 +230,6 @@ export function buildHall(exhibits: Exhibit[], mats: Materials, settings: TierSe
     }
 
     // Wandgravur: Nummer und Raumname an der Rückwand
-    const p = ex.project;
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.6), engraving([
       { text: p.index, font: '400 230px "Instrument Serif"', y: 200, color: 'rgba(22,22,22,0.82)' },
       { text: p.room.toUpperCase(), font: '500 38px "JetBrains Mono"', y: 268, color: 'rgba(28,28,28,0.75)', tracking: 9 }
@@ -239,16 +243,16 @@ export function buildHall(exhibits: Exhibit[], mats: Materials, settings: TierSe
     hit.userData.bayIndex = i;
     bay.add(hit);
 
-    bay.add(ex.root);
     bay.updateMatrixWorld(true);
     for (const m of local) fixUV(m);
 
+    // Platzhalterwerte, bis der Raum gebaut ist
     const toWorld = (v: THREE.Vector3) => bay.localToWorld(v.clone());
     bays.push({
-      exhibit: ex, group: bay, side, z, hit,
-      worldFocus: toWorld(ex.focus),
-      worldView: toWorld(ex.view),
-      worldLight: { pos: toWorld(ex.light.pos), target: toWorld(ex.light.target) },
+      project: p, exhibit: null, group: bay, side, z, hit,
+      worldFocus: toWorld(new THREE.Vector3(0, 1.6, -6.5)),
+      worldView: toWorld(new THREE.Vector3(0, 2.4, 1.6)),
+      worldLight: { pos: toWorld(new THREE.Vector3(0, 6.9, -4)), target: toWorld(new THREE.Vector3(0, 1.5, -6)) },
       doorstep: new THREE.Vector3(side * 1.2, 1.75, z)
     });
   });
@@ -291,6 +295,17 @@ export function buildHall(exhibits: Exhibit[], mats: Materials, settings: TierSe
     group,
     bays,
     sun,
+    attach(index, ex) {
+      const b = bays[index];
+      b.exhibit = ex;
+      b.group.add(ex.root);
+      b.group.updateMatrixWorld(true);
+      const toWorld = (v: THREE.Vector3) => b.group.localToWorld(v.clone());
+      b.worldFocus.copy(toWorld(ex.focus));
+      b.worldView.copy(toWorld(ex.view));
+      b.worldLight.pos.copy(toWorld(ex.light.pos));
+      b.worldLight.target.copy(toWorld(ex.light.target));
+    },
     update(dt, t, focus) {
       for (const s of shafts) s.uniforms.uTime.value = t;
       (dust.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
@@ -320,8 +335,8 @@ export function buildHall(exhibits: Exhibit[], mats: Materials, settings: TierSe
         mats.floor.needsUpdate = true;
       }
       const dm = dust.material as THREE.ShaderMaterial;
-      dm.uniforms.uPixel.value = s.pixelRatio;
-      if (dust.geometry.attributes.position.count !== s.particles) {
+      dust.visible = s.particles > 0;
+      if (s.particles > 0 && dust.geometry.attributes.position.count !== s.particles) {
         group.remove(dust);
         dust.geometry.dispose();
         dm.dispose();
@@ -332,4 +347,12 @@ export function buildHall(exhibits: Exhibit[], mats: Materials, settings: TierSe
   };
   hall.applyTier(settings);
   return hall;
+}
+
+/** Punktgrösse des Staubs an den aktuellen Pixelfaktor anpassen */
+export function setDustPixelRatio(hall: Hall, pr: number) {
+  hall.group.traverse((o) => {
+    const m = (o as THREE.Points).material as THREE.ShaderMaterial | undefined;
+    if ((o as THREE.Points).isPoints && m?.uniforms?.uPixel) m.uniforms.uPixel.value = pr;
+  });
 }

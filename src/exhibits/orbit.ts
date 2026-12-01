@@ -3,6 +3,7 @@ import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, light, mesh } from './kit';
 import { button, note, readouts, row } from '../ui/controls';
+import { readString, write } from '../core/storage';
 
 interface Rock { a: number; r: number; v: number; size: number; spin: number; rot: number; }
 interface Shot { a: number; r: number; }
@@ -62,7 +63,7 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   let rocks: Rock[] = [];
   let shots: Shot[] = [];
   let left = false, right = false, fire = false;
-  let high = Number(localStorage.getItem(HS_KEY) || 0);
+  let high = Number(readString(HS_KEY) || 0);
   let out: (k: string, v: string) => void = () => {};
   let drawAcc = 0;
 
@@ -112,7 +113,7 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
       env.toast(lives > 0 ? `Einschlag! Noch ${lives} Leben` : 'Planet verloren');
       if (lives <= 0) {
         mode = 'over';
-        if (score > high) { high = score; localStorage.setItem(HS_KEY, String(high)); }
+        if (score > high) { high = score; write(HS_KEY, String(high)); }
       }
     }
     rocks = rocks.filter((r) => r.r > PLANET + r.size * 0.5);

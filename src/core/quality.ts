@@ -1,10 +1,19 @@
-// Adaptive Grafikqualität: Startstufe aus Gerätemerkmalen, danach Anpassung an gemessene Frame-Zeiten.
+// Adaptive Grafikqualität.
+// Stufen: Niedrig, Mittel, Hoch, Ultra. «Lite» ist keine Renderstufe, sondern die 2D-Ansicht ohne WebGL.
+// Ablauf: vorsichtige Startstufe aus Gerätemerkmalen, danach Messung der echten Frame-Zeiten.
+// Bei Überlast sinkt zuerst die interne Auflösung (Dynamic Resolution), erst dann die Stufe.
 
-export type Tier = 'low' | 'medium' | 'high';
+export type Tier = 'low' | 'medium' | 'high' | 'ultra';
 export type QualityMode = 'auto' | Tier;
 
 export interface TierSettings {
-  pixelRatio: number;
+  tier: Tier;
+  /** Obergrenze für den Pixelfaktor */
+  maxDpr: number;
+  /** Obergrenze für die Zahl der gerenderten Pixel (Breite × Höhe × Pixelfaktor²) */
+  pixelBudget: number;
+  postprocessing: boolean;
+  msaa: number;
   shadows: boolean;
   shadowMapSize: number;
   bloom: boolean;
@@ -12,27 +21,41 @@ export interface TierSettings {
   transmission: boolean;
   shafts: boolean;
   particles: number;
+  /** Ziel-Bildrate, an der die Automatik misst */
+  targetFps: number;
 }
 
-const ORDER: Tier[] = ['low', 'medium', 'high'];
+export const TIERS: Tier[] = ['low', 'medium', 'high', 'ultra'];
+export const TIER_LABEL: Record<Tier, string> = { low: 'Niedrig', medium: 'Mittel', high: 'Hoch', ultra: 'Ultra' };
 
 export function settingsFor(tier: Tier): TierSettings {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   switch (tier) {
     case 'low':
-      return { pixelRatio: Math.min(dpr, 1), shadows: false, shadowMapSize: 512, bloom: false, reflections: false, transmission: false, shafts: true, particles: 300 };
+      return { tier, maxDpr: 1, pixelBudget: 0.92e6, postprocessing: false, msaa: 0, shadows: false, shadowMapSize: 512, bloom: false, reflections: false, transmission: false, shafts: false, particles: 0, targetFps: 30 };
     case 'medium':
-      return { pixelRatio: Math.min(dpr, 1.35), shadows: true, shadowMapSize: 1024, bloom: true, reflections: false, transmission: true, shafts: true, particles: 900 };
+      return { tier, maxDpr: 1.25, pixelBudget: 1.6e6, postprocessing: true, msaa: 0, shadows: true, shadowMapSize: 1024, bloom: true, reflections: false, transmission: false, shafts: true, particles: 600, targetFps: 50 };
     case 'high':
-      return { pixelRatio: dpr, shadows: true, shadowMapSize: 2048, bloom: true, reflections: true, transmission: true, shafts: true, particles: 1800 };
+      return { tier, maxDpr: 1.5, pixelBudget: 2.8e6, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 2048, bloom: true, reflections: true, transmission: true, shafts: true, particles: 1400, targetFps: 50 };
+    case 'ultra':
+      return { tier, maxDpr: 2, pixelBudget: 8.3e6, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 4096, bloom: true, reflections: true, transmission: true, shafts: true, particles: 2400, targetFps: 50 };
   }
+}
+
+/** Pixelfaktor für den Zeichenpuffer: Gerätefaktor, Stufenobergrenze, Pixelbudget und dynamische Skalierung */
+export function pixelRatioFor(s: TierSettings, w: number, h: number, resScale: number): number {
+  const dpr = window.devicePixelRatio || 1;
+  const byBudget = Math.sqrt(s.pixelBudget / Math.max(1, w * h));
+  return Math.max(0.35, Math.min(dpr, s.maxDpr, byBudget) * resScale);
 }
 
 export function isTouchDevice(): boolean {
   return matchMedia('(pointer: coarse)').matches || window.innerWidth < 760;
 }
 
-/** Erste Schätzung. Liest den GPU-Namen, wenn der Browser ihn freigibt. */
+/**
+ * Erste, bewusst vorsichtige Schätzung. Die Messung danach korrigiert nach oben oder unten.
+ * Unbekannte GPUs starten auf Mittel, nicht auf Hoch.
+ */
 export function guessTier(gl: WebGLRenderingContext | WebGL2RenderingContext): { tier: Tier; gpu: string } {
   let gpu = 'unbekannt';
   try {
@@ -40,68 +63,132 @@ export function guessTier(gl: WebGLRenderingContext | WebGL2RenderingContext): {
     if (ext) gpu = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL));
   } catch { /* Browser verweigert die Info */ }
   const g = gpu.toLowerCase();
+  const cores = navigator.hardwareConcurrency || 4;
+  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
   if (isTouchDevice()) return { tier: 'low', gpu };
-  if (/swiftshader|llvmpipe|software|basic render/.test(g)) return { tier: 'low', gpu };
-  if (/intel|mali|adreno|powervr|apple gpu/.test(g)) return { tier: 'medium', gpu };
-  return { tier: 'high', gpu };
+  if (/swiftshader|llvmpipe|software|basic render|microsoft basic/.test(g)) return { tier: 'low', gpu };
+  if (cores <= 4 || mem <= 4) return { tier: 'low', gpu };
+  if (/intel.*(hd|uhd) graphics|mali|adreno|powervr/.test(g)) return { tier: 'low', gpu };
+  if (/rtx|radeon rx|rx [5-9]\d{3}|geforce gtx 1[06-9]|apple m[2-9]/.test(g)) return { tier: 'high', gpu };
+  return { tier: 'medium', gpu };
 }
 
-/** Misst Frame-Zeiten und schlägt Stufenwechsel vor. */
+export interface FrameStats {
+  fps: number;
+  /** 95. Perzentil der Frame-Zeit in ms */
+  p95: number;
+  /** Frames über 50 ms im letzten Messfenster */
+  stutters: number;
+  resScale: number;
+}
+
+/** Misst rohe Frame-Zeiten und steuert Auflösung und Stufe. */
 export class AdaptiveQuality {
   mode: QualityMode = 'auto';
   tier: Tier;
-  fps = 60;
-  private samples: number[] = [];
-  private acc = 0;
-  private goodFor = 0;
-  private cooldown = 3;
-  private upgradesLeft = 1;
-  onChange: (tier: Tier) => void = () => {};
+  resScale = 1;
+  stats: FrameStats = { fps: 0, p95: 0, stutters: 0, resScale: 1 };
+  private frames: number[] = [];
+  private windowTime = 0;
+  private cooldown = 1;
+  private slowStreak = 0;
+  private fastStreak = 0;
+  private lowStreak = 0;
+  private dropped = false;
+  private suggestedLite = false;
+  onTier: (tier: Tier) => void = () => {};
+  onResolution: (scale: number) => void = () => {};
+  onSuggestLite: () => void = () => {};
 
-  constructor(start: Tier) {
-    this.tier = start;
+  constructor(start: Tier, mode: QualityMode = 'auto') {
+    this.mode = mode;
+    this.tier = mode === 'auto' ? start : mode;
   }
 
   setMode(mode: QualityMode) {
     this.mode = mode;
-    if (mode !== 'auto') this.apply(mode);
-    this.cooldown = 3;
+    this.slowStreak = this.fastStreak = this.lowStreak = 0;
+    this.cooldown = 1.5;
+    if (mode !== 'auto') {
+      this.setRes(1);
+      this.applyTier(mode);
+    }
   }
 
-  private apply(t: Tier) {
+  /** Nach Pausen (Tab im Hintergrund, 2D-Ansicht) die Messung neu beginnen */
+  reset() {
+    this.frames.length = 0;
+    this.windowTime = 0;
+    this.cooldown = 1;
+  }
+
+  private applyTier(t: Tier) {
     if (t === this.tier) return;
     this.tier = t;
-    this.samples.length = 0;
-    this.onChange(t);
+    this.frames.length = 0;
+    this.onTier(t);
   }
 
-  tick(dt: number) {
-    if (dt <= 0 || dt > 0.5) return; // Tab war im Hintergrund
-    this.samples.push(dt);
-    if (this.samples.length > 90) this.samples.shift();
-    this.acc += dt;
-    if (this.acc < 0.5) return;
-    this.acc = 0;
-    const avg = this.samples.reduce((a, b) => a + b, 0) / this.samples.length;
-    this.fps = Math.round(1 / avg);
+  private setRes(v: number) {
+    const r = Math.round(Math.min(1, Math.max(0.6, v)) * 100) / 100;
+    if (r === this.resScale) return;
+    this.resScale = r;
+    this.onResolution(r);
+  }
+
+  /** @param raw ungekürzte Zeit seit dem letzten Bild in Sekunden */
+  tick(raw: number) {
+    if (raw <= 0) return;
+    if (raw > 1) { this.reset(); return; } // sehr lange Pause: kein Leistungssignal
+    this.frames.push(raw);
+    this.windowTime += raw;
+    if (this.windowTime < 1) return;
+
+    // Messfenster von etwa einer Sekunde auswerten
+    const n = this.frames.length;
+    const sorted = [...this.frames].sort((a, b) => a - b);
+    const fps = n / this.windowTime;
+    const p95 = sorted[Math.min(n - 1, Math.floor(n * 0.95))] * 1000;
+    const stutters = this.frames.filter((f) => f > 0.05).length;
+    this.stats = { fps: Math.round(fps), p95: Math.round(p95), stutters, resScale: this.resScale };
+    this.frames.length = 0;
+    this.windowTime = 0;
+
     if (this.mode !== 'auto') return;
-    if (this.cooldown > 0) { this.cooldown -= 0.5; return; }
-    const i = ORDER.indexOf(this.tier);
-    if (avg > 1 / 34 && i > 0) {
-      this.apply(ORDER[i - 1]);
-      this.cooldown = 4;
-      this.goodFor = 0;
-      this.upgradesLeft = 0; // nach einem Abstieg nicht wieder hochschaukeln
-    } else if (avg < 1 / 75 && i < 2 && this.upgradesLeft > 0) {
-      this.goodFor += 0.5;
-      if (this.goodFor > 6) {
-        this.apply(ORDER[i + 1]);
-        this.upgradesLeft--;
-        this.cooldown = 4;
-        this.goodFor = 0;
+    if (this.cooldown > 0) { this.cooldown -= 1; return; }
+
+    const target = settingsFor(this.tier).targetFps;
+    // Einzelne Ruckler zählen nicht als Überlast, erst ein ganzes Fenster unter dem Ziel
+    const slow = fps < target;
+    const fast = fps >= 57 && p95 < 22;
+    this.slowStreak = slow ? this.slowStreak + 1 : 0;
+    this.fastStreak = fast ? this.fastStreak + 1 : 0;
+
+    const i = TIERS.indexOf(this.tier);
+    if (this.slowStreak >= 2) {
+      this.slowStreak = 0;
+      this.cooldown = 1;
+      if (this.resScale > 0.65) {
+        this.setRes(this.resScale - 0.1);
+      } else if (i > 0) {
+        this.dropped = true;
+        this.setRes(0.85);
+        this.applyTier(TIERS[i - 1]);
+        this.cooldown = 2;
+      } else if (++this.lowStreak >= 3 && !this.suggestedLite) {
+        this.suggestedLite = true;
+        this.onSuggestLite();
       }
-    } else {
-      this.goodFor = 0;
+    } else if (this.fastStreak >= 3) {
+      this.fastStreak = 0;
+      if (this.resScale < 1) {
+        this.setRes(this.resScale + 0.1);
+        this.cooldown = 1;
+      } else if (!this.dropped && i < TIERS.length - 1) {
+        // Hochstufen nur, solange es noch keinen Abstieg gab (kein Hin- und Herschalten)
+        this.applyTier(TIERS[i + 1]);
+        this.cooldown = 3;
+      }
     }
   }
 }

@@ -86,6 +86,7 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
       segmented<'on' | 'off'>(host, 'Flackern', [{ value: 'on', label: 'Kerze' }, { value: 'off', label: 'Ruhig' }], 'on', (v) => { flicker = v === 'on'; });
       note(host, 'Bewege den Zeiger durch den Raum: Die Lampe folgt ihm, die Schatten werden jedes Bild neu berechnet. Das ist eine Demo für NEXUS, kein Spiel von Umbra.');
     },
+    setTier(s) { spot.castShadow = s.shadows; },
     onEnter() { active = true; },
     onLeave() { active = false; },
     pointer(ray, type) {

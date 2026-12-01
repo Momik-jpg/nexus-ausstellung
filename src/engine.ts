@@ -1,0 +1,436 @@
+// 3D-Ausstellung. Wird erst geladen, wenn jemand die 3D-Ansicht will (eigener Chunk).
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { PROJECTS } from './data/projects';
+import { AdaptiveQuality, guessTier, isTouchDevice, pixelRatioFor, settingsFor, type QualityMode, type Tier } from './core/quality';
+import { Director } from './core/director';
+import { Ambience } from './core/audio';
+import { createMaterials } from './world/materials';
+import { buildHall, setDustPixelRatio, type Bay } from './world/hall';
+import { FinalShader } from './shaders/atmosphere';
+import type { UI } from './ui/ui';
+import type { Exhibit, ExhibitEnv } from './exhibits/types';
+import { createUMR } from './exhibits/umr';
+import { createFerrum } from './exhibits/ferrum';
+import { createAgentDock } from './exhibits/agentdock';
+import { createOrbit } from './exhibits/orbit';
+import { createServer } from './exhibits/server';
+import { createCountdown } from './exhibits/countdown';
+import { createClassroom } from './exhibits/classroom';
+import { createML } from './exhibits/ml';
+import { createCVP } from './exhibits/cvp';
+import { createBefund } from './exhibits/befund';
+import { createUmbra } from './exhibits/umbra';
+
+const FACTORIES: Record<string, (p: typeof PROJECTS[number], env: ExhibitEnv) => Exhibit> = {
+  umr: createUMR, ferrum: createFerrum, agentdock: createAgentDock, orbit: createOrbit, server: createServer,
+  countdown: createCountdown, classroom: createClassroom, ml: createML, cvp: createCVP, befund: createBefund, umbra: createUmbra
+};
+
+/** Räume näher als das werden vorbereitet, weiter weg ausgeblendet */
+const BUILD_RADIUS = 42;
+const VISIBLE_RADIUS = 52;
+
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+async function loadFonts(maxMs: number) {
+  // Die Wandgravuren werden in Canvas-Texturen gezeichnet und brauchen die echten Schriften.
+  const fonts = ['italic 100px "Instrument Serif"', '400 100px "Instrument Serif"', '500 40px "JetBrains Mono"', '400 30px "Inter Tight"'];
+  await Promise.race([Promise.all(fonts.map((f) => document.fonts.load(f))).catch(() => undefined), new Promise((r) => setTimeout(r, maxMs))]);
+}
+
+export interface EngineOptions {
+  ui: UI;
+  canvas: HTMLCanvasElement;
+  qualityMode: QualityMode;
+  reducedMotion: boolean;
+  onQualityStored(mode: QualityMode): void;
+  /** Raumwechsel nach aussen melden (für die Adresse im Browser) */
+  onRoute(projectId: string | null): void;
+  onSuggestLite(): void;
+  onContextLost(): void;
+}
+
+export interface Engine {
+  gpu: string;
+  enter(roomId?: string | null): void;
+  goTo(index: number): void;
+  back(): void;
+  /** Ansteuern ohne erneute Meldung nach aussen (Browser-Zurück) */
+  route(projectId: string | null): void;
+  setQuality(mode: QualityMode): void;
+  setReducedMotion(on: boolean): void;
+  sound(): boolean;
+  /** Rendering und Ton anhalten (2D-Ansicht, Tab im Hintergrund) */
+  setActive(on: boolean): void;
+}
+
+/** Wirft, wenn WebGL 2 nicht verfügbar ist */
+export async function startEngine(o: EngineOptions): Promise<Engine> {
+  const { ui, canvas } = o;
+  // Kantenglättung übernimmt der Composer (MSAA ab Stufe Hoch). Stufe Niedrig rendert direkt.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  const { tier: guessed, gpu } = guessTier(renderer.getContext());
+  const quality = new AdaptiveQuality(guessed, o.qualityMode);
+  let settings = settingsFor(quality.tier);
+  let pixelRatio = 1;
+
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); o.onContextLost(); });
+
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b0b0c);
+  scene.fog = new THREE.FogExp2(0x0b0b0c, 0.011);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  pmrem.dispose();
+  scene.environmentIntensity = 0.42;
+
+  const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.05, 220);
+  const director = new Director(camera, canvas);
+  director.reducedMotion = o.reducedMotion;
+  const audio = new Ambience();
+
+  ui.setLoading('Schriften werden geladen');
+  await loadFonts(1200);
+  ui.setLoading('Beton, Estrich und Metall werden berechnet');
+  await nextFrame();
+  const mats = createMaterials(isTouchDevice() || quality.tier === 'low' ? 512 : 1024);
+
+  ui.setLoading('Halle wird gebaut');
+  await nextFrame();
+  const env: ExhibitEnv = { renderer, camera, mats, settings: () => settings, toast: (m) => ui.toast(m) };
+  const hall = buildHall(PROJECTS, mats, settings);
+  scene.add(hall.group);
+
+  // Lichtpool: wenige Spots, die den nächstgelegenen gebauten Räumen zugeteilt werden (konstante Shaderkosten)
+  const POOL = 3;
+  const pool = Array.from({ length: POOL }, () => {
+    const s = new THREE.SpotLight(0xffffff, 0, 16, 0.6, 0.6, 1.4);
+    scene.add(s, s.target);
+    return s;
+  });
+
+  // Postprocessing
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 }));
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.5, 0.95);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  const finalPass = new ShaderPass(FinalShader);
+  composer.addPass(finalPass);
+
+  const resize = () => {
+    const w = window.innerWidth, h = window.innerHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    pixelRatio = pixelRatioFor(settings, w, h, quality.resScale);
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(w, h);
+    composer.setPixelRatio(pixelRatio);
+    composer.setSize(w, h);
+    // Bloom rechnet ohnehin in halber Auflösung, das genügt auch hier
+    bloom.resolution.set(w * pixelRatio, h * pixelRatio);
+    setDustPixelRatio(hall, pixelRatio);
+  };
+  window.addEventListener('resize', resize);
+
+  const applyTier = (t: Tier) => {
+    settings = settingsFor(t);
+    renderer.shadowMap.enabled = settings.shadows;
+    mats.applyTier(settings);
+    hall.applyTier(settings);
+    bloom.enabled = settings.bloom;
+    composer.renderTarget1.samples = settings.msaa;
+    composer.renderTarget2.samples = settings.msaa;
+    composer.renderTarget1.dispose();
+    composer.renderTarget2.dispose();
+    finalPass.uniforms.uGrain.value = 0.045;
+    hall.bays.forEach((b) => b.exhibit?.setTier?.(settings));
+    resize();
+    ui.setTier(t, quality.mode);
+  };
+  quality.onTier = applyTier;
+  quality.onResolution = () => resize();
+  quality.onSuggestLite = () => o.onSuggestLite();
+  applyTier(quality.tier);
+
+  // ---------- Räume bei Bedarf bauen ----------
+  const building = new Set<number>();
+  const ensureRoom = (i: number): Exhibit => {
+    const bay = hall.bays[i];
+    if (bay.exhibit) return bay.exhibit;
+    const ex = FACTORIES[bay.project.id](bay.project, env);
+    ex.setTier?.(settings);
+    hall.attach(i, ex);
+    // Shader des neuen Raums im Hintergrund vorbereiten, solange er noch ausgeblendet ist
+    // compileAsync erfasst nur sichtbare Objekte; bis die Shader fertig sind, bleibt der Raum danach ausgeblendet
+    bay.group.visible = true;
+    building.add(i);
+    renderer.compileAsync(bay.group, camera, scene).catch(() => undefined).finally(() => building.delete(i));
+    return ex;
+  };
+  const loadedRooms = () => hall.bays.filter((b) => b.exhibit).length;
+
+  // Nur die Räume bauen, die von der Startkamera aus nah sind
+  ui.setLoading('Erste Räume werden gebaut');
+  await nextFrame();
+  hall.bays.forEach((b, i) => { if (b.worldFocus.distanceTo(camera.position) < BUILD_RADIUS) ensureRoom(i); });
+
+  ui.setLoading('Shader werden vorbereitet');
+  await nextFrame();
+  try { await renderer.compileAsync(scene, camera); } catch { renderer.compile(scene, camera); }
+
+  // ---------- Navigation ----------
+  let started = false;
+  let activeIndex = -1;
+  const enterRoom = (i: number, report = true) => {
+    const bay = hall.bays[i];
+    const ex = ensureRoom(i);
+    if (activeIndex >= 0 && activeIndex !== i) hall.bays[activeIndex].exhibit?.onLeave?.();
+    activeIndex = i;
+    ui.closeRoom(false);
+    ui.setAccent(ex.accent);
+    if (report) o.onRoute(bay.project.id);
+    director.enterBay(bay, () => {
+      ui.openRoom(i, (host) => ex.buildControls(host));
+      ex.onEnter?.();
+      audio.setRoom(true);
+    });
+  };
+  const leaveRoom = (report = true) => {
+    if (activeIndex < 0) return;
+    if (director.isFlying) director.skipFlight();
+    hall.bays[activeIndex].exhibit?.onLeave?.();
+    activeIndex = -1;
+    ui.closeRoom();
+    audio.setRoom(false);
+    if (report) o.onRoute(null);
+    director.enterTour();
+  };
+  const start = () => {
+    if (started) return;
+    started = true;
+    ui.showChrome();
+    quality.reset();
+  };
+  const goTo = (i: number, report = true) => {
+    start();
+    if (director.isFlying) director.skipFlight();
+    // Die Fahrt endet im nächsten Bild; der neue Flug startet danach
+    requestAnimationFrame(() => enterRoom(i, report));
+  };
+
+  const nearestBay = (): number | null => {
+    if (director.mode !== 'tour') return null;
+    const z = camera.position.z;
+    let best: number | null = null, bd = 6.5;
+    hall.bays.forEach((b, i) => { const d = Math.abs(b.z - z - 3); if (d < bd) { bd = d; best = i; } });
+    return best;
+  };
+
+  // ---------- Eingabe ----------
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const hits = hall.bays.map((b) => b.hit);
+  let pointerConsumed = false;
+  let touchY: number | null = null;
+  const setNdc = (e: PointerEvent | MouseEvent) => { ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); };
+  const pickBay = (): Bay | null => {
+    const h = ray.intersectObjects(hits, false)[0];
+    return h && h.distance < 40 ? hall.bays[h.object.userData.bayIndex as number] : null;
+  };
+  const activeExhibit = () => (activeIndex >= 0 && director.mode === 'room' ? hall.bays[activeIndex].exhibit : null);
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (director.isFlying) { director.skipFlight(); return; }
+    setNdc(e);
+    const ex = activeExhibit();
+    if (ex) {
+      pointerConsumed = ex.pointer?.(ray, 'down') ?? false;
+      if (pointerConsumed) director.controls.enabled = false;
+    } else if (director.mode === 'tour' && e.pointerType !== 'mouse') {
+      touchY = e.clientY;
+    }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    director.setParallax((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+    setNdc(e);
+    const ex = activeExhibit();
+    if (ex) {
+      ex.pointer?.(ray, 'move');
+    } else if (director.mode === 'tour') {
+      if (touchY !== null) { director.scroll((touchY - e.clientY) * 0.0012); touchY = e.clientY; }
+      ui.setHover(!!pickBay());
+    }
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    setNdc(e);
+    const ex = activeExhibit();
+    if (ex) {
+      ex.pointer?.(ray, 'up');
+      if (pointerConsumed) { director.controls.enabled = true; pointerConsumed = false; }
+    }
+  });
+  canvas.addEventListener('click', (e) => {
+    if (director.mode !== 'tour') return;
+    setNdc(e);
+    const b = pickBay();
+    if (b) enterRoom(hall.bays.indexOf(b));
+  });
+  canvas.addEventListener('pointercancel', () => { touchY = null; });
+  window.addEventListener('pointerup', () => { touchY = null; });
+  canvas.addEventListener('wheel', (e) => {
+    if (director.mode === 'tour') director.scroll(e.deltaY * 0.00035);
+  }, { passive: true });
+
+  const keys = new Set<string>();
+  window.addEventListener('keydown', (e) => {
+    if (!active) return;
+    const t = e.target as HTMLElement;
+    // Eingabefelder, offene Dialoge und Hinweise haben Vorrang vor der Szenensteuerung
+    if (t.closest('input, textarea, select, dialog, .notice') || ui.dialogOpen) return;
+    if (director.isFlying && (e.key === 'Escape' || e.key === ' ')) { director.skipFlight(); e.preventDefault(); return; }
+    const ex = activeExhibit();
+    if (ex?.key?.(e, true)) { e.preventDefault(); return; }
+    if (e.key === 'Escape') { if (activeIndex >= 0) leaveRoom(); return; }
+    if (!started) return;
+    const onButton = !!t.closest('button, a');
+    if (director.mode === 'tour') {
+      if (e.key === 'Enter' && !onButton) { const n = nearestBay(); if (n !== null) enterRoom(n); return; }
+      keys.add(e.key.toLowerCase());
+    } else if (director.mode === 'room' && !onButton) {
+      if (e.key === 'ArrowRight') enterRoom((activeIndex + 1) % PROJECTS.length);
+      if (e.key === 'ArrowLeft') enterRoom((activeIndex + PROJECTS.length - 1) % PROJECTS.length);
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    keys.delete(e.key.toLowerCase());
+    hall.bays[activeIndex]?.exhibit?.key?.(e, false);
+  });
+  window.addEventListener('blur', () => keys.clear());
+
+  // ---------- Schleife ----------
+  const clock = new THREE.Clock();
+  const focus = new THREE.Vector3();
+  let statAcc = 0;
+  let viewShift = 0;
+  let lastNear: number | null = -1;
+  const lightScore = hall.bays.map(() => 0);
+
+  const frame = () => {
+    const raw = clock.getDelta();
+    // Die Leistungsmessung bekommt die echte Frame-Zeit, Simulation und Kamera eine begrenzte
+    quality.tick(raw);
+    const dt = Math.min(raw, 0.1);
+    const t = clock.elapsedTime;
+
+    if (director.mode === 'tour') {
+      const f = (keys.has('arrowup') || keys.has('w') ? 1 : 0) - (keys.has('arrowdown') || keys.has('s') ? 1 : 0);
+      if (f) director.scroll(f * dt * 0.09);
+    }
+    director.update(dt, t);
+    // Im Raum den Bildmittelpunkt nach links schieben, damit das Objekt nicht hinter dem Panel liegt
+    const w = window.innerWidth, h = window.innerHeight;
+    const shiftTarget = activeIndex >= 0 && w > 760 ? Math.min(220, w * 0.16) : 0;
+    viewShift = THREE.MathUtils.lerp(viewShift, shiftTarget, 1 - Math.exp(-3 * dt));
+    if (Math.abs(viewShift) > 0.5) camera.setViewOffset(w, h, viewShift, 0, w, h);
+    else if (camera.view?.enabled) camera.clearViewOffset();
+    director.focusPoint(focus);
+    hall.update(dt, t, focus);
+
+    // Räume: höchstens einen neuen pro Bild bauen, entfernte ausblenden und nicht animieren
+    let builtThisFrame = false;
+    hall.bays.forEach((b, i) => {
+      const d = b.worldFocus.distanceTo(camera.position);
+      if (!b.exhibit && d < BUILD_RADIUS && !builtThisFrame) { ensureRoom(i); builtThisFrame = true; }
+      b.group.visible = d < VISIBLE_RADIUS && !building.has(i);
+      const isActive = i === activeIndex && director.mode === 'room';
+      if (b.exhibit && (d < 30 || isActive)) b.exhibit.update(dt, t, isActive);
+      lightScore[i] = b.exhibit ? d : Infinity;
+    });
+
+    // Lichtpool den nächsten gebauten Räumen zuteilen
+    const order = lightScore.map((d, i) => [d, i]).sort((a, b) => a[0] - b[0]).slice(0, POOL);
+    order.forEach(([d, i], k) => {
+      const s = pool[k];
+      const bay = hall.bays[i];
+      if (!bay.exhibit || !Number.isFinite(d)) { s.intensity = 0; return; }
+      const L = bay.exhibit.light;
+      s.position.copy(bay.worldLight.pos);
+      s.target.position.copy(bay.worldLight.target);
+      s.color.set(L.color);
+      s.angle = L.angle;
+      s.intensity = L.intensity * 0.4 * THREE.MathUtils.smoothstep(34 - d, 0, 10);
+    });
+
+    const near = nearestBay();
+    if (near !== lastNear) { ui.setPassing(started ? near : null); lastNear = near; }
+
+    finalPass.uniforms.uTime.value = t;
+    if (settings.postprocessing) composer.render(dt);
+    else renderer.render(scene, camera);
+
+    statAcc += raw;
+    if (statAcc > 0.5) {
+      statAcc = 0;
+      ui.setTech({ gpu, tier: quality.tier, mode: quality.mode, stats: quality.stats, pixelRatio, loadedRooms: loadedRooms() });
+    }
+  };
+
+  // ---------- Aktiv / pausiert ----------
+  let active = false;
+  let wanted = true;
+  const run = (on: boolean) => {
+    if (on === active) return;
+    active = on;
+    if (on) {
+      clock.getDelta();
+      quality.reset();
+      renderer.setAnimationLoop(frame);
+      audio.pause(false);
+    } else {
+      renderer.setAnimationLoop(null);
+      audio.pause(true);
+      keys.clear();
+    }
+  };
+  document.addEventListener('visibilitychange', () => run(wanted && !document.hidden));
+  run(!document.hidden);
+
+  // Nur im Dev-Server: Zugriff für Leistungsmessungen in der Konsole
+  if (import.meta.env.DEV) {
+    (window as unknown as { __nexus: unknown }).__nexus = { renderer, scene, camera, quality, director, hall };
+  }
+
+  return {
+    gpu,
+    enter(roomId) {
+      start();
+      const i = roomId ? PROJECTS.findIndex((p) => p.id === roomId) : -1;
+      if (i >= 0) goTo(i, false);
+      else director.enterTour();
+    },
+    goTo: (i) => goTo(i),
+    back: () => leaveRoom(),
+    route(id) {
+      if (!started) return;
+      const i = id ? PROJECTS.findIndex((p) => p.id === id) : -1;
+      if (i < 0) { if (activeIndex >= 0) leaveRoom(false); return; }
+      if (i !== activeIndex) goTo(i, false);
+    },
+    setQuality(mode) { quality.setMode(mode); o.onQualityStored(mode); ui.setTier(quality.tier, quality.mode); },
+    setReducedMotion(on) { director.reducedMotion = on; if (on) director.setParallax(0, 0); },
+    sound: () => audio.toggle(),
+    setActive(on) { wanted = on; run(on && !document.hidden); }
+  };
+}

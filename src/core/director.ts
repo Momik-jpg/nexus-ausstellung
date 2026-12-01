@@ -56,7 +56,15 @@ export class Director {
     outLook.set(sway * 0.4 + this.parallax.x * 2.2, EYE - 0.1 + this.parallax.y * 1.2, z - 8);
   }
 
-  setParallax(x: number, y: number) { this.parallaxTarget.set(x, y); }
+  setParallax(x: number, y: number) {
+    if (this.reducedMotion) this.parallaxTarget.set(0, 0);
+    else this.parallaxTarget.set(x, y);
+  }
+
+  get isFlying() { return this.mode === 'flying' && this.flight !== null; }
+
+  /** Laufende Kamerafahrt sofort beenden */
+  skipFlight() { if (this.flight) this.flight.time = this.flight.dur; }
 
   scroll(delta: number) {
     if (this.mode !== 'tour') return;
@@ -121,7 +129,7 @@ export class Director {
   update(dt: number, t: number) {
     this.parallax.lerp(this.parallaxTarget, 1 - Math.exp(-3 * dt));
     if (this.mode === 'intro') {
-      const a = t * 0.05;
+      const a = this.reducedMotion ? 0.6 : t * 0.05;
       this.camera.position.set(-6 + Math.sin(a) * 2.5, 3.4 + Math.sin(a * 0.7) * 0.3, 34 - Math.sin(a * 0.5));
       this.look.set(this.parallax.x * 3, 3.0 + this.parallax.y, -10);
       this.camera.lookAt(this.look);

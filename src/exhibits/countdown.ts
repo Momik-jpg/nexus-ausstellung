@@ -3,12 +3,14 @@ import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, light, mesh } from './kit';
 import { button, el, group, list, note } from '../ui/controls';
+import { readJSON, STORAGE_FAILED, write } from '../core/storage';
 
 interface Exam { id: string; name: string; at: number; }
 const KEY = 'nexus.countdown.exams';
 
 function load(): Exam[] {
-  try { return (JSON.parse(localStorage.getItem(KEY) || '[]') as Exam[]).filter((e) => typeof e.at === 'number'); } catch { return []; }
+  const v = readJSON<Exam[]>(KEY, []);
+  return Array.isArray(v) ? v.filter((e) => typeof e.at === 'number') : [];
 }
 
 export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
@@ -65,7 +67,7 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
     calLabel.tex.needsUpdate = true;
   };
 
-  const save = () => { localStorage.setItem(KEY, JSON.stringify(exams)); };
+  const save = () => { if (!write(KEY, exams)) env.toast(STORAGE_FAILED); };
   const next = () => exams.filter((e) => e.at > Date.now()).sort((a, b) => a.at - b.at)[0] ?? null;
 
   const draw = () => {
@@ -161,7 +163,7 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
         save();
         name.value = '';
         refresh();
-        env.toast('Gespeichert, nur in diesem Browser');
+        env.toast('Gespeichert, nur lokal in diesem Browser');
       });
       g.append(form);
       listEl = list(host, 'ctl-items');

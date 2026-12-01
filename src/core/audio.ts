@@ -57,6 +57,13 @@ export class Ambience {
     return this.on;
   }
 
+  /** Beim Pausieren (Tab im Hintergrund, 2D-Ansicht) den Audiokontext anhalten, ohne die Einstellung zu ändern */
+  pause(paused: boolean) {
+    if (!this.ctx) return;
+    if (paused) void this.ctx.suspend();
+    else if (this.on) void this.ctx.resume();
+  }
+
   /** Im Raum etwas heller und präsenter */
   setRoom(inRoom: boolean) {
     if (!this.ctx || !this.filter) return;

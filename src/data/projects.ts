@@ -16,6 +16,8 @@ export interface Project {
   repo: string | null;
   /** Hinweis, was an der Demo simuliert oder vereinfacht ist */
   demoNote: string;
+  /** Raum ohne Oberlicht (Schattentheater) */
+  darkRoom?: boolean;
 }
 
 export const STATUS_LABEL: Record<Status, string> = {
@@ -112,6 +114,7 @@ export const PROJECTS: Project[] = [
     stack: ['Webtechnologien'],
     summary: 'Eigenständiges Browser-Gaming-Studio.',
     repo: null,
-    demoNote: 'Das Schattentheater ist eine Echtzeit-Demo für NEXUS, kein Spiel von Umbra.'
+    demoNote: 'Das Schattentheater ist eine Echtzeit-Demo für NEXUS, kein Spiel von Umbra.',
+    darkRoom: true
   }
 ];

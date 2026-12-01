@@ -17,7 +17,11 @@ npm run build    # Typprüfung + Produktionsbuild nach dist/
 - **Eigene GLSL-Shader:** Lichtschächte mit 3D-Rauschen, Staubpartikel, ein Abschluss-Pass mit Korn, Vignette und Tonkurve, Leiterbahnen mit Truchet-Muster (Ferrum), Kabelimpulse (AgentDock), Signalfeld (Classroom), Entscheidungsgrenze (ML) und ein Verzauberungsschimmer (Armory).
 - **Licht:** Die Sonne fällt durch Deckenschlitze und wirft echte Schatten. Ihre Schattenkamera folgt dem Geschehen. Drei Spots werden als Pool immer den nächsten Räumen zugeteilt, so bleiben die Shaderkosten konstant.
 - **Kamera** (`src/core/director.ts`): Intro-Einstellung, Rundgang per Scrollen, Pfeiltasten oder Wischen, Bézier-Flüge zwischen den Räumen und begrenzte Orbit-Kamera im Raum.
-- **Adaptive Qualität** (`src/core/quality.ts`): Die Startstufe richtet sich nach Gerät und GPU, danach steigt oder fällt die Stufe automatisch mit der gemessenen Frame-Zeit. Niedrig rendert ohne Postprocessing, Hoch nutzt MSAA, Bloom, Bodenspiegel und Transmission.
+- **Adaptive Qualität** (`src/core/quality.ts`): Lite (2D), Niedrig, Mittel, Hoch und Ultra. Die Startstufe ist vorsichtig gewählt (unbekannte GPUs starten auf Mittel, schwache Geräte auf Niedrig). Danach misst die App rohe Frame-Zeiten in Fenstern von einer Sekunde (Bildrate, p95, Ruckler über 50 ms). Bei Überlast sinkt zuerst die interne Renderauflösung bis 60 %, erst dann die Stufe. Nach einem Abstieg wird nicht mehr hochgestuft. Reicht auch Niedrig nicht, schlägt die App die 2D-Ansicht vor. Jede Stufe hat ein Pixelbudget, damit grosse Bildschirme nicht unbemerkt teuer werden. Die manuelle Wahl wird gespeichert. Die Messwerte stehen live unter «Info».
+- **Leichte 2D-Ansicht** (`src/lite/markup.ts`): wird beim Build als statisches HTML in `index.html` geschrieben, funktioniert also ohne JavaScript und ohne WebGL. Wer sie wählt, lädt Three.js gar nicht erst. Im Intro und oben rechts jederzeit erreichbar, die Wahl bleibt gespeichert.
+- **Laden bei Bedarf:** Der Einstieg ist rund 11 KB gzip gross. Three.js und die Räume liegen in einem eigenen Chunk (rund 175 KB gzip), der nur für die 3D-Ansicht geladen wird. Räume werden erst gebaut, wenn die Kamera auf etwa 42 Einheiten herankommt oder man sie auswählt, höchstens einer pro Bild, mit asynchroner Shader-Kompilierung. Gebaute Räume bleiben im Speicher (höchstens elf) und werden ausserhalb von 52 Einheiten ausgeblendet und nicht animiert.
+- **Pausieren:** Im Hintergrund-Tab und in der 2D-Ansicht stoppt die Render-Schleife, und der Ton wird angehalten.
+- **Direktlinks:** `…/#umr`, `…/#ferrum` usw. öffnen den Raum oder springen in der 2D-Ansicht zum Projekt. Browser-Zurück führt aus dem Raum in die Halle.
 - **GitHub** (`src/services/github.ts`): Repository-Daten und die letzten Commits kommen live aus der öffentlichen API, 10 Minuten zwischengespeichert.
 - **Mobil:** Unten erscheint ein Sheet, die Projektleiste lässt sich wischen, und Spiele haben Touch-Steuerung. Ohne WebGL zeigt die Seite eine Textfassung.
 
@@ -43,5 +47,8 @@ npm run build    # Typprüfung + Produktionsbuild nach dist/
 - Die Lichtschächte sind eine Shader-Näherung, kein Raymarching.
 - Ein Repository ist nur für UMR hinterlegt. Bei den anderen Projekten steht deshalb «nicht hinterlegt».
 - Simuliert sind die Agenten, die Server-Hardware und die Arbeitsdauern. Alles Gespeicherte bleibt lokal im Browser.
-- Getestet wurde nur in Chromium auf einer Intel Iris Xe. Auf Stufe Mittel lief die Halle mit rund 42 fps und ein Raum mit rund 50 fps. Safari, Firefox und echte Mobilgeräte sind nicht getestet.
+- WebGPU ist nicht eingebaut. Die eigenen Shader sind GLSL-`ShaderMaterial`s und der Postprocessing-Stack ist WebGL-only; für den WebGPU-Renderer von Three.js müssten sie in TSL neu geschrieben werden.
+- KTX2 und Meshopt bringen hier nichts: Es gibt keine Bild- oder Modelldateien, alles entsteht zur Laufzeit. Vorberechnete Beleuchtung gibt es nicht; Stufe Niedrig verzichtet stattdessen auf Schatten und nutzt nur Umgebungs- und Pool-Licht.
+- Mehr als die Bildwiederholrate des Monitors (meist 60 Hz) ist im Browser nicht möglich, 120 fps also nur auf 120-Hz-Bildschirmen.
+- Messwerte: Die alten Zahlen (Iris Xe, Mittel: Halle rund 42 fps, Raum rund 50 fps) stammen von vor diesem Umbau. Die neue Fassung ist noch nicht auf einem sichtbaren Fenster neu gemessen. Safari, Firefox und echte Mobilgeräte sind nicht getestet.
 - Der Ferrum-Benchmark kam in Chromium auf 0,60× (die Objekte waren schneller als die Typed Arrays). Die App zeigt das Ergebnis so an, wie es gemessen wurde.
