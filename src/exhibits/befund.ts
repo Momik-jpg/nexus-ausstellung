@@ -44,10 +44,29 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     root.add(g);
     plates.push({ mesh: g, out: 0 });
   }
+  // Archivwand: Schubladenfronten aus dunklem Beton mit Messinggriffen
+  {
+    const cols = 8, rows = 5;
+    const fronts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.9, 0.5, 0.08), mats.concreteDark, cols * rows);
+    const pulls = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.03, 0.04), mats.brass, cols * rows);
+    const m4 = new THREE.Matrix4();
+    for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+      const i = c * rows + r;
+      const x = -4.2 + c * 0.96 + (c >= 4 ? 0.6 : 0), y = 0.45 + r * 0.56;
+      if (c >= 4 && r >= 3) { m4.makeScale(0, 0, 0); fronts.setMatrixAt(i, m4); pulls.setMatrixAt(i, m4); continue; } // Platz fürs Schild
+      m4.makeTranslation(x, y, -10.0);
+      fronts.setMatrixAt(i, m4);
+      m4.makeTranslation(x, y + 0.12, -9.94);
+      pulls.setMatrixAt(i, m4);
+    }
+    fronts.castShadow = true; fronts.receiveShadow = true;
+    root.add(fronts, pulls);
+  }
+
   // Messingschild mit Hash der gewählten Version
   const plaque = canvasScreen(1024, 256);
   const plaqueMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshStandardMaterial({ map: plaque.tex, metalness: 1, roughness: 0.3, color: 0xd9b77a }));
-  plaqueMesh.position.set(3.4, 2.2, -9.98);
+  plaqueMesh.position.set(2.85, 2.55, -9.95);
   root.add(plaqueMesh);
   const drawPlaque = (v: Version | null) => {
     const g = plaque.ctx;

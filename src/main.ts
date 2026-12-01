@@ -271,6 +271,7 @@ async function boot() {
   const clock = new THREE.Clock();
   const focus = new THREE.Vector3();
   let fpsAcc = 0;
+  let viewShift = 0;
   let lastNear: number | null = -1;
   const lightScore = hall.bays.map(() => 0);
 
@@ -284,6 +285,12 @@ async function boot() {
       if (f) director.scroll(f * dt * 0.09);
     }
     director.update(dt, t);
+    // Im Raum den Bildmittelpunkt nach links schieben, damit das Objekt nicht hinter dem Panel liegt
+    const w = window.innerWidth, h = window.innerHeight;
+    const shiftTarget = activeIndex >= 0 && w > 760 ? Math.min(220, w * 0.16) : 0;
+    viewShift = THREE.MathUtils.lerp(viewShift, shiftTarget, 1 - Math.exp(-3 * dt));
+    if (Math.abs(viewShift) > 0.5) camera.setViewOffset(w, h, viewShift, 0, w, h);
+    else if (camera.view?.enabled) camera.clearViewOffset();
     director.focusPoint(focus);
     hall.update(dt, t, focus);
 
@@ -319,6 +326,11 @@ async function boot() {
     fpsAcc += dt;
     if (fpsAcc > 0.5) { fpsAcc = 0; ui.setFps(quality.fps); }
   });
+
+  // Nur im Dev-Server: Zugriff für Leistungsmessungen in der Konsole
+  if (import.meta.env.DEV) {
+    (window as unknown as { __nexus: unknown }).__nexus = { renderer, scene, camera, quality, director, hall };
+  }
 
   // Tab im Hintergrund: Uhr nicht weiterlaufen lassen
   document.addEventListener('visibilitychange', () => { if (!document.hidden) clock.getDelta(); });

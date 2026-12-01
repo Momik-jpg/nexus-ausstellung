@@ -87,7 +87,7 @@ export class AdaptiveQuality {
     if (this.mode !== 'auto') return;
     if (this.cooldown > 0) { this.cooldown -= 0.5; return; }
     const i = ORDER.indexOf(this.tier);
-    if (avg > 1 / 42 && i > 0) {
+    if (avg > 1 / 34 && i > 0) {
       this.apply(ORDER[i - 1]);
       this.cooldown = 4;
       this.goodFor = 0;

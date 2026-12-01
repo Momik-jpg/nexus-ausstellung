@@ -100,7 +100,7 @@ export class Director {
       via = new THREE.Vector3(bay.side * 0.6, 2.1, bay.z + 2.5);
     }
     this.activeBay = bay;
-    this.fly(bay.worldView, bay.worldFocus, 44, via, () => {
+    this.fly(bay.worldView, bay.worldFocus, 50, via, () => {
       this.mode = 'room';
       const c = this.controls;
       c.target.copy(bay.worldFocus);

@@ -71,7 +71,13 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
     g.lookAt(core.x, 0, core.z);
     const foot = mesh(new THREE.BoxGeometry(1.1, 0.12, 0.5), mats.concreteDark);
     foot.position.y = 0.06;
-    const fin = mesh(new THREE.BoxGeometry(0.9, 3.4, 0.12), mats.glass, false);
+    const fin = mesh(new THREE.BoxGeometry(0.9, 3.4, 0.12), mats.frostedGlass, false);
+    // Metallkanten machen die Glasfinne auch ohne Transmission lesbar
+    for (const sx of [-1, 1]) {
+      const edge = mesh(new THREE.BoxGeometry(0.03, 3.4, 0.14), mats.metal);
+      edge.position.set(sx * 0.465, 1.82, 0);
+      g.add(edge);
+    }
     fin.position.y = 1.82;
     const barMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.7, 0.66, 1.0) });
     const bar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1, 0.05), barMat);
@@ -146,8 +152,8 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
     project,
     root,
     accent: '#c9c2ff',
-    focus: new THREE.Vector3(0, 1.5, -5.6),
-    view: new THREE.Vector3(2.4, 4.4, 2.0),
+    focus: new THREE.Vector3(0, 1.6, -6.4),
+    view: new THREE.Vector3(3.4, 3.6, 1.6),
     light: light([0, 6.9, -3], [0, 0.5, -5.5], 0xe6e2ff, 180, 0.62),
     update(dt, t) {
       pulseTime = t;
@@ -177,8 +183,8 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
         }
         a.cable.uniforms.uTime.value = pulseTime;
         a.shown = damp(a.shown, a.load / CAP, 4, dt);
-        a.bar.scale.y = 0.02 + a.shown * 3.0;
-        a.barMat.color.setRGB(0.7, 0.66, 1).multiplyScalar(1 + a.shown * 3);
+        a.bar.scale.y = 0.15 + a.shown * 2.9;
+        a.barMat.color.setRGB(0.7, 0.66, 1).multiplyScalar(0.6 + a.shown * 3);
       });
       const busy = tasks.length;
       const cg = coreGlow.material as THREE.MeshBasicMaterial;

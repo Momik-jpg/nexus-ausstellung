@@ -63,8 +63,8 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   }
 
   // ---------- Kreatur aus Würfeln mit Knochenhierarchie ----------
-  const skin = new THREE.MeshStandardMaterial({ map: pixelTexture(7, ['#5d8a6f', '#4f7a61', '#6b9c7d', '#47705a', '#7aa98a']), roughness: 0.85 });
-  const belly = new THREE.MeshStandardMaterial({ map: pixelTexture(3, ['#cbbd9a', '#b8a985', '#d6caa8']), roughness: 0.9 });
+  const skin = new THREE.MeshStandardMaterial({ map: pixelTexture(7, ['#3a5a48', '#2f4d3d', '#466b55', '#29443a', '#527a62']), roughness: 0.9, envMapIntensity: 0.5 });
+  const belly = new THREE.MeshStandardMaterial({ map: pixelTexture(3, ['#8f8467', '#7d7358', '#9a8f72']), roughness: 0.92, envMapIntensity: 0.5 });
   const allMats = [skin, belly];
 
   const rig = new THREE.Group(); // Wurzelknochen
@@ -151,7 +151,7 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
     accent: '#bff5e4',
     focus: new THREE.Vector3(0, 1.2, -5.4),
     view: new THREE.Vector3(1.4, 2.3, 1.2),
-    light: light([1.5, 6.8, -2.5], [0, 0.8, -5.4], 0xfff3e6, 260, 0.5),
+    light: light([2.5, 6.8, -2.0], [0, 0.8, -5.4], 0xfff3e6, 160, 0.42),
     update(dt, _t, active) {
       if (!active && !root.visible) return;
       if (spin) turntable.rotation.y += dt * 0.25;
