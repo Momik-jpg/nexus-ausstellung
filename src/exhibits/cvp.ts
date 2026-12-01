@@ -98,9 +98,9 @@ export function createCVP(project: Project, env: ExhibitEnv): Exhibit {
   const root = new THREE.Group();
   const glint = glintMaterial();
   const stands: { id: ItemId; pivot: THREE.Group; glow: THREE.InstancedMesh; lift: number }[] = [];
-  const xs = [-3.4, 0, 3.4];
+  const xs = [-2.4, 0, 2.4];
   ITEMS.forEach((it, i) => {
-    const base = plinth(mats, 1.3, 1.1, 1.3);
+    const base = plinth(mats, 1.1, 1.1, 1.1);
     base.position.set(xs[i], 0, -6.2);
     root.add(base);
     const pivot = new THREE.Group();
@@ -129,8 +129,8 @@ export function createCVP(project: Project, env: ExhibitEnv): Exhibit {
     project,
     root,
     accent: '#d7c8ff',
-    focus: new THREE.Vector3(0, 1.9, -6.2),
-    view: new THREE.Vector3(0, 2.8, 2.2),
+    focus: new THREE.Vector3(0, 1.8, -6.2),
+    view: new THREE.Vector3(0.8, 2.6, 1.0),
     light: light([0, 6.9, -4.5], [0, 1.8, -6.2], 0xfff0e2, 180, 0.55),
     update(dt, t) {
       gl = damp(gl, glintOn ? 1 : 0, 4, dt);

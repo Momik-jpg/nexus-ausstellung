@@ -39,7 +39,7 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   const calLabel = canvasScreen(1024, 128);
   const calPlane = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.5), new THREE.MeshBasicMaterial({ map: calLabel.tex, transparent: true }));
-  calPlane.position.set(3.0, 5.35, -9.98);
+  calPlane.position.set(-3.1, 4.45, -9.98);
   root.add(calPlane);
 
   const layoutCalendar = (ref: Date) => {
@@ -48,7 +48,7 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
     const days = new Date(y, mo + 1, 0).getDate();
     for (let i = 0; i < 42; i++) {
       const day = i - first + 1;
-      const cx = 1.5 + (i % 7) * 0.56, cy = 4.8 - Math.floor(i / 7) * 0.56;
+      const cx = -4.9 + (i % 7) * 0.56, cy = 3.9 - Math.floor(i / 7) * 0.56;
       if (day < 1 || day > days) { tiles.setMatrixAt(i, hidden); inlays.setMatrixAt(i, hidden); continue; }
       const has = exams.some((e) => { const d = new Date(e.at); return d.getFullYear() === y && d.getMonth() === mo && d.getDate() === day; });
       m4.makeTranslation(cx, cy, -10.0 + (has ? 0.1 : 0));
@@ -136,8 +136,8 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
     project,
     root,
     accent: '#f2efe9',
-    focus: new THREE.Vector3(0.8, 2.6, -6.5),
-    view: new THREE.Vector3(-2.2, 2.4, 2.0),
+    focus: new THREE.Vector3(-1.2, 2.7, -7.0),
+    view: new THREE.Vector3(1.4, 2.6, 2.2),
     light: light([-1, 6.9, -3], [0, 2, -5.6], 0xfff1e0, 200, 0.5),
     update(dt) {
       acc += dt;

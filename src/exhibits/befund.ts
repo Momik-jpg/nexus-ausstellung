@@ -126,8 +126,8 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     project,
     root,
     accent: '#bfe6ff',
-    focus: new THREE.Vector3(0, 1.8, -6.6),
-    view: new THREE.Vector3(3.0, 3.0, 1.2),
+    focus: new THREE.Vector3(0, 1.5, -6.8),
+    view: new THREE.Vector3(2.6, 2.4, 1.8),
     light: light([0, 6.9, -4.6], [0, 1.6, -6.6], 0xeef6ff, 180, 0.5),
     update(dt) {
       plates.forEach((p, i) => {
