@@ -1,0 +1,117 @@
+// Projektdaten. Nur Fakten, die Andrin selbst genannt hat.
+// Unbekanntes bleibt `null` und wird in der Oberfläche als «unbekannt» angezeigt.
+
+export type Status = 'dev' | 'experiment' | 'concept' | 'open';
+
+export interface Project {
+  id: string;
+  index: string;
+  name: string;
+  room: string;
+  category: string;
+  status: Status;
+  stack: string[];
+  summary: string;
+  /** owner/repo auf GitHub, falls bekannt */
+  repo: string | null;
+  /** Hinweis, was an der Demo simuliert oder vereinfacht ist */
+  demoNote: string;
+}
+
+export const STATUS_LABEL: Record<Status, string> = {
+  dev: 'In Entwicklung',
+  experiment: 'Experiment',
+  concept: 'Konzept',
+  open: 'Status offen'
+};
+
+export const PROJECTS: Project[] = [
+  {
+    id: 'umr', index: '01', name: 'Useless Mobs Reworked', room: 'Creature Laboratory',
+    category: 'Game Development & 3D Engineering', status: 'dev',
+    stack: ['Java', 'Minecraft Forge', 'GeckoLib'],
+    summary: 'Minecraft-Mod, die bestehende Kreaturen mit eigenen Modellen, Animationen, Fähigkeiten und KI-Verhalten überarbeitet.',
+    repo: 'AleksZyro/UMR-Useless-mobs-reworked-Mod',
+    demoNote: 'Die Kreatur hier ist ein NEXUS-Nachbau aus Würfeln mit prozeduraler Animation, kein exportiertes Mod-Modell.'
+  },
+  {
+    id: 'ferrum', index: '02', name: 'Project Ferrum', room: 'Performance Core',
+    category: 'Systems & Performance Engineering', status: 'experiment',
+    stack: ['Rust', 'Java', 'JNI', 'Fabric', 'NeoForge'],
+    summary: 'Experimentelles Projekt, das Minecraft Java mit nativen Rust-Komponenten beschleunigen soll.',
+    repo: null,
+    demoNote: 'Der Benchmark misst auf deinem Gerät zwei Datenlayouts in JavaScript (Web Worker). Das sind keine Ferrum-Messwerte, und Rust/WASM ist in dieser Version noch nicht eingebaut.'
+  },
+  {
+    id: 'agentdock', index: '03', name: 'AgentDock', room: 'Intelligence Network',
+    category: 'AI Infrastructure', status: 'concept',
+    stack: ['Coding-Agenten', 'GitHub'],
+    summary: 'Plattformkonzept, über das mehrere Coding-Agenten zusammenarbeiten: Projektverwaltung, Aufgabenverteilung und GitHub-Integration.',
+    repo: null,
+    demoNote: 'Der Scheduler läuft echt im Browser, die Agenten und Aufgaben sind simuliert.'
+  },
+  {
+    id: 'orbit', index: '04', name: 'Orbit Defender', room: 'Arcade Chamber',
+    category: 'Game Development', status: 'open',
+    stack: ['C#'],
+    summary: 'Eigenes Spieleprojekt in C#.',
+    repo: null,
+    demoNote: 'Das spielbare Minispiel ist eine Hommage für NEXUS, nicht das C#-Original.'
+  },
+  {
+    id: 'server', index: '05', name: 'ASA & AI Home Server', room: 'Infrastructure Room',
+    category: 'Infrastructure & DevOps', status: 'concept',
+    stack: ['Docker', 'Linux', 'Lokale KI'],
+    summary: 'Geplanter eigener Server für Gameserver, Container, Datenbanken, Netzwerkdienste und lokale KI-Modelle.',
+    repo: null,
+    demoNote: 'Die Planung der Dienste läuft im Browser. Es gibt keine Verbindung zu echter Hardware.'
+  },
+  {
+    id: 'countdown', index: '06', name: 'Prüfungs-Countdown', room: 'Time Monolith',
+    category: 'Mobile Development', status: 'open',
+    stack: ['Android'],
+    summary: 'Mobile Anwendung, die bevorstehende Prüfungen übersichtlich zeigt.',
+    repo: null,
+    demoNote: 'Der Countdown funktioniert wirklich und speichert lokal in deinem Browser. Er ist ein Web-Nachbau der Idee, nicht die Android-App.'
+  },
+  {
+    id: 'classroom', index: '07', name: 'Classroom Internet', room: 'Signal Field',
+    category: 'Hackathon & Software Development', status: 'open',
+    stack: ['Webentwicklung'],
+    summary: 'Softwareprojekt aus einem Hackathon.',
+    repo: null,
+    demoNote: 'Das Signalfeld ist ein stark vereinfachtes Modell und keine echte Funkplanung. Details zum Hackathon-Projekt sind hier nicht hinterlegt.'
+  },
+  {
+    id: 'ml', index: '08', name: 'LB259 Machine Learning', room: 'Learning Table',
+    category: 'Artificial Intelligence', status: 'open',
+    stack: ['Machine Learning'],
+    summary: 'Schulprojekt im Bereich Machine Learning.',
+    repo: null,
+    demoNote: 'Die logistische Regression trainiert wirklich im Browser auf deinen Punkten. Das LB259-Modell selbst ist nicht enthalten.'
+  },
+  {
+    id: 'cvp', index: '09', name: 'Create Vanilla Plus', room: 'Armory',
+    category: 'Game Development', status: 'open',
+    stack: ['Minecraft', 'Modding'],
+    summary: 'Minecraft-Modding-Projekt mit neuen Waffen, Rüstungen, Bossbelohnungen und Mod-Integrationen.',
+    repo: null,
+    demoNote: 'Die Objekte sind generische Beispiele im Voxel-Stil, keine Assets aus der Mod.'
+  },
+  {
+    id: 'befund', index: '10', name: 'Befund', room: 'Version Vault',
+    category: 'Full-Stack Web Development', status: 'open',
+    stack: ['Firebase', 'GitHub'],
+    summary: 'Entwicklerportfolio mit privater, versionierter Sicherung und Wiederherstellung von Projektinhalten.',
+    repo: null,
+    demoNote: 'Versionen werden hier lokal im Browser gespeichert (localStorage, SHA-256). Es gibt keine Verbindung zu Firebase.'
+  },
+  {
+    id: 'umbra', index: '11', name: 'Umbra', room: 'Shadow Theatre',
+    category: 'Interactive Web & Gaming', status: 'open',
+    stack: ['Webtechnologien'],
+    summary: 'Eigenständiges Browser-Gaming-Studio.',
+    repo: null,
+    demoNote: 'Das Schattentheater ist eine Echtzeit-Demo für NEXUS, kein Spiel von Umbra.'
+  }
+];

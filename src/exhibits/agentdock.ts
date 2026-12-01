@@ -1,0 +1,206 @@
+import * as THREE from 'three';
+import type { Project } from '../data/projects';
+import type { Exhibit, ExhibitEnv } from './types';
+import { damp, light, mesh, plinth } from './kit';
+import { button, list, note, readouts, row, segmented } from '../ui/controls';
+
+const MAX_PULSES = 6;
+
+function cableMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uPulses: { value: new Float32Array(MAX_PULSES).fill(-1) },
+      uDir: { value: new Float32Array(MAX_PULSES).fill(1) },
+      uTime: { value: 0 }
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uPulses[${MAX_PULSES}];
+      uniform float uDir[${MAX_PULSES}];
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        float base = 0.05 + 0.03 * sin(vUv.x * 60.0 - uTime * 2.0);
+        vec3 col = vec3(0.10, 0.09, 0.14) + vec3(0.55, 0.5, 1.0) * base;
+        for (int i = 0; i < ${MAX_PULSES}; i++) {
+          float p = uPulses[i];
+          if (p < 0.0) continue;
+          float d = vUv.x - p;
+          float tailSide = d * uDir[i];
+          float glow = exp(-abs(d) * 90.0) + (tailSide < 0.0 ? exp(tailSide * 18.0) * 0.35 : 0.0);
+          vec3 c = uDir[i] > 0.0 ? vec3(0.78, 0.74, 1.0) : vec3(0.75, 1.0, 0.88);
+          col += c * glow * 3.0;
+        }
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `
+  });
+}
+
+interface Task { id: number; agent: number; phase: 'out' | 'work' | 'back'; t: number; dur: number; }
+
+export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
+  const { mats } = env;
+  const root = new THREE.Group();
+  const core = new THREE.Vector3(0, 0, -3.8);
+
+  // Koordinator: Säule aus schwarzem Metall mit Messingband
+  const coreBase = plinth(mats, 1.4, 0.2, 1.4);
+  coreBase.position.copy(core);
+  root.add(coreBase);
+  const column = mesh(new THREE.CylinderGeometry(0.32, 0.36, 1.9, 48), mats.blackMetal);
+  column.position.set(core.x, 1.15, core.z);
+  root.add(column);
+  const band = mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.08, 48), mats.brass);
+  band.position.set(core.x, 1.85, core.z);
+  root.add(band);
+  const coreGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.335, 0.335, 0.5, 48, 1, true), new THREE.MeshBasicMaterial({ color: 0x9c8cff, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false }));
+  coreGlow.position.set(core.x, 0.6, core.z);
+  root.add(coreGlow);
+
+  // Agenten: Glasfinnen im Bogen, Lastanzeige als Lichtsäule im Glas
+  const N = 5;
+  const agents = Array.from({ length: N }, (_, i) => {
+    const a = (-0.95 + (i / (N - 1)) * 1.9);
+    const pos = new THREE.Vector3(Math.sin(a) * 4.4, 0, core.z - Math.cos(a) * 4.2 + 0.4);
+    const g = new THREE.Group();
+    g.position.copy(pos);
+    g.lookAt(core.x, 0, core.z);
+    const foot = mesh(new THREE.BoxGeometry(1.1, 0.12, 0.5), mats.concreteDark);
+    foot.position.y = 0.06;
+    const fin = mesh(new THREE.BoxGeometry(0.9, 3.4, 0.12), mats.glass, false);
+    fin.position.y = 1.82;
+    const barMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.7, 0.66, 1.0) });
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1, 0.05), barMat);
+    bar.geometry.translate(0, 0.5, 0);
+    bar.position.y = 0.2;
+    bar.scale.y = 0.02;
+    const cap = mesh(new THREE.BoxGeometry(0.92, 0.04, 0.14), mats.metal);
+    cap.position.y = 3.53;
+    g.add(foot, fin, bar, cap);
+    root.add(g);
+    // Kabel vom Koordinator zum Agenten
+    const start = new THREE.Vector3(core.x, 0.03, core.z);
+    const end = new THREE.Vector3(pos.x, 0.03, pos.z);
+    const mid = start.clone().lerp(end, 0.5).add(new THREE.Vector3(0, 0, 0.6 * Math.sign(-pos.x || 1)));
+    const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+    const cm = cableMaterial();
+    const cable = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.025, 6, false), cm);
+    root.add(cable);
+    return { group: g, bar, barMat, cable: cm, load: 0, shown: 0, name: `Agent ${String.fromCharCode(65 + i)}` };
+  });
+
+  // ---------- Scheduler (echte Logik, simulierte Arbeit) ----------
+  const queue: number[] = [];
+  const tasks: Task[] = [];
+  let nextId = 1, done = 0, rr = 0;
+  let strategy: 'least' | 'rr' = 'least';
+  const CAP = 2;
+  let out: (k: string, v: string) => void = () => {};
+  let log: HTMLOListElement | null = null;
+
+  const addLog = (text: string) => {
+    if (!log) return;
+    const li = document.createElement('li');
+    li.textContent = text;
+    log.prepend(li);
+    while (log.children.length > 6) log.lastElementChild?.remove();
+  };
+
+  const pick = (): number => {
+    const free = agents.map((a, i) => ({ i, load: a.load })).filter((a) => a.load < CAP);
+    if (!free.length) return -1;
+    if (strategy === 'rr') {
+      for (let k = 0; k < N; k++) {
+        const i = (rr + k) % N;
+        if (agents[i].load < CAP) { rr = (i + 1) % N; return i; }
+      }
+      return -1;
+    }
+    free.sort((a, b) => a.load - b.load || a.i - b.i);
+    return free[0].i;
+  };
+
+  const dispatch = () => {
+    while (queue.length) {
+      const i = pick();
+      if (i < 0) break;
+      const id = queue.shift()!;
+      agents[i].load++;
+      tasks.push({ id, agent: i, phase: 'out', t: 0, dur: 2 + Math.random() * 4 });
+      addLog(`#${id} → ${agents[i].name}`);
+    }
+  };
+
+  const enqueue = (n: number) => {
+    for (let k = 0; k < n; k++) queue.push(nextId++);
+    dispatch();
+  };
+
+  let pulseTime = 0;
+
+  return {
+    project,
+    root,
+    accent: '#c9c2ff',
+    focus: new THREE.Vector3(0, 1.5, -5.6),
+    view: new THREE.Vector3(2.4, 4.4, 2.0),
+    light: light([0, 6.9, -3], [0, 0.5, -5.5], 0xe6e2ff, 180, 0.62),
+    update(dt, t) {
+      pulseTime = t;
+      // Aufgaben fortschreiben
+      for (let k = tasks.length - 1; k >= 0; k--) {
+        const task = tasks[k];
+        task.t += dt;
+        if (task.phase === 'out' && task.t > 0.9) { task.phase = 'work'; task.t = 0; }
+        else if (task.phase === 'work' && task.t > task.dur) { task.phase = 'back'; task.t = 0; }
+        else if (task.phase === 'back' && task.t > 0.9) {
+          tasks.splice(k, 1);
+          agents[task.agent].load--;
+          done++;
+          addLog(`#${task.id} erledigt von ${agents[task.agent].name}`);
+          dispatch();
+        }
+      }
+      agents.forEach((a, i) => {
+        const pulses = a.cable.uniforms.uPulses.value as Float32Array;
+        const dirs = a.cable.uniforms.uDir.value as Float32Array;
+        pulses.fill(-1);
+        let slot = 0;
+        for (const task of tasks) {
+          if (task.agent !== i || slot >= MAX_PULSES) continue;
+          if (task.phase === 'out') { pulses[slot] = task.t / 0.9; dirs[slot] = 1; slot++; }
+          if (task.phase === 'back') { pulses[slot] = 1 - task.t / 0.9; dirs[slot] = -1; slot++; }
+        }
+        a.cable.uniforms.uTime.value = pulseTime;
+        a.shown = damp(a.shown, a.load / CAP, 4, dt);
+        a.bar.scale.y = 0.02 + a.shown * 3.0;
+        a.barMat.color.setRGB(0.7, 0.66, 1).multiplyScalar(1 + a.shown * 3);
+      });
+      const busy = tasks.length;
+      const cg = coreGlow.material as THREE.MeshBasicMaterial;
+      cg.opacity = damp(cg.opacity, Math.min(0.6, queue.length * 0.08 + busy * 0.04), 3, dt);
+      out('queue', String(queue.length));
+      out('active', String(busy));
+      out('done', String(done));
+    },
+    buildControls(host) {
+      const r = row(host);
+      button(r, 'Aufgabe einreihen', () => enqueue(1), 'primary');
+      button(r, '+8 Aufgaben', () => enqueue(8));
+      segmented<'least' | 'rr'>(host, 'Verteilung', [
+        { value: 'least', label: 'Geringste Last' }, { value: 'rr', label: 'Reihum' }
+      ], strategy, (v) => { strategy = v; });
+      out = readouts(host, [
+        { key: 'queue', label: 'Warteschlange', value: '0' },
+        { key: 'active', label: 'In Arbeit', value: '0' },
+        { key: 'done', label: 'Erledigt', value: '0' }
+      ]);
+      log = list(host, 'ctl-log');
+      note(host, 'Jeder Agent nimmt höchstens zwei Aufgaben gleichzeitig. Die Verteilung läuft echt, die Arbeitsdauer ist zufällig simuliert.');
+    }
+  };
+}

@@ -1,0 +1,49 @@
+import type * as THREE from 'three';
+import type { Project } from '../data/projects';
+import type { Materials } from '../world/materials';
+import type { TierSettings } from '../core/quality';
+
+export interface ExhibitEnv {
+  renderer: THREE.WebGLRenderer;
+  camera: THREE.PerspectiveCamera;
+  mats: Materials;
+  settings: () => TierSettings;
+  /** Zeigt eine kurze Meldung in der Oberfläche */
+  toast: (msg: string) => void;
+}
+
+export interface BayLight {
+  pos: THREE.Vector3;
+  target: THREE.Vector3;
+  color: THREE.ColorRepresentation;
+  intensity: number;
+  angle: number;
+}
+
+/**
+ * Ein Ausstellungsraum. Lokales Koordinatensystem: Boden y = 0, die Öffnung zur Halle zeigt nach +Z,
+ * der Raum reicht von z = 0 bis z = -10.5 und von x = -6 bis x = 6.
+ */
+export interface Exhibit {
+  readonly project: Project;
+  readonly root: THREE.Group;
+  /** Punkt, um den die Kamera im Raum kreist (lokal) */
+  readonly focus: THREE.Vector3;
+  /** Kameraposition beim Betreten (lokal) */
+  readonly view: THREE.Vector3;
+  /** Hauptlicht des Raums (lokal), wird aus einem Lichtpool bedient */
+  readonly light: BayLight;
+  /** Dunkler Raum: kein Oberlicht */
+  readonly dark?: boolean;
+  /** Tönung der Wand-Beschriftung und Akzente */
+  readonly accent: string;
+  update(dt: number, t: number, active: boolean): void;
+  /** Baut die Bedienelemente der Demo in das Panel */
+  buildControls(host: HTMLElement): void;
+  onEnter?(): void;
+  onLeave?(): void;
+  /** Zeiger im aktiven Raum. true = Ereignis verbraucht (Kamera dreht dann nicht) */
+  pointer?(ray: THREE.Raycaster, type: 'down' | 'move' | 'up'): boolean;
+  key?(e: KeyboardEvent, down: boolean): boolean;
+  setTier?(s: TierSettings): void;
+}

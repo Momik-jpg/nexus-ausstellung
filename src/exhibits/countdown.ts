@@ -1,0 +1,176 @@
+import * as THREE from 'three';
+import type { Project } from '../data/projects';
+import type { Exhibit, ExhibitEnv } from './types';
+import { canvasScreen, light, mesh } from './kit';
+import { button, el, group, list, note } from '../ui/controls';
+
+interface Exam { id: string; name: string; at: number; }
+const KEY = 'nexus.countdown.exams';
+
+function load(): Exam[] {
+  try { return (JSON.parse(localStorage.getItem(KEY) || '[]') as Exam[]).filter((e) => typeof e.at === 'number'); } catch { return []; }
+}
+
+export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
+  const { mats } = env;
+  const root = new THREE.Group();
+  let exams = load();
+
+  // Monolith
+  const mono = mesh(new THREE.BoxGeometry(1.8, 4.4, 0.5), mats.blackMetal);
+  mono.position.set(0, 2.2, -5.6);
+  root.add(mono);
+  const disp = canvasScreen(720, 1600);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 3.6), new THREE.MeshBasicMaterial({ map: disp.tex, color: new THREE.Color(1.25, 1.25, 1.25) }));
+  face.position.set(0, 2.35, -5.345);
+  root.add(face);
+  const foot = mesh(new THREE.BoxGeometry(2.4, 0.08, 1.0), mats.metal);
+  foot.position.set(0, 0.04, -5.6);
+  root.add(foot);
+
+  // Kalenderrelief an der Rückwand: 7 × 6 Betonsteine
+  const tileGeo = new THREE.BoxGeometry(0.5, 0.5, 0.12);
+  const tiles = new THREE.InstancedMesh(tileGeo, mats.concreteDark, 42);
+  const inlayMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.92, 0.75).multiplyScalar(2.5) });
+  const inlays = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.04, 0.01), inlayMat, 42);
+  tiles.castShadow = true; tiles.receiveShadow = true;
+  root.add(tiles, inlays);
+  const m4 = new THREE.Matrix4();
+  const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+  const calLabel = canvasScreen(1024, 128);
+  const calPlane = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.5), new THREE.MeshBasicMaterial({ map: calLabel.tex, transparent: true }));
+  calPlane.position.set(3.0, 5.35, -9.98);
+  root.add(calPlane);
+
+  const layoutCalendar = (ref: Date) => {
+    const y = ref.getFullYear(), mo = ref.getMonth();
+    const first = (new Date(y, mo, 1).getDay() + 6) % 7; // Montag zuerst
+    const days = new Date(y, mo + 1, 0).getDate();
+    for (let i = 0; i < 42; i++) {
+      const day = i - first + 1;
+      const cx = 1.5 + (i % 7) * 0.56, cy = 4.8 - Math.floor(i / 7) * 0.56;
+      if (day < 1 || day > days) { tiles.setMatrixAt(i, hidden); inlays.setMatrixAt(i, hidden); continue; }
+      const has = exams.some((e) => { const d = new Date(e.at); return d.getFullYear() === y && d.getMonth() === mo && d.getDate() === day; });
+      m4.makeTranslation(cx, cy, -10.0 + (has ? 0.1 : 0));
+      tiles.setMatrixAt(i, m4);
+      if (has) { m4.makeTranslation(cx, cy - 0.17, -9.87); inlays.setMatrixAt(i, m4); } else inlays.setMatrixAt(i, hidden);
+    }
+    tiles.instanceMatrix.needsUpdate = true;
+    inlays.instanceMatrix.needsUpdate = true;
+    const g = calLabel.ctx;
+    g.clearRect(0, 0, 1024, 128);
+    g.fillStyle = 'rgba(25,25,25,0.85)';
+    g.font = '500 54px "JetBrains Mono"';
+    g.fillText(ref.toLocaleDateString('de-CH', { month: 'long', year: 'numeric' }).toUpperCase(), 0, 80);
+    calLabel.tex.needsUpdate = true;
+  };
+
+  const save = () => { localStorage.setItem(KEY, JSON.stringify(exams)); };
+  const next = () => exams.filter((e) => e.at > Date.now()).sort((a, b) => a.at - b.at)[0] ?? null;
+
+  const draw = () => {
+    const g = disp.ctx;
+    g.fillStyle = '#0b0b0c';
+    g.fillRect(0, 0, 720, 1600);
+    const n = next();
+    g.fillStyle = '#f2efe9';
+    g.font = '500 34px "JetBrains Mono"';
+    g.fillText('NÄCHSTE PRÜFUNG', 60, 120);
+    if (!n) {
+      g.font = 'italic 110px "Instrument Serif"';
+      g.fillText('Keine', 60, 330);
+      g.fillText('Prüfung', 60, 440);
+      g.font = '400 30px "Inter Tight"';
+      g.fillStyle = '#a8a39b';
+      g.fillText('Im Panel eine Prüfung eintragen.', 60, 540);
+    } else {
+      const ms = n.at - Date.now();
+      const d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24, mi = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60;
+      g.font = 'italic 76px "Instrument Serif"';
+      const name = n.name.length > 16 ? n.name.slice(0, 15) + '…' : n.name;
+      g.fillText(name, 60, 240);
+      g.font = '400 470px "Instrument Serif"';
+      g.fillText(String(d), 40, 780);
+      g.font = '500 40px "JetBrains Mono"';
+      g.fillStyle = '#a8a39b';
+      g.fillText(d === 1 ? 'TAG' : 'TAGE', 66, 860);
+      g.fillStyle = '#f2efe9';
+      g.font = '500 96px "JetBrains Mono"';
+      g.fillText(`${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}:${String(s).padStart(2, '0')}`, 60, 1060);
+      g.font = '400 34px "Inter Tight"';
+      g.fillStyle = '#a8a39b';
+      g.fillText(new Date(n.at).toLocaleString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), 60, 1140);
+      const later = exams.filter((e) => e.at > n.at).sort((a, b) => a.at - b.at).slice(0, 4);
+      g.font = '500 28px "JetBrains Mono"';
+      later.forEach((e, i) => {
+        const dd = Math.ceil((e.at - Date.now()) / 86400000);
+        g.fillText(`${String(dd).padStart(3, ' ')} T  ${e.name.slice(0, 22)}`, 60, 1290 + i * 56);
+      });
+    }
+    disp.tex.needsUpdate = true;
+  };
+
+  let listEl: HTMLOListElement | null = null;
+  const refresh = () => {
+    const n = next();
+    layoutCalendar(n ? new Date(n.at) : new Date());
+    draw();
+    if (!listEl) return;
+    listEl.replaceChildren();
+    for (const e of [...exams].sort((a, b) => a.at - b.at)) {
+      const li = el('li', 'item');
+      const past = e.at < Date.now();
+      li.append(el('span', past ? 'muted' : '', `${new Date(e.at).toLocaleDateString('de-CH')} · ${e.name}`));
+      const del = el('button', 'icon-btn', '×');
+      del.type = 'button';
+      del.setAttribute('aria-label', `${e.name} löschen`);
+      del.addEventListener('click', () => { exams = exams.filter((x) => x.id !== e.id); save(); refresh(); });
+      li.append(del);
+      listEl.append(li);
+    }
+  };
+  refresh();
+
+  let acc = 0;
+  return {
+    project,
+    root,
+    accent: '#f2efe9',
+    focus: new THREE.Vector3(0.8, 2.6, -6.5),
+    view: new THREE.Vector3(-2.2, 2.4, 2.0),
+    light: light([-1, 6.9, -3], [0, 2, -5.6], 0xfff1e0, 200, 0.5),
+    update(dt) {
+      acc += dt;
+      if (acc >= 0.25) { acc = 0; draw(); }
+    },
+    buildControls(host) {
+      const g = group(host, 'Prüfung eintragen');
+      const form = el('form', 'form');
+      const nameId = `cd-name`, dateId = `cd-date`;
+      const l1 = el('label', 'field-label', 'Fach'); l1.htmlFor = nameId;
+      const name = el('input', 'field'); name.id = nameId; name.required = true; name.maxLength = 40; name.placeholder = 'z. B. Mathematik';
+      const l2 = el('label', 'field-label', 'Datum und Zeit'); l2.htmlFor = dateId;
+      const date = el('input', 'field'); date.id = dateId; date.type = 'datetime-local'; date.required = true;
+      const submit = el('button', 'btn btn-primary', 'Hinzufügen'); submit.type = 'submit';
+      form.append(l1, name, l2, date, submit);
+      form.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const at = new Date(date.value).getTime();
+        if (!name.value.trim() || Number.isNaN(at)) return;
+        exams.push({ id: crypto.randomUUID(), name: name.value.trim(), at });
+        save();
+        name.value = '';
+        refresh();
+        env.toast('Gespeichert, nur in diesem Browser');
+      });
+      g.append(form);
+      listEl = list(host, 'ctl-items');
+      if (!exams.length) button(host, 'Beispiel in 3 Wochen eintragen', () => {
+        exams.push({ id: crypto.randomUUID(), name: 'Beispielprüfung', at: Date.now() + 21 * 86400000 });
+        save(); refresh();
+      });
+      note(host, 'Gespeichert wird nur lokal in deinem Browser (localStorage). Das ist ein Web-Nachbau der Idee, nicht die Android-App.');
+      refresh();
+    }
+  };
+}
