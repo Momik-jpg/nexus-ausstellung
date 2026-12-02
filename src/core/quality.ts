@@ -163,7 +163,6 @@ export class AdaptiveQuality {
     this.frames.length = 0;
     this.windowTime = 0;
 
-    if (this.mode !== 'auto') return;
     if (this.cooldown > 0) { this.cooldown -= 1; return; }
 
     const target = settingsFor(this.tier).targetFps;
@@ -172,6 +171,24 @@ export class AdaptiveQuality {
     const fast = fps >= 57 && p95 < 22;
     this.slowStreak = slow ? this.slowStreak + 1 : 0;
     this.fastStreak = fast ? this.fastStreak + 1 : 0;
+
+    // Manuell gewählte Stufe: Effekte bleiben fest, nur die interne Auflösung passt sich bei Überlast an (0,6 bis 1,0)
+    if (this.mode !== 'auto') {
+      if (fps < target * 0.6 && this.resScale > 0.6) {
+        this.slowStreak = 0;
+        this.setRes(this.resScale - 0.2);
+        this.cooldown = 1;
+      } else if (this.slowStreak >= 2 && this.resScale > 0.6) {
+        this.slowStreak = 0;
+        this.setRes(this.resScale - 0.1);
+        this.cooldown = 1;
+      } else if (this.fastStreak >= 3 && this.resScale < 1) {
+        this.fastStreak = 0;
+        this.setRes(this.resScale + 0.1);
+        this.cooldown = 1;
+      }
+      return;
+    }
 
     const i = TIERS.indexOf(this.tier);
     // Deutlich zu langsam: Stufe sofort senken, statt erst die Auflösung schrittweise zu verringern

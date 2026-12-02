@@ -40,6 +40,10 @@ export interface Hall {
   attach(index: number, ex: Exhibit): void;
   /** Hebt Schild und Lichtschwelle des nächstgelegenen Raums hervor */
   setNear(index: number | null): void;
+  /** Neues angezeigtes Bild: die Bodenspiegelung darf wieder einmal aktualisiert werden */
+  beginFrame(): void;
+  /** Während Zusatzpässen (z. B. GTAO-Normalen) die Spiegelung nicht neu berechnen */
+  suspendMirror(on: boolean): void;
 }
 
 function engraving(lines: { text: string; font: string; y: number; color: string; tracking?: number }[], w: number, h: number, px: number): THREE.MeshStandardMaterial {
@@ -182,13 +186,25 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   group.add(floor);
 
   let mirror: Reflector | null = null;
+  // Eigener Bildzähler: der Spiegel rechnet höchstens einmal pro angezeigtem Bild.
+  // Ohne Begrenzung lief er im Glas-Vorpass, im Hauptbild und im GTAO-Normalenpass (gemessen: 3× pro Bild).
+  let frameId = 0, mirrorFrame = -1, mirrorSuspended = false;
   const makeMirror = () => {
     const m = new Reflector(new THREE.PlaneGeometry(floorW, floorLen), {
-      textureWidth: Math.round(window.innerWidth * 0.5),
-      textureHeight: Math.round(window.innerHeight * 0.5),
+      // Halbe Fensterauflösung, höchstens 1280 × 720; der Boden liegt halbtransparent darüber und verwischt das Spiegelbild
+      textureWidth: Math.min(1280, Math.round(window.innerWidth * 0.5)),
+      textureHeight: Math.min(720, Math.round(window.innerHeight * 0.5)),
+      // Ohne MSAA: unter dem halbtransparenten Estrich ist der Unterschied nicht sichtbar, kostet aber Bandbreite
+      multisample: 0,
       color: 0x8a8a8a,
       clipBias: 0.003
     });
+    const update = m.onBeforeRender;
+    m.onBeforeRender = function (...args: Parameters<typeof update>) {
+      if (mirrorSuspended || mirrorFrame === frameId) return;
+      mirrorFrame = frameId;
+      update.apply(this, args);
+    };
     m.rotation.x = -Math.PI / 2;
     m.position.set(0, -0.004, (floorZ0 + floorZ1) / 2);
     return m;
@@ -501,6 +517,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       b.worldLight.target.copy(toWorld(ex.light.target));
     },
     setNear(i) { nearIndex = i; },
+    beginFrame() { frameId++; },
+    suspendMirror(on) { mirrorSuspended = on; },
     update(dt, t, focus) {
       for (const s of shafts) s.uniforms.uTime.value = t;
       // Nächster Raum: Schild und Schwelle sanft heller

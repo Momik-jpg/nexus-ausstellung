@@ -150,8 +150,18 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     }
     const was = aoHidden.map((o) => o.visible);
     aoHidden.forEach((o) => { o.visible = false; });
-    gtaoRender(...args);
-    aoHidden.forEach((o, i) => { o.visible = was[i]; });
+    // Der Normalenpass braucht nur Tiefe und Richtungen: keine Schatten und keine Spiegelung neu berechnen
+    // (gemessen vorher: Schatten der Hauptszene 2× pro Bild)
+    const shadowAuto = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    hall.suspendMirror(true);
+    try {
+      gtaoRender(...args);
+    } finally {
+      renderer.shadowMap.autoUpdate = shadowAuto;
+      hall.suspendMirror(false);
+      aoHidden.forEach((o, i) => { o.visible = was[i]; });
+    }
   };
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.5, 0.95);
   composer.addPass(bloom);
@@ -416,6 +426,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     if (near !== lastNear) { ui.setPassing(started ? near : null); hall.setNear(started ? near : null); lastNear = near; }
 
     finalPass.uniforms.uTime.value = t;
+    hall.beginFrame();
     if (settings.postprocessing) composer.render(dt);
     else renderer.render(scene, camera);
 
