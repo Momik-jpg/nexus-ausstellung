@@ -1,7 +1,7 @@
 // 3D-Ausstellung. Wird erst geladen, wenn jemand die 3D-Ansicht will (eigener Chunk).
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ScenePass } from './core/scenepass';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -9,7 +9,8 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { configureScans } from './world/scans';
 import { PROJECTS } from './data/projects';
-import { AdaptiveQuality, frameStats, guessTier, isTouchDevice, msaaFor, pixelRatioFor, resolutionReport, routeStats, settingsFor, type CompareRow, type RouteResult, type QualityMode, type Tier } from './core/quality';
+import { AdaptiveQuality, frameStats, guessTier, isTouchDevice, msaaFor, pixelRatioFor, resolutionReport, routeStats, settingsFor, type CompareRow, type RouteResult, type QualityMode, type Tier , mean, type DiagnoseResult, type DiagnoseRow } from './core/quality';
+import { GpuTimer } from './core/gputimer';
 import { Director } from './core/director';
 import { Ambience } from './core/audio';
 import { createMaterials } from './world/materials';
@@ -81,6 +82,13 @@ export interface Engine {
    * @returns null, wenn die Route nicht starten kann (nicht in der Halle oder eine Messung läuft)
    */
   measureRoute(seconds: number, onProgress?: (phase: 'warmup' | 'measure', fraction: number) => void): Promise<RouteResult | null>;
+  /**
+   * Durchgangsdiagnose: misst bei fester Kamera und fester Stufe zuerst das volle Bild und schaltet dann je einen Teil ab
+   * (Verdeckung, Bloom, Kantenglättung, Schatten, Spiegelung, Transmission, halbe Pixelzahl). Kann der Browser die Zeit
+   * der Grafikkarte messen, kommt sie je Durchgang dazu. Danach ist alles wie zuvor.
+   * @returns null, wenn schon eine Messung läuft
+   */
+  diagnose(onStep?: (label: string, index: number, count: number) => void): Promise<DiagnoseResult | null>;
 }
 
 /** Wirft, wenn WebGL 2 nicht verfügbar ist */
@@ -145,7 +153,9 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
   // Postprocessing
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 }));
-  composer.addPass(new RenderPass(scene, camera));
+  // Kantenglättung nur im Szenendurchgang; die Ziele des Composers bleiben ohne MSAA (siehe scenepass.ts)
+  const scenePass = new ScenePass(scene, camera);
+  composer.addPass(scenePass);
   // Umgebungsverdeckung: dunkelt Ecken, Fugen und Kontaktstellen ab (nur Hoch und Ultra)
   const gtao = new GTAOPass(scene, camera, 256, 256);
   gtao.output = GTAOPass.OUTPUT.Default;
@@ -192,22 +202,22 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   const finalPass = new ShaderPass(FinalShader);
   composer.addPass(finalPass);
 
+  // Eingriffe der Durchgangsdiagnose in die Bildgrösse; im Normalbetrieb neutral
+  const diag = { scale: 1, noMsaa: false };
+  const gpuTimer = new GpuTimer(renderer.getContext() as WebGL2RenderingContext);
+  /** Solange gesetzt, wird jeder Durchgang einzeln gemessen */
+  let timing = false;
   const resize = () => {
     const w = window.innerWidth, h = window.innerHeight;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    pixelRatio = pixelRatioFor(settings, w, h, quality.resScale);
+    pixelRatio = pixelRatioFor(settings, w, h, quality.resScale * diag.scale);
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(w, h);
     // Kantenglättung der Renderziele an die tatsächliche Pixelzahl binden: auch nach Fenster-, Monitor- oder
     // Stufenwechsel. Die Ziele werden nur neu angelegt, wenn sich die Zahl der Abtastpunkte wirklich ändert.
-    const samples = msaaFor(settings, w * h * pixelRatio * pixelRatio);
-    if (composer.renderTarget1.samples !== samples) {
-      composer.renderTarget1.samples = samples;
-      composer.renderTarget2.samples = samples;
-      composer.renderTarget1.dispose();
-      composer.renderTarget2.dispose();
-    }
+    const samples = diag.noMsaa ? 0 : msaaFor(settings, w * h * pixelRatio * pixelRatio);
+    scenePass.samples = samples;
     // Renderziele exakt so gross wie der Zeichenpuffer (ganze Pixel). Mit CSS-Grösse × Faktor entstanden
     // gebrochene Zielgrössen wie 5129,43 × 2885,31.
     const buf = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -228,6 +238,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     hall.applyTier(settings);
     bloom.enabled = settings.bloom;
     gtao.enabled = settings.ao;
+    // Der Blick durch Glas wird als eigenes Bild der Szene vorgerechnet; dessen Auflösung bestimmt die Stufe
+    renderer.transmissionResolutionScale = settings.transmissionScale;
     aoDirty = true;
     // Filmkorn zurückhaltend: stärker wirkt es wie Bildrauschen
     finalPass.uniforms.uGrain.value = 0.02;
@@ -450,11 +462,11 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     director.focusPoint(focus);
     hall.update(dt, t, focus);
     // Schatten nur bei Bedarf neu berechnen: im Raum jedes Bild (Exponate bewegen sich, das Schattentheater lebt davon),
-    // im Gang nur, wenn die Schattenkarte gewandert ist, sonst jedes vierte Bild
+    // im Gang und auf dem Startbild nur, wenn die Schattenkarte gewandert ist, sonst jedes vierte Bild
     shadowTick++;
     const sunMoved = !hall.sun.position.equals(lastSun);
     if (sunMoved) lastSun.copy(hall.sun.position);
-    if (director.mode !== 'tour' || sunMoved || shadowDirty || shadowTick % 4 === 0) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
+    if (director.mode === 'room' || director.isFlying || sunMoved || shadowDirty || shadowTick % 4 === 0) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
 
     // Räume: höchstens einen neuen pro Bild bauen, entfernte ausblenden und nicht animieren
     let builtThisFrame = false;
@@ -512,7 +524,9 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     // Zeichenaufrufe und Dreiecke des ganzen Bildes zählen (alle Durchläufe), nicht nur des letzten Render-Aufrufs
     renderer.info.reset();
     if (settings.postprocessing) composer.render(dt);
+    else if (timing) { gpuTimer.begin('Szene'); renderer.render(scene, camera); gpuTimer.end(); }
     else renderer.render(scene, camera);
+    if (timing) gpuTimer.poll();
     lastCalls = renderer.info.render.calls;
     lastTriangles = renderer.info.render.triangles;
 
@@ -522,7 +536,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       const buf = renderer.getDrawingBufferSize(bufSize);
       ui.setTech({
         gpu, tier: quality.tier, mode: quality.mode, stats: quality.stats, pixelRatio, loadedRooms: loadedRooms(), longestBuild,
-        buffer: [buf.x, buf.y], samples: settings.postprocessing ? composer.renderTarget1.samples : 0,
+        buffer: [buf.x, buf.y], samples: settings.postprocessing ? scenePass.samples : 0,
         resolution: resolutionReport(settings, window.innerWidth, window.innerHeight, buf.x, buf.y, quality.resScale)
       });
     }
@@ -550,10 +564,10 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
   // Nur im Dev-Server: Zugriff für Leistungsmessungen in der Konsole
   if (import.meta.env.DEV) {
-    (window as unknown as { __nexus: unknown }).__nexus = { renderer, scene, camera, quality, director, hall, composer, gtao, bloom };
+    (window as unknown as { __nexus: unknown }).__nexus = { renderer, scene, camera, quality, director, hall, composer, gtao, bloom, get engine() { return engine; } };
   }
 
-  return {
+  const engine: Engine = {
     gpu,
     enter(roomId) {
       const wasStarted = started;
@@ -607,7 +621,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
         return {
           available: !hidden && ms.length >= seconds * 5, seconds, frames: ms.length, ...routeStats(ms),
           tier: quality.tier, mode: quality.mode, resScale: quality.resScale, buffer: [buf.x, buf.y],
-          samples: settings.postprocessing ? composer.renderTarget1.samples : 0,
+          samples: settings.postprocessing ? scenePass.samples : 0,
           css: [window.innerWidth, window.innerHeight], dpr: window.devicePixelRatio || 1, rooms: loadedRooms(), gpu
         };
       } finally {
@@ -617,6 +631,86 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
         comparing = false;
         document.removeEventListener('visibilitychange', onHide);
       }
+    },
+    async diagnose(onStep) {
+      if (comparing) return null;
+      comparing = true;
+      quality.frozen = true;
+      const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+      let hidden = document.hidden;
+      const onHide = () => { if (document.hidden) hidden = true; };
+      document.addEventListener('visibilitychange', onHide);
+      // Jeden Durchgang des Composers in eine Zeitmessung einfassen (nur während der Diagnose)
+      const PASS_LABEL = ['Szene (mit Schatten, Spiegelung, Glas, Kantenglättung)', 'Umgebungsverdeckung (GTAO)', 'Bloom', 'Tonwert und Farbraum', 'Korn und Vignette'];
+      const wrapped = composer.passes.map((p, i) => {
+        const original = p.render;
+        p.render = function (this: typeof p, ...args: Parameters<typeof original>) {
+          gpuTimer.begin(PASS_LABEL[i] ?? `Durchgang ${i + 1}`);
+          try { original.apply(this, args); } finally { gpuTimer.end(); }
+        };
+        return () => { p.render = original; };
+      });
+      // Varianten: je ein Teil abgeschaltet. `use` meldet, ob der Teil auf dieser Stufe überhaupt läuft.
+      const variants: { key: string; label: string; use: boolean; off: () => void; on: () => void }[] = [
+        { key: 'all', label: 'Alles an', use: true, off: () => undefined, on: () => undefined },
+        { key: 'ao', label: 'ohne Umgebungsverdeckung', use: settings.postprocessing && settings.ao, off: () => { gtao.enabled = false; }, on: () => { gtao.enabled = settings.ao; } },
+        { key: 'bloom', label: 'ohne Bloom', use: settings.postprocessing && settings.bloom, off: () => { bloom.enabled = false; }, on: () => { bloom.enabled = settings.bloom; } },
+        { key: 'msaa', label: 'ohne Kantenglättung (MSAA)', use: settings.postprocessing && scenePass.samples > 0, off: () => { diag.noMsaa = true; resize(); }, on: () => { diag.noMsaa = false; resize(); } },
+        { key: 'shadows', label: 'ohne Schatten', use: settings.shadows, off: () => { hall.sun.castShadow = false; }, on: () => { hall.sun.castShadow = true; shadowDirty = true; } },
+        { key: 'mirror', label: 'ohne Bodenspiegelung', use: settings.reflections, off: () => hall.muteMirror(true), on: () => hall.muteMirror(false) },
+        { key: 'transmission', label: 'Glas ohne Transmission', use: settings.transmission, off: () => { mats.applyTier({ ...settings, transmission: false }); aoDirty = true; }, on: () => { mats.applyTier(settings); aoDirty = true; } },
+        { key: 'pixels', label: 'halbe Pixelzahl', use: true, off: () => { diag.scale = Math.SQRT1_2; resize(); }, on: () => { diag.scale = 1; resize(); } },
+        // Kontrolle: dasselbe wie am Anfang. Weicht sie stark ab, hat sich das Gerät während der Diagnose verändert.
+        { key: 'all2', label: 'Alles an (Kontrolle am Ende)', use: true, off: () => undefined, on: () => undefined }
+      ].filter((v) => v.use);
+      const rows: DiagnoseRow[] = [];
+      const buf = renderer.getDrawingBufferSize(new THREE.Vector2()).clone();
+      const head = {
+        tier: quality.tier, buffer: [buf.x, buf.y] as [number, number], samples: settings.postprocessing ? scenePass.samples : 0,
+        shadowMap: settings.shadows ? settings.shadowMapSize : 0, mirror: hall.mirrorSize(), calls: lastCalls, triangles: lastTriangles,
+        css: [window.innerWidth, window.innerHeight] as [number, number], dpr: window.devicePixelRatio, gpu,
+        where: activeIndex >= 0 ? `Raum ${PROJECTS[activeIndex].room}` : `Halle, ${Math.round(director.progress * 100)} % des Wegs`
+      };
+      try {
+        for (const [i, v] of variants.entries()) {
+          onStep?.(v.label, i, variants.length);
+          v.off();
+          try {
+            // Aufwärmen: neue Shader-Varianten und Renderziele entstehen, die ersten Bilder zählen nicht
+            await wait(1300);
+            gpuTimer.reset();
+            timing = true;
+            measuring = [];
+            await wait(2400);
+            const ms = measuring;
+            measuring = null;
+            // Die letzten Abfragen brauchen noch einige Bilder, bis ihr Ergebnis vorliegt
+            await wait(200);
+            timing = false;
+            const st = frameStats(ms);
+            const passes = gpuTimer.available && gpuTimer.samples.size
+              ? [...gpuTimer.samples].map(([label, list]) => ({ label, ms: mean(list) }))
+              : null;
+            rows.push({
+              key: v.key, label: v.label, frames: ms.length, frameMedianMs: st.medianMs, frameP95Ms: st.p95Ms,
+              gpuMs: passes ? passes.reduce((s, p) => s + p.ms, 0) : null, passes
+            });
+          } finally {
+            v.on();
+          }
+        }
+      } finally {
+        timing = false;
+        measuring = null;
+        wrapped.forEach((undo) => undo());
+        gpuTimer.reset();
+        diag.scale = 1; diag.noMsaa = false;
+        resize();
+        quality.frozen = false;
+        comparing = false;
+        document.removeEventListener('visibilitychange', onHide);
+      }
+      return { ...head, available: !hidden && rows.every((r) => r.frames >= 20), gpuTimer: gpuTimer.available && rows.every((r) => r.passes !== null), rows };
     },
     async compare(tiers, onStep) {
       if (comparing) return [];
@@ -640,7 +734,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
           const st = frameStats(ms);
           rows.push({
             tier: t, available: ms.length >= 20 && !document.hidden, frames: ms.length, medianMs: st.medianMs, p95Ms: st.p95Ms,
-            buffer: [buf.x, buf.y], samples: settings.postprocessing ? composer.renderTarget1.samples : 0, calls: lastCalls, triangles: lastTriangles
+            buffer: [buf.x, buf.y], samples: settings.postprocessing ? scenePass.samples : 0, calls: lastCalls, triangles: lastTriangles
           });
         }
       } finally {
@@ -653,4 +747,5 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       return rows;
     }
   };
+  return engine;
 }

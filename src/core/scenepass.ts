@@ -1,0 +1,74 @@
+// Zeichnet die Szene als ersten Durchgang des Composers. Kantenglättung (MSAA) gilt nur hier:
+// Die Szene geht in ein eigenes Multisample-Ziel und wird einmal aufgelöst in den Composer kopiert.
+//
+// Vorher trugen die beiden Ziele des Composers selbst MSAA. Damit löste jeder folgende Durchgang
+// (Verdeckung, Bloom, Tonwert) das ganze Bild erneut auf, obwohl dort nur ein bildfüllendes Rechteck
+// gezeichnet wird und nichts zu glätten ist. Gemessen auf Stufe Hoch (Intel Iris Xe, 1355 × 1197):
+// GTAO 8,3 → 3,4 ms, Bloom 4,5 → 1,9 ms, Tonwert 3,2 → 1,2 ms, sobald die Composer-Ziele kein MSAA tragen.
+import * as THREE from 'three';
+import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
+
+export class ScenePass extends Pass {
+  private readonly scene: THREE.Scene;
+  private readonly camera: THREE.Camera;
+  private readonly target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 });
+  private readonly quad: FullScreenQuad;
+  private readonly copy: THREE.ShaderMaterial;
+  private width = 1;
+  private height = 1;
+  private count = 0;
+
+  constructor(scene: THREE.Scene, camera: THREE.Camera) {
+    super();
+    this.scene = scene;
+    this.camera = camera;
+    this.needsSwap = true;
+    this.copy = new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: null } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main() { gl_FragColor = texture2D(tDiffuse, vUv); }',
+      depthTest: false, depthWrite: false, toneMapped: false
+    });
+    this.quad = new FullScreenQuad(this.copy);
+  }
+
+  /** Abtastpunkte der Kantenglättung; 0 = aus */
+  get samples(): number { return this.count; }
+  set samples(n: number) {
+    if (n === this.count) return;
+    this.count = n;
+    this.target.samples = n;
+    this.target.dispose();
+    this.fit();
+  }
+
+  override setSize(width: number, height: number) {
+    this.width = width;
+    this.height = height;
+    this.fit();
+  }
+
+  /** Ohne Kantenglättung wird das eigene Ziel nicht gebraucht und bleibt winzig */
+  private fit() {
+    if (this.count > 0) this.target.setSize(this.width, this.height); else this.target.setSize(1, 1);
+  }
+
+  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget) {
+    if (this.count > 0) {
+      renderer.setRenderTarget(this.target);
+      renderer.render(this.scene, this.camera);
+      this.copy.uniforms.tDiffuse.value = this.target.texture;
+      renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+      this.quad.render(renderer);
+    } else {
+      renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+      renderer.render(this.scene, this.camera);
+    }
+  }
+
+  override dispose() {
+    this.target.dispose();
+    this.copy.dispose();
+    this.quad.dispose();
+  }
+}

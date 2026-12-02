@@ -24,6 +24,8 @@ export interface TierSettings {
   bloom: boolean;
   reflections: boolean;
   transmission: boolean;
+  /** Auflösung des vorgerechneten Bildes hinter Glas je Achse (1 = volle Auflösung) */
+  transmissionScale: number;
   shafts: boolean;
   /** Lichtschächte im Gang (grosse, additive Flächen: viel Füllrate) */
   hallShafts: boolean;
@@ -42,13 +44,13 @@ export const TIER_LABEL: Record<Tier, string> = { low: 'Niedrig', medium: 'Mitte
 export function settingsFor(tier: Tier): TierSettings {
   switch (tier) {
     case 'low':
-      return { tier, maxDpr: 1, pixelBudget: 0.92e6, minRatio: 0.5, postprocessing: false, msaa: 0, shadows: false, shadowMapSize: 512, bloom: false, reflections: false, transmission: false, shafts: false, hallShafts: false, exhibitRadius: 20, particles: 0, ao: false, targetFps: 30 };
+      return { tier, maxDpr: 1, pixelBudget: 0.92e6, minRatio: 0.5, postprocessing: false, msaa: 0, shadows: false, shadowMapSize: 512, bloom: false, reflections: false, transmission: false, transmissionScale: 1, shafts: false, hallShafts: false, exhibitRadius: 20, particles: 0, ao: false, targetFps: 30 };
     case 'medium':
-      return { tier, maxDpr: 1.25, pixelBudget: 3.7e6, minRatio: 0.7, postprocessing: true, msaa: 2, shadows: true, shadowMapSize: 1024, bloom: true, reflections: false, transmission: false, shafts: true, hallShafts: false, exhibitRadius: 23, particles: 400, ao: false, targetFps: 50 };
+      return { tier, maxDpr: 1.25, pixelBudget: 3.7e6, minRatio: 0.7, postprocessing: true, msaa: 2, shadows: true, shadowMapSize: 1024, bloom: true, reflections: false, transmission: false, transmissionScale: 1, shafts: true, hallShafts: false, exhibitRadius: 23, particles: 400, ao: false, targetFps: 50 };
     case 'high':
-      return { tier, maxDpr: 1.5, pixelBudget: 8.3e6, minRatio: 0.8, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 2048, bloom: true, reflections: false, transmission: true, shafts: true, hallShafts: true, exhibitRadius: 26, particles: 1400, ao: true, targetFps: 50 };
+      return { tier, maxDpr: 1.5, pixelBudget: 8.3e6, minRatio: 0.8, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 2048, bloom: true, reflections: false, transmission: true, transmissionScale: 0.5, shafts: true, hallShafts: true, exhibitRadius: 26, particles: 1400, ao: true, targetFps: 50 };
     case 'ultra':
-      return { tier, maxDpr: 2, pixelBudget: 14.8e6, minRatio: 0.8, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 4096, bloom: true, reflections: true, transmission: true, shafts: true, hallShafts: true, exhibitRadius: 32, particles: 2400, ao: true, targetFps: 50 };
+      return { tier, maxDpr: 2, pixelBudget: 14.8e6, minRatio: 0.8, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 4096, bloom: true, reflections: true, transmission: true, transmissionScale: 0.75, shafts: true, hallShafts: true, exhibitRadius: 32, particles: 2400, ao: true, targetFps: 50 };
   }
 }
 
@@ -135,6 +137,82 @@ export interface CompareRow {
   samples: number;
   calls: number;
   triangles: number;
+}
+
+/** Eine Zeile der Durchgangsdiagnose: das Bild mit allem (Schlüssel «all») oder mit einem abgeschalteten Teil */
+export interface DiagnoseRow {
+  key: string;
+  label: string;
+  /** Gemessene Bilder (Bildabstände) */
+  frames: number;
+  frameMedianMs: number;
+  frameP95Ms: number;
+  /** Mittlere Zeit der Grafikkarte je Bild über alle Durchgänge; null ohne Zeitmessung der Grafikkarte */
+  gpuMs: number | null;
+  /** Mittlere Zeit je Durchgang in der Reihenfolge des Bildaufbaus; null ohne Zeitmessung der Grafikkarte */
+  passes: { label: string; ms: number }[] | null;
+}
+
+export interface DiagnoseResult {
+  /** false, wenn das Fenster im Hintergrund war oder zu wenige Bilder kamen */
+  available: boolean;
+  /** true, wenn der Browser die Zeit der Grafikkarte messen kann (EXT_disjoint_timer_query_webgl2) */
+  gpuTimer: boolean;
+  tier: Tier;
+  buffer: [number, number];
+  samples: number;
+  shadowMap: number;
+  /** Grösse der Spiegeltextur, null ohne Bodenspiegelung */
+  mirror: [number, number] | null;
+  calls: number;
+  triangles: number;
+  css: [number, number];
+  dpr: number;
+  gpu: string;
+  where: string;
+  rows: DiagnoseRow[];
+}
+
+/**
+ * Ordnet die Abschaltvarianten nach Ersparnis gegenüber dem vollen Bild.
+ * Mit Zeitmessung der Grafikkarte zählt deren Zeit, sonst der Median der Bildabstände (der vom Monitor begrenzt ist).
+ */
+export function diagnoseSummary(rows: DiagnoseRow[]): { key: string; label: string; savedMs: number; share: number; basis: 'gpu' | 'frame' }[] {
+  const base = rows.find((r) => r.key === 'all');
+  if (!base) return [];
+  const useGpu = base.gpuMs !== null && base.gpuMs > 0 && rows.every((r) => r.gpuMs !== null);
+  const value = (r: DiagnoseRow) => (useGpu ? r.gpuMs! : r.frameMedianMs);
+  const total = diagnoseBase(rows, value);
+  if (!(total > 0)) return [];
+  return rows
+    .filter((r) => r.key !== 'all' && r.key !== 'all2')
+    .map((r) => ({ key: r.key, label: r.label, savedMs: total - value(r), share: (total - value(r)) / total, basis: useGpu ? 'gpu' as const : 'frame' as const }))
+    .sort((a, b) => b.savedMs - a.savedMs);
+}
+
+/** Bezugswert: Mittel aus dem vollen Bild am Anfang und der Kontrollmessung am Ende (falls vorhanden) */
+function diagnoseBase(rows: DiagnoseRow[], value: (r: DiagnoseRow) => number): number {
+  const a = rows.find((r) => r.key === 'all'), b = rows.find((r) => r.key === 'all2');
+  if (!a) return 0;
+  return b ? (value(a) + value(b)) / 2 : value(a);
+}
+
+/**
+ * Wie weit das volle Bild am Anfang und die Kontrollmessung am Ende auseinanderliegen (0,1 = 10 %).
+ * Grosse Abweichung heisst: Das Gerät hat sich während der Diagnose verändert (Drosselung, Nachladen),
+ * kleine Ersparnisse sind dann nicht belastbar. null ohne Kontrollmessung.
+ */
+export function diagnoseDrift(rows: DiagnoseRow[]): number | null {
+  const a = rows.find((r) => r.key === 'all'), b = rows.find((r) => r.key === 'all2');
+  if (!a || !b) return null;
+  const va = a.gpuMs ?? a.frameMedianMs, vb = b.gpuMs ?? b.frameMedianMs;
+  const m = (va + vb) / 2;
+  return m > 0 ? Math.abs(va - vb) / m : null;
+}
+
+/** Mittelwert; für Zeiten der Grafikkarte, bei denen einzelne teure Bilder (Schatten jedes vierte Bild) mitzählen sollen */
+export function mean(values: number[]): number {
+  return values.length ? values.reduce((s, v) => s + v, 0) / values.length : 0;
 }
 
 /** Ergebnis der Messroute: ein Gang durch die ganze Halle bei fester Einstellung */

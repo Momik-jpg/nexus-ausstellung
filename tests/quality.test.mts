@@ -1,6 +1,6 @@
 // Prüft die Qualitätssteuerung ohne Browser. Ausführen: npm test
 import assert from 'node:assert/strict';
-import { AdaptiveQuality, frameStats, MIN_RES, msaaFor, pixelRatioFor, resolutionReport, routeStats, settingsFor } from '../src/core/quality.ts';
+import { AdaptiveQuality, frameStats, MIN_RES, msaaFor, pixelRatioFor, resolutionReport, routeStats, settingsFor , diagnoseDrift, diagnoseSummary, mean, type DiagnoseRow } from '../src/core/quality.ts';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name); };
@@ -92,5 +92,34 @@ t('Messroute: längstes Bild und Bilder über 50 ms', () => {
   assert.equal(r.longFrames, 2);
   assert.equal(r.medianMs, 17);
   assert.deepEqual(routeStats([]), { medianMs: 0, p95Ms: 0, maxMs: 0, longFrames: 0 });
+});
+t('Durchgangsdiagnose: Ersparnis nach Grafikkartenzeit geordnet, volles Bild ist der Bezug', () => {
+  const row = (key: string, gpuMs: number | null, frameMedianMs = 16.7): DiagnoseRow => ({ key, label: key, frames: 100, frameMedianMs, frameP95Ms: frameMedianMs, gpuMs, passes: gpuMs === null ? null : [{ label: 'Szene', ms: gpuMs }] });
+  const s = diagnoseSummary([row('all', 10), row('bloom', 9), row('msaa', 6), row('shadows', 8)]);
+  assert.deepEqual(s.map((x) => x.key), ['msaa', 'shadows', 'bloom']);
+  assert.equal(s[0].basis, 'gpu');
+  assert.ok(Math.abs(s[0].savedMs - 4) < 1e-9 && Math.abs(s[0].share - 0.4) < 1e-9);
+});
+t('Durchgangsdiagnose: ohne Grafikkartenzeit zählt der Bildabstand, und das wird gekennzeichnet', () => {
+  const row = (key: string, frameMedianMs: number): DiagnoseRow => ({ key, label: key, frames: 100, frameMedianMs, frameP95Ms: frameMedianMs, gpuMs: null, passes: null });
+  const s = diagnoseSummary([row('all', 40), row('ao', 30), row('pixels', 20)]);
+  assert.deepEqual(s.map((x) => [x.key, x.savedMs, x.basis]), [['pixels', 20, 'frame'], ['ao', 10, 'frame']]);
+  // Eine Variante kann auch teurer messen als das volle Bild (Messrauschen): Die Ersparnis ist dann negativ, nicht null
+  assert.ok(diagnoseSummary([row('all', 20), row('bloom', 21)])[0].savedMs < 0);
+  assert.deepEqual(diagnoseSummary([row('ao', 30)]), []);
+  assert.deepEqual(diagnoseSummary([row('all', 0), row('ao', 0)]), []);
+});
+t('Durchgangsdiagnose: Kontrollmessung am Ende geht in den Bezugswert ein und zeigt Abweichung', () => {
+  const row = (key: string, gpuMs: number): DiagnoseRow => ({ key, label: key, frames: 100, frameMedianMs: 16.7, frameP95Ms: 16.7, gpuMs, passes: [{ label: 'Szene', ms: gpuMs }] });
+  const rows = [row('all', 12), row('ao', 8), row('all2', 8)];
+  const s = diagnoseSummary(rows);
+  assert.deepEqual(s.map((x) => x.key), ['ao']);
+  assert.ok(Math.abs(s[0].savedMs - 2) < 1e-9, 'Bezug ist das Mittel aus 12 und 8');
+  assert.ok(Math.abs(diagnoseDrift(rows)! - 0.4) < 1e-9);
+  assert.equal(diagnoseDrift([row('all', 12)]), null);
+});
+t('Mittelwert: leere Liste ergibt 0', () => {
+  assert.equal(mean([]), 0);
+  assert.equal(mean([2, 4, 9]), 5);
 });
 console.log(`${n} Prüfungen bestanden`);

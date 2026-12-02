@@ -51,6 +51,10 @@ export interface Hall {
   beginFrame(): void;
   /** Während Zusatzpässen (z. B. GTAO-Normalen) die Spiegelung nicht neu berechnen */
   suspendMirror(on: boolean): void;
+  /** Spiegelung dauerhaft nicht neu berechnen (Diagnose); unabhängig vom kurzen Aussetzen im Verdeckungs-Durchgang */
+  muteMirror(on: boolean): void;
+  /** Grösse der Spiegeltextur, null ohne Bodenspiegelung */
+  mirrorSize(): [number, number] | null;
   /** Spiegeltextur an die Fenstergrösse anpassen (halbe Auflösung, höchstens 1280 × 720) */
   resizeMirror(): void;
 }
@@ -273,7 +277,9 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   let mirror: Reflector | null = null;
   // Eigener Bildzähler: der Spiegel rechnet höchstens einmal pro angezeigtem Bild.
   // Ohne Begrenzung lief er im Glas-Vorpass, im Hauptbild und im GTAO-Normalenpass (gemessen: 3× pro Bild).
-  let frameId = 0, mirrorFrame = -1, mirrorSuspended = false;
+  let frameId = 0, mirrorFrame = -1, mirrorSuspended = false, mirrorMuted = false;
+  let mirrorHidden: THREE.Object3D[] = [];
+  let mirrorDirty = true;
   const makeMirror = () => {
     const m = new Reflector(new THREE.PlaneGeometry(floorW, floorLen), {
       // Halbe Fensterauflösung, höchstens 1280 × 720; der Boden liegt halbtransparent darüber und verwischt das Spiegelbild
@@ -286,9 +292,22 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     });
     const update = m.onBeforeRender;
     m.onBeforeRender = function (...args: Parameters<typeof update>) {
-      if (mirrorSuspended || mirrorFrame === frameId) return;
+      if (mirrorSuspended || mirrorMuted || mirrorFrame === frameId) return;
       mirrorFrame = frameId;
-      update.apply(this, args);
+      // Im Spiegelbild fehlen Glas und Pflanzen: Unter dem zu 90 % deckenden Boden sind sie nicht zu erkennen,
+      // aber jedes Glas löste für das Spiegelbild einen eigenen Vorab-Durchgang der ganzen Szene aus
+      // (gemessen auf Ultra: Szene 33 → 19 ms ohne Transmission).
+      if (mirrorDirty) {
+        mirrorHidden = [];
+        group.traverse((o) => {
+          const mat = (o as THREE.Mesh).material as THREE.MeshPhysicalMaterial | THREE.Material[] | undefined;
+          if (o.name === 'planters' || ((o as THREE.Mesh).isMesh && mat && !Array.isArray(mat) && mat.transmission > 0)) mirrorHidden.push(o);
+        });
+        mirrorDirty = false;
+      }
+      const was = mirrorHidden.map((o) => o.visible);
+      mirrorHidden.forEach((o) => { o.visible = false; });
+      try { update.apply(this, args); } finally { mirrorHidden.forEach((o, i) => { o.visible = was[i]; }); }
     };
     m.rotation.x = -Math.PI / 2;
     m.position.set(0, -0.004, (floorZ0 + floorZ1) / 2);
@@ -719,6 +738,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     bays,
     sun,
     attach(index, ex, toast) {
+      mirrorDirty = true;
       const b = bays[index];
       b.exhibit = ex;
       b.group.add(ex.root);
@@ -733,6 +753,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     setNear(i) { nearIndex = i; },
     beginFrame() { frameId++; },
     suspendMirror(on) { mirrorSuspended = on; },
+    muteMirror(on) { mirrorMuted = on; },
+    mirrorSize() { if (!mirror) return null; const rt = mirror.getRenderTarget(); return [rt.width, rt.height]; },
     resizeMirror() {
       if (!mirror) return;
       const w = Math.min(1280, Math.round(window.innerWidth * 0.5)), h = Math.min(720, Math.round(window.innerHeight * 0.5));
@@ -762,6 +784,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       sun.position.copy(sun.target.position).add(sunOffset);
     },
     applyTier(s) {
+      mirrorDirty = true;
       sun.castShadow = s.shadows;
       sun.intensity = s.shadows ? 4.2 : 0.9;
       hemi.intensity = s.shadows ? 0.6 : 0.7;

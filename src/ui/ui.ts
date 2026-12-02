@@ -1,6 +1,6 @@
 import { PROJECTS, STATUS_LABEL, type Project } from '../data/projects';
 import { fetchRepo, GitHubError, readCached, relTime, type RepoInfo } from '../services/github';
-import { TIER_LABEL, TIERS, type CompareRow, type FrameStats, type QualityMode, type RouteResult, type Tier, type ResolutionReport } from '../core/quality';
+import { TIER_LABEL, TIERS, type CompareRow, type FrameStats, type QualityMode, type RouteResult, type Tier, type ResolutionReport , diagnoseDrift, diagnoseSummary, type DiagnoseResult } from '../core/quality';
 import { isTouchDevice } from '../core/quality';
 import { el } from './controls';
 import { isSafeHttpsUrl } from '../data/validate';
@@ -22,6 +22,8 @@ export interface UIHandlers {
   compare(a: Tier, b: Tier, onStep: (tier: Tier) => void): Promise<CompareRow[]>;
   /** Messroute durch die ganze Halle; null, wenn sie nicht starten kann */
   measureRoute(seconds: number, onProgress: (phase: 'warmup' | 'measure', fraction: number) => void): Promise<RouteResult | null>;
+  /** Durchgangsdiagnose an der aktuellen Stelle; null, wenn sie nicht starten kann */
+  diagnose(onStep: (label: string, index: number, count: number) => void): Promise<DiagnoseResult | null>;
   lite(): void;
   motion(reduced: boolean): void;
 }
@@ -335,7 +337,83 @@ export class UI {
       });
     });
 
-    this.limits.append(sh, settings, lh, ul, th, this.tech, ch, cmp, status, table, cmpNote, routeHead, routeBtn, routeStatus, routeOut, routeNote, close);
+    // ---------- Durchgangsdiagnose: was kostet welcher Teil des Bildes ----------
+    const diagHead = el('div', 'section-head');
+    diagHead.append(el('h3', 'section-title', 'Durchgangsdiagnose'), el('span', 'section-tag', 'an dieser Stelle'));
+    const diagBtn = el('button', 'btn', 'Diagnose starten (rund 35 Sekunden)');
+    diagBtn.type = 'button';
+    const diagStatus = el('p', 'tiny');
+    diagStatus.setAttribute('role', 'status');
+    const diagTable = el('div', 'compare-out');
+    const diagOut = el('textarea', 'field area route-out');
+    diagOut.readOnly = true;
+    diagOut.rows = 10;
+    diagOut.hidden = true;
+    diagOut.setAttribute('aria-label', 'Ergebnis der Durchgangsdiagnose zum Kopieren');
+    const diagNote = el('p', 'tiny', 'Misst bei fester Kamera zuerst das volle Bild und schaltet dann je einen Teil ab. Die Zeit der Grafikkarte kommt aus einer Zeitabfrage des Browsers (nicht in jedem Browser verfügbar) und ist nicht durch den Monitor begrenzt. Je Variante 1,3 s Aufwärmen und 2,4 s Messung: eine kurze Stichprobe, keine Dauermessung.');
+    diagBtn.addEventListener('click', () => {
+      diagBtn.disabled = true;
+      diagTable.replaceChildren();
+      diagOut.hidden = true;
+      void h.diagnose((label, i, n) => { diagStatus.textContent = `Messung ${i + 1} von ${n}: ${label} … Die Kamera bitte nicht bewegen.`; }).then((r) => {
+        diagBtn.disabled = false;
+        if (!r) { diagStatus.textContent = 'Nicht gestartet: Die 3D-Ansicht läuft nicht oder eine andere Messung ist unterwegs.'; return; }
+        diagStatus.textContent = r.available ? 'Fertig. Alle Teile sind wieder eingeschaltet.' : 'Fertig, aber nicht belastbar: Das Fenster war im Hintergrund oder der Browser hat gedrosselt.';
+        const ms = (v: number | null) => (v === null ? 'nicht messbar' : `${v.toFixed(2)} ms`);
+        const base = r.rows.find((x) => x.key === 'all');
+        if (base?.passes) {
+          const t = el('table', 'compare-table');
+          t.append(el('caption', '', `Volles Bild auf Stufe ${TIER_LABEL[r.tier]}: mittlere Zeit der Grafikkarte je Durchgang.`));
+          const hd = el('tr');
+          for (const c of ['Durchgang', 'Grafikkarte', 'Anteil']) { const th2 = el('th', '', c); th2.scope = 'col'; hd.append(th2); }
+          t.append(hd);
+          for (const p of base.passes) {
+            const tr = el('tr'); const th2 = el('th', '', p.label); th2.scope = 'row';
+            tr.append(th2, el('td', '', ms(p.ms)), el('td', '', base.gpuMs ? `${Math.round((p.ms / base.gpuMs) * 100)} %` : '–'));
+            t.append(tr);
+          }
+          const sum = el('tr'); const sh2 = el('th', '', 'Summe'); sh2.scope = 'row';
+          sum.append(sh2, el('td', '', ms(base.gpuMs)), el('td', '', '100 %'));
+          t.append(sum);
+          diagTable.append(t);
+        }
+        const saved = diagnoseSummary(r.rows);
+        const t2 = el('table', 'compare-table');
+        t2.append(el('caption', '', r.gpuTimer ? 'Je ein Teil abgeschaltet: Ersparnis an Zeit der Grafikkarte gegenüber dem vollen Bild.' : 'Je ein Teil abgeschaltet: Ersparnis am Bildabstand. Dieser Browser misst keine Zeit der Grafikkarte; Unterschiede unterhalb der Bildwiederholrate bleiben unsichtbar.'));
+        const hd2 = el('tr');
+        for (const c of ['Variante', r.gpuTimer ? 'Grafikkarte' : 'Bildabstand', 'Ersparnis', 'Bildabstand Median']) { const th2 = el('th', '', c); th2.scope = 'col'; hd2.append(th2); }
+        t2.append(hd2);
+        for (const row of r.rows) {
+          const sv = saved.find((x) => x.key === row.key);
+          const tr = el('tr'); const th2 = el('th', '', row.label); th2.scope = 'row';
+          tr.append(th2, el('td', '', r.gpuTimer ? ms(row.gpuMs) : `${row.frameMedianMs.toFixed(1)} ms`),
+            el('td', '', sv ? `${sv.savedMs.toFixed(2)} ms (${Math.round(sv.share * 100)} %)` : '–'),
+            el('td', '', `${row.frameMedianMs.toFixed(1)} ms`));
+          t2.append(tr);
+        }
+        diagTable.append(t2);
+        const drift = diagnoseDrift(r.rows);
+        if (drift !== null) diagTable.append(el('p', 'tiny', drift > 0.15
+          ? `Achtung: Das volle Bild mass am Ende ${Math.round(drift * 100)} % anders als am Anfang. Das Gerät hat sich während der Diagnose verändert; kleine Ersparnisse sind nicht belastbar.`
+          : `Kontrolle: Das volle Bild mass am Ende ${Math.round(drift * 100)} % anders als am Anfang. Bezugswert ist das Mittel beider Messungen.`));
+        diagOut.value = [
+          `NEXUS Durchgangsdiagnose · ${new Date().toISOString()}`,
+          `Stufe ${TIER_LABEL[r.tier]} · ${r.where}`,
+          `Fenster ${r.css[0]} × ${r.css[1]} CSS-px · Gerätefaktor ${r.dpr} · Zeichenpuffer ${r.buffer[0]} × ${r.buffer[1]} px · ${r.samples ? `MSAA ${r.samples}×` : 'keine Kantenglättung'}`,
+          `Schattenkarte ${r.shadowMap ? `${r.shadowMap} × ${r.shadowMap}` : 'aus'} · Spiegeltextur ${r.mirror ? `${r.mirror[0]} × ${r.mirror[1]}` : 'aus'} · ${fmt(r.calls)} Zeichenaufrufe · ${fmt(r.triangles)} Dreiecke`,
+          `Zeit der Grafikkarte: ${r.gpuTimer ? 'gemessen (Mittel je Bild)' : 'in diesem Browser nicht messbar'}`,
+          ...(base?.passes ?? []).map((p) => `  ${p.label}: ${p.ms.toFixed(2)} ms`),
+          ...r.rows.map((row) => `${row.label}: ${r.gpuTimer ? `Grafikkarte ${ms(row.gpuMs)} · ` : ''}Bildabstand Median ${row.frameMedianMs.toFixed(1)} ms, p95 ${row.frameP95Ms.toFixed(1)} ms, ${row.frames} Bilder`),
+          `Abweichung Anfang zu Kontrolle: ${drift === null ? 'nicht gemessen' : `${Math.round(drift * 100)} %`}`,
+          `Belastbar: ${r.available && (drift ?? 0) <= 0.15 ? 'ja (kurze Stichprobe)' : 'nein'}`,
+          `GPU: ${r.gpu}`,
+          `Browser: ${navigator.userAgent}`
+        ].join('\n');
+        diagOut.hidden = false;
+      });
+    });
+
+    this.limits.append(sh, settings, lh, ul, th, this.tech, ch, cmp, status, table, cmpNote, diagHead, diagBtn, diagStatus, diagTable, diagOut, diagNote, routeHead, routeBtn, routeStatus, routeOut, routeNote, close);
 
     host.append(this.intro, this.chrome, this.notice, this.limits);
   }
