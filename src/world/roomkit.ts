@@ -122,9 +122,13 @@ function steleSpot(ex: Exhibit): { x: number; z: number } {
   for (const side of [1, -1]) for (const off of [1.5, 1.9, 2.3, 2.8]) for (const f of [0.6, 0.7, 0.5, 0.4]) {
     const x = THREE.MathUtils.clamp(ex.view.x + dir.x * len * f + left.x * off * side, -ROOM_HALF + 1.3, ROOM_HALF - 1.3);
     const z = THREE.MathUtils.clamp(ex.view.z + dir.y * len * f + left.y * off * side, -ROOM_D + 1.6, -1.7);
+    // Nicht direkt vor die Kamera: Aus der Nähe steht die Tafel sonst gross und schräg im Bild
+    if (Math.hypot(x - ex.view.x, z - ex.view.z) < 3) continue;
     if (free(x, z, 0.75)) return { x, z };
   }
-  return { x: -3.3, z: -2.3 };
+  // Ausweichplätze in den Raumecken, die vordere linke zuerst
+  for (const [x, z] of [[-4.6, -1.8], [4.6, -1.8], [-4.6, -9.2], [4.6, -9.2]] as const) if (free(x, z, 0.6)) return { x, z };
+  return { x: -4.6, z: -1.8 };
 }
 
 /** Prüffunktion: Ist um (x, z) ein Quadrat mit halber Kantenlänge r frei von Bauteilen des Exponats? */
