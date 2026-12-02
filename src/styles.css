@@ -371,6 +371,9 @@ a:hover { text-decoration-color: var(--signal); }
 .lite-case { display: flex; flex-direction: column; gap: var(--s3); max-width: 720px; }
 .lite-evidence ul { list-style: none; margin: var(--s2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); }
 .lite-evidence a { font-weight: 500; }
+/* Textlinks in der Projektansicht als ausreichend grosse Tippziele */
+.lite-evidence a, .lite-link { display: inline-flex; align-items: center; min-height: 44px; }
+.sheet-handle-text { display: none; }
 .lite-title { margin: 0; font-weight: 600; font-size: clamp(34px, 4.3vw, 60px); line-height: 1.02; letter-spacing: -0.02em; outline: none; hyphens: auto; overflow-wrap: break-word; }
 .lite-hero-text { min-width: 0; }
 .lite-lead { margin: 0; max-width: 62ch; font-size: clamp(16px, 1.3vw, 18px); line-height: 1.65; color: var(--ink-2); }
@@ -437,6 +440,8 @@ a:hover { text-decoration-color: var(--signal); }
   .panel.is-expanded { height: 84vh; height: 84dvh; }
   .sheet-handle { display: flex; justify-content: center; align-items: center; flex: none; height: 44px; width: 100%; background: none; border: 0; cursor: pointer; }
   .sheet-handle::before { content: ''; width: 40px; height: 3px; background: var(--ink-3); }
+  .sheet-handle { gap: 10px; }
+  .sheet-handle-text { display: inline; font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
   .panel-scroll { padding: 6px 16px 12px; }
   .panel-title { font-size: 26px; }
   .intro { grid-template-columns: 1fr; gap: 20px; }

@@ -513,11 +513,15 @@ export class UI {
     handle.type = 'button';
     handle.setAttribute('aria-expanded', 'false');
     handle.setAttribute('aria-label', 'Details ausklappen');
+    // Sichtbare Beschriftung neben dem Griff: Das Panel lässt sich ohne Ziehen öffnen und einklappen
+    const handleText = el('span', 'sheet-handle-text', 'Mehr anzeigen');
+    handle.append(handleText);
     handle.addEventListener('click', () => {
       const open = !this.panel.classList.contains('is-expanded');
       this.panel.classList.toggle('is-expanded', open);
       handle.setAttribute('aria-expanded', String(open));
       handle.setAttribute('aria-label', open ? 'Details einklappen' : 'Details ausklappen');
+      handleText.textContent = open ? 'Weniger anzeigen' : 'Mehr anzeigen';
     });
 
     const scroller = el('div', 'panel-scroll');
