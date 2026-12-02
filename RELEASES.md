@@ -1,5 +1,12 @@
 # Veröffentlichungen
 
+## 2. Dezember 2026 (4) · Kamera, ruhiges Licht, Raumausstattung
+
+- **Quellstand:** Commit `71d80dd4d2967bd6502beffeaa8fefbac450ed3b`. **Deployment:** `https://nexus-aajvtgvcz-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
+- **Rückweg:** `npx vercel@latest rollback nexus-58siq669d-momik.vercel.app --scope momik` (Commit `1d7c260`). Nicht ausgeführt.
+- **Geprüft:** `npm run build` mit 15 + 4 + 3 + 7 Prüfungen; Engine-Datei live bytegleich mit dem lokalen Build; live im Raum Befund: Infotafel blättert und Raumlicht wechselt über die Schaltflächen im Panel. Im Dev-Server: Klick auf die Infotafel in der Szene, Raumwechsel, Rückweg in die Halle, keine Konsolenfehler.
+- **Nicht geprüft:** Flackern in Bewegung und Bildraten (Testbrowser gedrosselt), Klick auf den Wandschalter in der Szene, echte Geräte.
+
 ## 2. Dezember 2026 (3) · Spiegelung, Schatten, Auflösung bei manueller Stufe
 
 - **Quellstand:** Commit `1d7c260bd9924f0575df0a1df3f0dbbd3d0eddf5` auf `main` (lokales Repository, kein Remote).
