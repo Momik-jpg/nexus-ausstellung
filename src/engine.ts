@@ -9,7 +9,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { configureScans } from './world/scans';
 import { PROJECTS } from './data/projects';
-import { AdaptiveQuality, guessTier, isTouchDevice, msaaFor, pixelRatioFor, settingsFor, type QualityMode, type Tier } from './core/quality';
+import { AdaptiveQuality, guessTier, isTouchDevice, renderResolutionFor, settingsFor, type QualityMode, type Tier } from './core/quality';
 import { Director } from './core/director';
 import { Ambience } from './core/audio';
 import { createMaterials } from './world/materials';
@@ -178,7 +178,16 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     const w = window.innerWidth, h = window.innerHeight;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    pixelRatio = pixelRatioFor(settings, w, h, quality.resScale);
+    const resolution = renderResolutionFor(settings, w, h, quality.resScale);
+    pixelRatio = resolution.pixelRatio;
+    // Auch nach Fenster-/Pixeldichtewechseln anwenden. Die nominale Auflösung bestimmt
+    // die MSAA-Klasse, damit eine dynamische Entlastung nicht mehr Samples einschaltet.
+    for (const target of [composer.renderTarget1, composer.renderTarget2]) {
+      if (target.samples !== resolution.samples) {
+        target.samples = resolution.samples;
+        target.dispose();
+      }
+    }
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(w, h);
     composer.setPixelRatio(pixelRatio);
@@ -197,12 +206,6 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     bloom.enabled = settings.bloom;
     gtao.enabled = settings.ao;
     aoDirty = true;
-    // Auf sehr grossen Bildschirmen halbe Kantenglättung, damit der Grafikspeicher reicht
-    const samples = msaaFor(settings, window.innerWidth * window.innerHeight * pixelRatioFor(settings, window.innerWidth, window.innerHeight, 1) ** 2);
-    composer.renderTarget1.samples = samples;
-    composer.renderTarget2.samples = samples;
-    composer.renderTarget1.dispose();
-    composer.renderTarget2.dispose();
     // Filmkorn zurückhaltend: stärker wirkt es wie Bildrauschen
     finalPass.uniforms.uGrain.value = 0.02;
     hall.bays.forEach((b) => b.exhibit?.setTier?.(settings));

@@ -1,6 +1,6 @@
 // Prüft die Qualitätssteuerung ohne Browser. Ausführen: npm test
 import assert from 'node:assert/strict';
-import { AdaptiveQuality, MIN_RES, msaaFor, pixelRatioFor, settingsFor } from '../src/core/quality.ts';
+import { AdaptiveQuality, MIN_RES, msaaFor, pixelRatioFor, renderResolutionFor, settingsFor } from '../src/core/quality.ts';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name); };
@@ -55,5 +55,35 @@ t('Kantenglättung wird auf sehr grossen Bildern halbiert', () => {
   assert.equal(msaaFor(settingsFor('ultra'), 8.3e6), 4);
   assert.equal(msaaFor(settingsFor('ultra'), 16e6), 2);
   assert.equal(msaaFor(settingsFor('medium'), 16e6), 2);
+});
+t('Niedrig reduziert den Zeichenpuffer auf Ultrawide und 4K tatsächlich bei Überlast', () => {
+  (globalThis as unknown as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 1 };
+  const q = new AdaptiveQuality('low', 'low');
+  run(q, 15, 12);
+  assert.equal(q.resScale, MIN_RES);
+  for (const [w, h] of [[3440, 1440], [3840, 2160]]) {
+    const normal = renderResolutionFor(settingsFor('low'), w, h, 1);
+    const reduced = renderResolutionFor(settingsFor('low'), w, h, q.resScale);
+    assert.equal(normal.pixelRatio, 0.5);
+    assert.equal(reduced.pixelRatio, 0.4);
+    assert.ok(w * h * reduced.pixelRatio ** 2 < w * h * normal.pixelRatio ** 2);
+  }
+});
+t('die Kantenglättung folgt einer Vergrösserung und Verkleinerung der Ansicht', () => {
+  (globalThis as unknown as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 1 };
+  const s = settingsFor('ultra');
+  const samples = [[1920, 1080], [5120, 2880], [1920, 1080]]
+    .map(([w, h]) => renderResolutionFor(s, w, h, 1).samples);
+  assert.deepEqual(samples, [4, 2, 4]);
+});
+t('dynamische Auflösungsreduktion schaltet die Kantenglättung nicht wieder hoch', () => {
+  (globalThis as unknown as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 1 };
+  const s = settingsFor('ultra');
+  const normal = renderResolutionFor(s, 5120, 2880, 1);
+  const reduced = renderResolutionFor(s, 5120, 2880, MIN_RES);
+  assert.equal(normal.samples, 2);
+  assert.equal(reduced.pixelRatio, 0.8);
+  assert.ok(5120 * 2880 * reduced.pixelRatio ** 2 < 10e6);
+  assert.equal(reduced.samples, 2);
 });
 console.log(`${n} Prüfungen bestanden`);

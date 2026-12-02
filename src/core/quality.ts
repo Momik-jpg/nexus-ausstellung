@@ -10,7 +10,7 @@ export interface TierSettings {
   tier: Tier;
   /** Obergrenze für den Pixelfaktor */
   maxDpr: number;
-  /** Obergrenze für die Zahl der gerenderten Pixel (Breite × Höhe × Pixelfaktor²) */
+  /** Zielbudget für gerenderte Pixel; die Mindestschärfe (minRatio) kann es auf grossen Ansichten überschreiten. */
   pixelBudget: number;
   /**
    * Garantierte Mindestschärfe: Der Pixelfaktor sinkt durch das Budget nie unter diesen Wert,
@@ -62,8 +62,18 @@ export function msaaFor(s: TierSettings, renderedPixels: number): number {
 export function pixelRatioFor(s: TierSettings, w: number, h: number, resScale: number): number {
   const dpr = window.devicePixelRatio || 1;
   const byBudget = Math.sqrt(s.pixelBudget / Math.max(1, w * h));
-  // Das Budget begrenzt die Last, die Mindestschärfe begrenzt das Budget: nie mehr als der Bildschirm zeigen kann
-  return Math.max(0.5, Math.min(dpr, s.maxDpr, Math.max(byBudget, s.minRatio)) * resScale);
+  // Mindestschärfe gilt für die Basisauflösung; die dynamische Reduktion muss danach auch auf Niedrig wirksam bleiben.
+  return Math.min(dpr, s.maxDpr, Math.max(byBudget, s.minRatio)) * resScale;
+}
+
+/** Auflösung und Kantenglättung gemeinsam bei Grössen- oder Stufenänderungen bestimmen. */
+export function renderResolutionFor(s: TierSettings, w: number, h: number, resScale: number): { pixelRatio: number; samples: number } {
+  const nominalRatio = pixelRatioFor(s, w, h, 1);
+  return {
+    pixelRatio: pixelRatioFor(s, w, h, resScale),
+    // An der ungedrosselten Auflösung ausrichten: Bei Überlast darf MSAA nicht wieder teurer werden.
+    samples: msaaFor(s, w * h * nominalRatio ** 2),
+  };
 }
 
 export function isTouchDevice(): boolean {
