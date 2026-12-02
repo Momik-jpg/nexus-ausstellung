@@ -4,7 +4,7 @@ import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, contactShadow, damp, emissive, light, mesh, box } from './kit';
 import { button, el, group, list, note, row } from '../ui/controls';
 import { readString, write } from '../core/storage';
-import { checkVersions, fitsExport, LIMITS, rescueRaw, serializeExport, utf8Bytes, type Version } from './befund-store';
+import { checkVersions, diffLines, diffSummary, fitsExport, LIMITS, rescueRaw, serializeExport, utf8Bytes, type Version } from './befund-store';
 
 const KEY = 'nexus.befund.versions';
 const RESCUE_KEY = 'nexus.befund.versions.rescue';
@@ -130,6 +130,46 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   let selected: string | null = versions.at(-1)?.id ?? null;
   let area: HTMLTextAreaElement | null = null;
   let listEl: HTMLOListElement | null = null;
+  let stateEl: HTMLElement | null = null;
+  let diffEl: HTMLElement | null = null;
+  let diffHead: HTMLElement | null = null;
+  /** null = noch nichts gesichert, true = dauerhaft im Browser, false = nur in dieser Sitzung */
+  let durable: boolean | null = versions.length ? true : null;
+  const PLACEHOLDER = 'Projektnotizen …';
+  /** Beispieltext, klar als Beispiel gekennzeichnet; wird nur in das Bearbeitungsfeld gelegt, nie automatisch gesichert */
+  const EXAMPLE = ['Beispieltext (kein echter Projektinhalt)', '', 'Ziel: Abgabe bis Freitag', 'Offen: Einleitung kürzen', 'Erledigt: Quellen geprüft'].join('\n');
+
+  /** Zeigt, welcher Stand bearbeitet wird, was gesichert ist und wo es liegt; dazu den Vergleich mit der gewählten Version */
+  const updateState = () => {
+    if (!area || !stateEl) return;
+    const v = versions.find((x) => x.id === selected) ?? null;
+    const idx = v ? versions.indexOf(v) + 1 : 0;
+    const d = v ? diffLines(v.content, area.value) : [];
+    const sum = diffSummary(d);
+    const changed = sum.added + sum.removed > 0;
+    const where = durable === null ? '' : durable ? ' Gesichert wird dauerhaft in diesem Browser.' : ' Der Browser erlaubt keinen dauerhaften Speicher: Versionen gelten nur für diese Sitzung.';
+    stateEl.textContent = !v
+      ? 'Noch keine Version gesichert. Du bearbeitest einen Entwurf, der nur in diesem Feld steht.' + where
+      : changed
+        ? `Entwurf mit ungesicherten Änderungen gegenüber Version ${idx}: ${sum.added} Zeilen neu, ${sum.removed} entfernt.` + where
+        : `Der Entwurf entspricht Version ${idx}.` + where;
+    if (!diffEl || !diffHead) return;
+    diffHead.textContent = v ? `Vergleich: Version ${idx} → Entwurf` : 'Vergleich';
+    diffEl.replaceChildren();
+    if (!v) { diffEl.append(el('p', 'tiny', 'Sobald eine Version gesichert ist, erscheinen hier die Unterschiede zum Entwurf.')); return; }
+    if (!changed) { diffEl.append(el('p', 'tiny', 'Keine Unterschiede.')); return; }
+    // Nur geänderte Zeilen und je eine Zeile Umgebung zeigen; Zeichen vor der Zeile tragen die Bedeutung, nicht nur die Farbe
+    const keep = d.map((x, i) => x.type !== 'same' || d[i - 1]?.type !== 'same' && i > 0 || d[i + 1]?.type !== 'same' && i < d.length - 1);
+    let gap = false;
+    d.forEach((x, i) => {
+      if (!keep[i]) { if (!gap) { diffEl!.append(el('div', 'diff-gap', '…')); gap = true; } return; }
+      gap = false;
+      const line = el('div', `diff-line diff-${x.type}`);
+      line.append(el('span', 'diff-mark', x.type === 'add' ? '+' : x.type === 'del' ? '−' : ' '), el('span', '', x.text === '' ? ' ' : x.text));
+      if (x.type !== 'same') line.setAttribute('aria-label', `${x.type === 'add' ? 'Neu' : 'Entfernt'}: ${x.text}`);
+      diffEl!.append(line);
+    });
+  };
 
   /**
    * @returns true gespeichert, false nur für diese Sitzung, null abgebrochen (beschädigte Daten nicht überschreiben)
@@ -150,21 +190,37 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
       edge.material = versions[i]?.id === selected ? edgeOn : edgeOff;
     });
     drawPlaque(versions.find((v) => v.id === selected) ?? null);
+    updateState();
     if (!listEl) return;
     listEl.replaceChildren();
+    if (!versions.length) {
+      listEl.append(el('li', 'item', 'Noch keine Versionen. Schreibe etwas und wähle «Version sichern».'));
+      return;
+    }
     [...versions].reverse().forEach((v) => {
       const idx = versions.indexOf(v) + 1;
       const li = el('li', 'item' + (v.id === selected ? ' is-active' : ''));
       const info = el('span', '', `v${idx} · ${new Date(v.at).toLocaleTimeString('de-CH')} · ${v.hash.slice(0, 8)} · ${v.content.length} Zeichen`);
+      const compare = el('button', 'link-btn', 'Vergleichen');
+      compare.type = 'button';
+      compare.setAttribute('aria-label', `Entwurf mit Version ${idx} vergleichen`);
+      compare.addEventListener('click', () => { selected = v.id; sync(); });
       const restore = el('button', 'link-btn', 'Wiederherstellen');
       restore.type = 'button';
+      restore.setAttribute('aria-label', `Version ${idx} in den Entwurf laden`);
       restore.addEventListener('click', () => {
+        // Ungesicherte Arbeit nicht stillschweigend überschreiben
+        const cur = versions.find((x) => x.id === selected);
+        const dirty = !!area && area.value !== PLACEHOLDER && area.value !== '' && area.value !== (cur?.content ?? '') && area.value !== v.content;
+        if (dirty && !confirm(`Der Entwurf enthält ungesicherte Änderungen. Durch Version ${idx} ersetzen?`)) return;
         selected = v.id;
-        if (area) area.value = v.content;
-        env.toast(`Version ${idx} wiederhergestellt`);
+        if (area) { area.value = v.content; area.dispatchEvent(new Event('input')); }
+        env.toast(`Version ${idx} in den Entwurf geladen. Die gesicherten Versionen bleiben unverändert.`);
         sync();
       });
-      li.append(info, restore);
+      const actions = el('span', 'item-actions');
+      actions.append(compare, restore);
+      li.append(info, actions);
       listEl!.append(li);
     });
   };
@@ -181,6 +237,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     if (!fitsExport(next)) { env.toast('Nicht gesichert: Der Gesamtbestand würde das Export-Limit von 1 MiB überschreiten.'); return; }
     const stored = persist(next);
     if (stored === null) { env.toast('Nicht gesichert. Bestehende Daten bleiben unverändert.'); return; }
+    durable = stored;
     versions = next;
     selected = versions.at(-1)!.id;
     env.toast(stored ? 'Version gesichert (lokal in diesem Browser)' : 'Nur für diese Sitzung gesichert: Der Browser erlaubt keinen dauerhaften Speicher.');
@@ -206,16 +263,28 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
       area = el('textarea', 'field area');
       area.rows = 5;
       area.setAttribute('aria-label', 'Projektinhalt');
-      area.value = versions.find((v) => v.id === selected)?.content ?? 'Projektnotizen …';
-      g.append(area);
+      area.value = versions.find((v) => v.id === selected)?.content ?? PLACEHOLDER;
+      stateEl = el('p', 'ctl-state');
+      stateEl.setAttribute('role', 'status');
+      g.append(area, stateEl);
+      area.addEventListener('input', updateState);
       const r = row(host);
       button(r, 'Version sichern', () => { void saveVersion(); }, 'primary');
+      button(r, 'Beispieltext laden', () => {
+        // Das Beispiel landet nur im Entwurf; gesicherte Versionen und eigene Texte bleiben unberührt
+        const cur = versions.find((x) => x.id === selected);
+        const dirty = area!.value !== PLACEHOLDER && area!.value !== '' && area!.value !== (cur?.content ?? '');
+        if (dirty && !confirm('Der Entwurf enthält ungesicherte Änderungen. Durch den Beispieltext ersetzen?')) return;
+        area!.value = EXAMPLE;
+        area!.dispatchEvent(new Event('input'));
+        env.toast('Beispieltext im Entwurf. Gesichert wird erst mit «Version sichern».');
+      });
       button(r, 'Alle löschen', () => {
         if (!confirm('Alle lokal gespeicherten Versionen löschen? Das kann nicht rückgängig gemacht werden.')) return;
         const stored = persist([]);
         if (stored === null) return;
         if (!stored) env.toast('Löschen konnte nicht gespeichert werden; nach dem Neuladen sind die Versionen wieder da.');
-        versions = []; selected = null; sync();
+        versions = []; selected = null; durable = null; sync();
       });
       const size = el('p', 'tiny');
       const updateSize = () => { size.textContent = `${(utf8Bytes(area!.value) / 1024).toFixed(1)} von ${LIMITS.contentBytes / 1024} KiB · höchstens ${MAX} Versionen`; };
@@ -247,6 +316,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
         if (!fitsExport(next)) { env.toast('Nicht importiert: Mit Prüfsummen würde der Bestand das Export-Limit von 1 MiB überschreiten. Bestehende Versionen bleiben unverändert.'); return; }
         const stored = persist(next);
         if (stored === null) { env.toast('Nicht importiert. Bestehende Daten bleiben unverändert.'); return; }
+        durable = next.length ? stored : null;
         versions = next;
         selected = versions.at(-1)?.id ?? null;
         if (area) { area.value = versions.at(-1)?.content ?? ''; area.dispatchEvent(new Event('input')); }
@@ -255,6 +325,12 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
       });
       button(io, 'Importieren', () => file.click());
       io.append(file);
+      const cg = group(host, 'Vergleich');
+      diffHead = cg.querySelector('.ctl-label');
+      diffEl = el('div', 'diff');
+      diffEl.setAttribute('aria-label', 'Unterschiede zwischen gewählter Version und Entwurf');
+      cg.append(diffEl);
+      group(host, 'Gesicherte Versionen');
       listEl = list(host, 'ctl-items');
       if (storageNote) note(host, storageNote);
       if (damagedRaw !== null) {

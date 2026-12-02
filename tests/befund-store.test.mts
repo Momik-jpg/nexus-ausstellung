@@ -1,6 +1,6 @@
 // Prüft die Datengrenzen des Versionstresors. Ausführen: npm test
 import assert from 'node:assert/strict';
-import { checkVersions, fitsExport, LIMITS, rescueRaw, RESCUE_SLOTS, serializeExport, utf8Bytes } from '../src/exhibits/befund-store.ts';
+import { checkVersions, diffLines, diffSummary, fitsExport, LIMITS, rescueRaw, RESCUE_SLOTS, serializeExport, utf8Bytes } from '../src/exhibits/befund-store.ts';
 
 const now = Date.UTC(2026, 11, 1);
 const v = (content: string, at = now - 1000) => ({ id: 'x', at, hash: 'h', content });
@@ -96,5 +96,28 @@ t('fehlgeschlagenes Schreiben oder volle Plätze melden einen Fehler', () => {
   for (let i = 0; i < RESCUE_SLOTS; i++) full[i ? `r.${i}` : 'r'] = `alt${i}`;
   const s = mem(full);
   assert.deepEqual(rescueRaw('x', 'r', s.read, s.write), { status: 'failed' });
+});
+t('Zeilenvergleich zeigt genau die geänderten Zeilen', () => {
+  const d = diffLines('eins\nzwei\ndrei', 'eins\nzwei geändert\ndrei\nvier');
+  assert.deepEqual(d, [
+    { type: 'same', text: 'eins' }, { type: 'del', text: 'zwei' }, { type: 'add', text: 'zwei geändert' },
+    { type: 'same', text: 'drei' }, { type: 'add', text: 'vier' }
+  ]);
+  assert.deepEqual(diffSummary(d), { added: 2, removed: 1 });
+});
+t('Zeilenvergleich: gleiche und leere Texte, Rekonstruktion beider Seiten', () => {
+  assert.deepEqual(diffSummary(diffLines('a\nb', 'a\nb')), { added: 0, removed: 0 });
+  assert.deepEqual(diffLines('', ''), []);
+  assert.deepEqual(diffLines('', 'neu'), [{ type: 'add', text: 'neu' }]);
+  const before = 'a\nb\nc\nd\ne\nb', after = 'b\nc\nx\ne\ne\na';
+  const d = diffLines(before, after);
+  // Aus dem Vergleich lassen sich beide Texte verlustfrei zurückgewinnen
+  assert.equal(d.filter((x) => x.type !== 'add').map((x) => x.text).join('\n'), before);
+  assert.equal(d.filter((x) => x.type !== 'del').map((x) => x.text).join('\n'), after);
+});
+t('Zeilenvergleich blockiert bei sehr grossen Texten nicht', () => {
+  const big = Array.from({ length: 2500 }, (_, i) => `z${i}`).join('\n');
+  const d = diffLines(big, big + '\nneu');
+  assert.equal(d.filter((x) => x.type !== 'del').map((x) => x.text).join('\n'), big + '\nneu');
 });
 console.log(`${n} Prüfungen bestanden`);
