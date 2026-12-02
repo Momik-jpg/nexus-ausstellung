@@ -64,7 +64,7 @@ const EMPTY_CASE: CaseStudy = { task: null, role: null, team: null, decision: nu
 
 /** Was sich im Raum bedienen lässt. Beschreibt die Bedienelemente der NEXUS-Demo, wie sie im Code stehen. */
 const EXPLORE: Record<string, string> = {
-  umr: 'Animation wählen und pausieren, auf der Zeitleiste springen, Knochen auswählen und zwischen Textur, Drahtgitter und Knochenansicht wechseln.',
+  umr: 'Das Modell Bild für Bild durchgehen, im Knochenbaum einen Knochen wählen und seine Werte ablesen, das Modell in seine Teile auseinanderziehen und zwei Posen übereinanderlegen. Eine Erklärung in fünf Schritten führt durch Würfel, Knochen, Drehpunkt, Schlüsselbilder und Vergleich.',
   ferrum: 'Anzahl der Entities wählen und messen: Der Benchmark vergleicht zwei Speicherlayouts auf deinem Gerät.',
   agentdock: 'Aufgaben einreihen und die Verteilung umschalten; der Scheduler ordnet sie den simulierten Agenten zu.',
   orbit: 'Das Minispiel starten und mit Links, Rechts und Feuer spielen.',

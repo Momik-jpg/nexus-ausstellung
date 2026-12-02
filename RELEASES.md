@@ -1,5 +1,59 @@
 # Veröffentlichungen
 
+## 3. Dezember 2026 · (14) Inspektor, Durchgangsdiagnose, Übergänge, Verlauf
+
+- **Quellstand:** Commits `8a5a08f`, `ced405f`, `c41d907`, `c9f91a8` und der Dokumentations-Commit dieses Eintrags auf `main`, gepusht nach `github.com/Momik-jpg/nexus`.
+- **Deployment:** keines. Produktion ist weiterhin Commit `70fbb95`.
+- **Aufnahmen:** `docs/aufnahmen/2026-12-03/` (Vorher-Nachher bei 2560 × 1440, Inspektor in allen fünf Erklärschritten).
+
+### Neu
+
+- **UMR-Inspektor:** wählbarer Knochenbaum (Maus, Tastatur, Touch), Abschnitte für Wiedergabe, Ansicht, Vergleich,
+  gewählten Knochen und Modell; Einzelbildschritt im Raster der Schlüsselbilder; Zeitleiste mit Schlüsselbild-Marken;
+  Vergleichsmodell (Bindepose, gemerkte Pose oder zweite Animation); Explosionsansicht; Achsen am Drehpunkt;
+  geführte Erklärung in fünf Schritten, die den Inspektor passend einstellt.
+- **Durchgangsdiagnose** im Info-Dialog: Zeit der Grafikkarte je Renderdurchgang und je abgeschaltetem Teil,
+  mit Kontrollmessung am Ende.
+- **Übergänge im Gang:** Pflanzen wachsen ein statt aufzupoppen; ein Schleier in der Türöffnung deckt ferne Räume,
+  bevor deren Inhalt abschaltet.
+- **Verlauf:** Browser-Zurück aus dem Raum führt an dieselbe Lesestelle der Projektansicht; neuer Knopf
+  «Zur Projektbeschreibung» im Raumpanel.
+
+### Gemessen
+
+Gerät für alle Zahlen: Intel Iris Xe (ANGLE, Direct3D 11), Chromium 156. Alles kurze Stichproben, keine Dauermessung.
+
+| Messung | Bedingung | Vorher | Nachher |
+|---|---|---|---|
+| Zeit der Grafikkarte je Bild | Dev-Server, Stufe Hoch, Halleneingang, Zeichenpuffer 1355 × 1197, MSAA 4×, je 2,4 s | 35,4 ms | 22,1 ms |
+| Bildabstand Median | wie oben | 50,2 ms | 33,4 ms |
+| davon Verdeckung / Bloom / Tonwert | wie oben | 8,3 / 4,5 / 3,2 ms | 3,4 / 1,9 / 1,3 ms |
+| Zeit der Grafikkarte je Bild, Ultra | wie oben, Spiegel 678 × 599, Schatten 4096; **nicht belastbar** (zu wenige Bilder im ersten Abschnitt) | 41,7 ms | 30,5 ms |
+| Bildsprung Gangpflanzen | Stufe Hoch, 678 × 599, geänderte Pixel in einem Bild | 563 bis 713 | 30 bis 40 |
+| Bildsprung Rauminhalt | wie oben, vier Räume bei 24 bis 26 m | 1'362 bis 6'474 | 26 bis 229 |
+| Shader-Programme bei Inspektor-Bedienung | Dev-Server, erste Auswahl, Drahtgitter, Knochen, Vergleich, Explosion | – | unverändert (328) |
+| Ressourcen über vier Raumrunden | Dev-Server, nach der ersten Runde | – | 906 Geometrien, 98 Texturen, 326 Programme, konstant |
+
+«Vorher» der Ultra-Zeile enthält bereits die neue Kantenglättung, aber noch volle Glasauflösung und Glas im Spiegelbild.
+
+### Geprüft
+
+| Prüfung | Bedingung | Ergebnis |
+|---|---|---|
+| `npm run build` | Node 24 | Typprüfung, 57 Prüfungen, CSP-Hash und Build bestanden |
+| Inspektor | Produktionsbuild (`vite preview`), Chromium über Playwright | sieben Abschnitte, 23 Baumzeilen, fünf Erklärschritte, Merken und Vergleichen, keine Konsolenmeldungen |
+| Verlauf | Produktionsbuild | Projektansicht → Raum → Zurück: gleiche Lesestelle (y = 12'282) und Fokus auf dem auslösenden Knopf; Vor, Raumwechsel und «Zur Projektbeschreibung» stellen den jeweiligen Zustand wieder her |
+| Bildvergleich alt gegen neu | beide als Produktionsbuild, 2560 × 1440, Stufe Hoch, Bewegung reduziert | Eingang 0,47 %, Serverraum 1,6 % abweichende Pixel (Schwelle 24 von 255); UMR-Raum 6,9 %, dort durch neues Panel, Drehwinkel und wandernden Glanz des Drehtellers |
+
+### Nicht geprüft oder offen
+
+- Keine Messung auf der RX 7800 XT bei 3440 × 1440; die Diagnose im Info-Dialog liefert dort kopierbare Werte.
+- Zeitmessung der Grafikkarte fehlt in Firefox und Safari; die Diagnose zeigt dann nur Bildabstände.
+- Touch und Screenreader am Knochenbaum nur über Rollen und Tastaturereignisse geprüft, nicht auf echten Geräten.
+- Der Drehteller im UMR-Raum blendet je nach Drehwinkel fast weiss auf (gebürstetes Metall); war schon vorher so.
+- Raumausstattung blendet am Abschaltabstand weiterhin hart um, jetzt hinter dem Schleier; Reste (26 bis 229 Pixel)
+  stammen von Teilen, die aus der Türöffnung ragen.
+
 ## 2. Dezember 2026 (13) · Etappe B und C: Inspektor, Versionstisch, Messwerkzeuge
 
 - **Quellstand:** Commit `70fbb955c0657a1043f2126522834db55c371c6f` auf `main` (`Momik-jpg/nexus`, privat). **Deployment:** `https://nexus-dn0ifpz0w-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.

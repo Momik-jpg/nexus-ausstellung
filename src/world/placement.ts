@@ -42,9 +42,9 @@ export function plantGrowthAt(distance: number): number {
 /**
  * Deckkraft des Schleiers in der Türöffnung eines Raums. `radius` ist der Abstand, ab dem der Inhalt des Raums
  * nicht mehr gezeichnet wird: Dort muss der Schleier ganz decken, damit das Umschalten unsichtbar bleibt.
- * Näher als rund drei Viertel des Radius ist der Raum frei.
+ * Näher als rund vier Fünftel des Radius ist der Raum frei.
  */
 export function veilOpacity(distance: number, radius: number): number {
-  const clear = radius - Math.max(3.5, radius * 0.27);
+  const clear = radius - Math.max(4, radius * 0.2);
   return THREE.MathUtils.smoothstep(distance, clear, radius - 1.2);
 }
