@@ -1,6 +1,6 @@
 Texturen: Poly Haven (https://polyhaven.com), Lizenz CC0 1.0 (gemeinfrei)
-- concrete_wall_008  -> wall_color/rough/normal_{hi,lo}.webp (seit dem Umbau auf Putz nicht mehr geladen)
-- concrete_floor_02  -> floor_color/rough/normal_{hi,lo}.webp (seit dem Umbau auf Holz nicht mehr geladen)
+- concrete_wall_008  -> wall_color/rough/normal_{hi,lo}.webp (nicht mehr ausgeliefert; Originale unter archiv/texturen/ im Repository)
+- concrete_floor_02  -> floor_color/rough/normal_{hi,lo}.webp (nicht mehr ausgeliefert; Originale unter archiv/texturen/ im Repository)
 - laminate_floor_02  -> wood_color/rough/normal_{hi,lo}.webp
 - oak_veneer_01      -> oak_color/rough/normal_{hi,lo}.webp
 - slate_floor_03     -> slate_color/rough/normal_{hi,lo}.webp

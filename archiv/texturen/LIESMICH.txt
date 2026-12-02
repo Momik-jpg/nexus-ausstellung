@@ -1,0 +1,3 @@
+Beton- und Estrich-Scans (Poly Haven, CC0: concrete_wall_008, concrete_floor_02).
+Seit dem Umbau auf Putz und Holz werden sie nicht mehr geladen und deshalb nicht mehr ausgeliefert.
+Zum Wiederverwenden nach public/textures/ zurücklegen.
