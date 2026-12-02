@@ -1,5 +1,12 @@
 # Veröffentlichungen
 
+## 2. Dezember 2026 (5) · Raumthemen und Gang
+
+- **Quellstand:** Commit `c6e28f5d04941e1e595d5b9ee7c5ce8ca378d406`. **Deployment:** `https://nexus-7xacjlchl-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
+- **Rückweg:** `npx vercel@latest rollback nexus-aajvtgvcz-momik.vercel.app --scope momik` (Commit `71d80dd`). Nicht ausgeführt.
+- **Geprüft:** `npm run build` mit 15 + 4 + 3 + 7 Prüfungen; Engine-Datei live bytegleich mit dem lokalen Build; im Dev-Server Gang und Orbit-Raum per Screenshot, keine Konsolenfehler.
+- **Nicht geprüft:** die übrigen neun Raumthemen einzeln, Bildraten, echte Geräte, Durchklicken auf der Live-Adresse.
+
 ## 2. Dezember 2026 (4) · Kamera, ruhiges Licht, Raumausstattung
 
 - **Quellstand:** Commit `71d80dd4d2967bd6502beffeaa8fefbac450ed3b`. **Deployment:** `https://nexus-aajvtgvcz-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
