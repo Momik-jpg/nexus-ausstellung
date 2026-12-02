@@ -1,6 +1,6 @@
 // Prüft die Qualitätssteuerung ohne Browser. Ausführen: npm test
 import assert from 'node:assert/strict';
-import { AdaptiveQuality, MIN_RES, msaaFor, pixelRatioFor, settingsFor } from '../src/core/quality.ts';
+import { AdaptiveQuality, MIN_RES, msaaFor, pixelRatioFor, resolutionReport, settingsFor } from '../src/core/quality.ts';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name); };
@@ -55,5 +55,23 @@ t('Kantenglättung wird auf sehr grossen Bildern halbiert', () => {
   assert.equal(msaaFor(settingsFor('ultra'), 8.3e6), 4);
   assert.equal(msaaFor(settingsFor('ultra'), 16e6), 2);
   assert.equal(msaaFor(settingsFor('medium'), 16e6), 2);
+});
+t('adaptive Skalierung verkleinert den Zeichenpuffer auf jeder Stufe und Bildschirmgrösse wirklich', () => {
+  (globalThis as unknown as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 1 };
+  for (const tier of ['low', 'medium', 'high', 'ultra'] as const) for (const [w, h] of [[1280, 720], [1920, 1080], [2560, 1440], [3440, 1440], [3840, 2160], [5000, 5000]]) {
+    const full = pixelRatioFor(settingsFor(tier), w, h, 1), reduced = pixelRatioFor(settingsFor(tier), w, h, MIN_RES);
+    assert.ok(Math.abs(reduced / full - MIN_RES) < 1e-9, `${tier} ${w}x${h}: ${full} -> ${reduced}`);
+  }
+});
+t('Auflösungsbericht nennt Achsen- und Pixelanteil und die wirksame Begrenzung', () => {
+  (globalThis as unknown as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 1 };
+  const r = resolutionReport(settingsFor('low'), 2560, 1440, 1024, 576, 0.8);
+  assert.equal(Math.round(r.axis * 100), 40);
+  assert.equal(Math.round(r.pixels * 100), 16);
+  assert.equal(r.limit, 'Mindestschärfe');
+  assert.equal(resolutionReport(settingsFor('high'), 1920, 1080, 1920, 1080, 1).limit, 'keine');
+  assert.equal(resolutionReport(settingsFor('medium'), 3440, 1440, 2973, 1245, 1).limit, 'Pixelbudget');
+  (globalThis as unknown as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 3 };
+  assert.equal(resolutionReport(settingsFor('high'), 390, 844, 585, 1266, 1).limit, 'Stufenobergrenze');
 });
 console.log(`${n} Prüfungen bestanden`);

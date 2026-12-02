@@ -62,8 +62,31 @@ export function msaaFor(s: TierSettings, renderedPixels: number): number {
 export function pixelRatioFor(s: TierSettings, w: number, h: number, resScale: number): number {
   const dpr = window.devicePixelRatio || 1;
   const byBudget = Math.sqrt(s.pixelBudget / Math.max(1, w * h));
-  // Das Budget begrenzt die Last, die Mindestschärfe begrenzt das Budget: nie mehr als der Bildschirm zeigen kann
-  return Math.max(0.5, Math.min(dpr, s.maxDpr, Math.max(byBudget, s.minRatio)) * resScale);
+  // Das Budget begrenzt die Last, die Mindestschärfe begrenzt das Budget: nie mehr als der Bildschirm zeigen kann.
+  // Die adaptive Skalierung wirkt immer auf den Zeichenpuffer: Eine feste Untergrenze von 0,5 liess früher auf
+  // Stufe Niedrig die Anzeige auf 80 % sinken, während der Puffer gleich gross blieb.
+  return Math.max(0.3, Math.min(dpr, s.maxDpr, Math.max(byBudget, s.minRatio)) * resScale);
+}
+
+export interface ResolutionReport {
+  /** Anteil der nativen Auflösung je Achse (Zeichenpuffer ÷ CSS-Grösse × Gerätefaktor) */
+  axis: number;
+  /** Anteil der nativen Pixelzahl; 80 % je Achse sind 64 % der Pixel */
+  pixels: number;
+  /** Was die Auflösung unter die native drückt, vor der adaptiven Anpassung */
+  limit: 'keine' | 'Stufenobergrenze' | 'Pixelbudget' | 'Mindestschärfe';
+  /** Adaptive Skalierung je Achse */
+  adaptive: number;
+}
+
+/** Ordnet den tatsächlichen Zeichenpuffer ein, damit keine Prozentzahl eine Reduktion verschleiert */
+export function resolutionReport(s: TierSettings, cssW: number, cssH: number, bufferW: number, bufferH: number, resScale: number): ResolutionReport {
+  const dpr = window.devicePixelRatio || 1;
+  const nativeW = Math.max(1, cssW * dpr), nativeH = Math.max(1, cssH * dpr);
+  const byBudget = Math.sqrt(s.pixelBudget / Math.max(1, cssW * cssH));
+  const base = Math.min(dpr, s.maxDpr, Math.max(byBudget, s.minRatio));
+  const limit: ResolutionReport['limit'] = base >= dpr - 1e-6 ? 'keine' : s.maxDpr <= Math.max(byBudget, s.minRatio) ? 'Stufenobergrenze' : byBudget >= s.minRatio ? 'Pixelbudget' : 'Mindestschärfe';
+  return { axis: bufferW / nativeW, pixels: (bufferW * bufferH) / (nativeW * nativeH), limit, adaptive: resScale };
 }
 
 export function isTouchDevice(): boolean {

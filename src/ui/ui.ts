@@ -1,6 +1,6 @@
 import { PROJECTS, STATUS_LABEL, type Project } from '../data/projects';
 import { fetchRepo, GitHubError, readCached, relTime, type RepoInfo } from '../services/github';
-import { TIER_LABEL, type FrameStats, type QualityMode, type Tier } from '../core/quality';
+import { TIER_LABEL, type FrameStats, type QualityMode, type Tier, type ResolutionReport } from '../core/quality';
 import { isTouchDevice } from '../core/quality';
 import { el } from './controls';
 import { isSafeHttpsUrl } from '../data/validate';
@@ -35,6 +35,11 @@ export interface TechInfo {
   stats: FrameStats;
   pixelRatio: number;
   loadedRooms: number;
+  /** Tatsächlicher Zeichenpuffer in Pixeln */
+  buffer: [number, number];
+  /** Abtastpunkte der Kantenglättung (0 = keine) */
+  samples: number;
+  resolution: ResolutionReport;
 }
 
 export class UI {
@@ -323,7 +328,11 @@ export class UI {
       ['Bildrate', `${t.stats.fps} fps`],
       ['Frame-Zeit p95', `${t.stats.p95} ms`],
       ['Ruckler > 50 ms', `${t.stats.stutters} pro Sekunde`],
-      ['Renderauflösung', `${Math.round(t.stats.resScale * 100)} % · Faktor ${t.pixelRatio.toFixed(2)}`],
+      // Bezugsgrösse ist die native Auflösung des Fensters (CSS-Grösse × Gerätefaktor), gemessen am echten Zeichenpuffer
+      ['Zeichenpuffer', `${t.buffer[0]} × ${t.buffer[1]} px`],
+      ['Anteil an nativ', `${Math.round(t.resolution.axis * 100)} % je Achse · ${Math.round(t.resolution.pixels * 100)} % der Pixel`],
+      ['Begrenzung', `${t.resolution.limit} · adaptiv ${Math.round(t.resolution.adaptive * 100)} % je Achse`],
+      ['Kantenglättung', t.samples ? `MSAA ${t.samples}×` : 'keine'],
       ['Geladene Räume', `${t.loadedRooms} von ${PROJECTS.length}`],
       ['GPU', t.gpu]
     ];

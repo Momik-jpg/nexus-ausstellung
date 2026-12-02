@@ -9,7 +9,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { configureScans } from './world/scans';
 import { PROJECTS } from './data/projects';
-import { AdaptiveQuality, guessTier, isTouchDevice, msaaFor, pixelRatioFor, settingsFor, type QualityMode, type Tier } from './core/quality';
+import { AdaptiveQuality, guessTier, isTouchDevice, msaaFor, pixelRatioFor, resolutionReport, settingsFor, type QualityMode, type Tier } from './core/quality';
 import { Director } from './core/director';
 import { Ambience } from './core/audio';
 import { createMaterials } from './world/materials';
@@ -181,10 +181,22 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     pixelRatio = pixelRatioFor(settings, w, h, quality.resScale);
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(w, h);
-    composer.setPixelRatio(pixelRatio);
-    composer.setSize(w, h);
+    // Kantenglättung der Renderziele an die tatsächliche Pixelzahl binden: auch nach Fenster-, Monitor- oder
+    // Stufenwechsel. Die Ziele werden nur neu angelegt, wenn sich die Zahl der Abtastpunkte wirklich ändert.
+    const samples = msaaFor(settings, w * h * pixelRatio * pixelRatio);
+    if (composer.renderTarget1.samples !== samples) {
+      composer.renderTarget1.samples = samples;
+      composer.renderTarget2.samples = samples;
+      composer.renderTarget1.dispose();
+      composer.renderTarget2.dispose();
+    }
+    // Renderziele exakt so gross wie der Zeichenpuffer (ganze Pixel). Mit CSS-Grösse × Faktor entstanden
+    // gebrochene Zielgrössen wie 5129,43 × 2885,31.
+    const buf = renderer.getDrawingBufferSize(new THREE.Vector2());
+    composer.setPixelRatio(1);
+    composer.setSize(buf.x, buf.y);
     // Bloom rechnet ohnehin in halber Auflösung, das genügt auch hier
-    bloom.resolution.set(w * pixelRatio, h * pixelRatio);
+    bloom.resolution.set(buf.x, buf.y);
     setDustPixelRatio(hall, pixelRatio);
   };
   window.addEventListener('resize', resize);
@@ -197,12 +209,6 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     bloom.enabled = settings.bloom;
     gtao.enabled = settings.ao;
     aoDirty = true;
-    // Auf sehr grossen Bildschirmen halbe Kantenglättung, damit der Grafikspeicher reicht
-    const samples = msaaFor(settings, window.innerWidth * window.innerHeight * pixelRatioFor(settings, window.innerWidth, window.innerHeight, 1) ** 2);
-    composer.renderTarget1.samples = samples;
-    composer.renderTarget2.samples = samples;
-    composer.renderTarget1.dispose();
-    composer.renderTarget2.dispose();
     // Filmkorn zurückhaltend: stärker wirkt es wie Bildrauschen
     finalPass.uniforms.uGrain.value = 0.02;
     hall.bays.forEach((b) => b.exhibit?.setTier?.(settings));
@@ -378,6 +384,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   const clock = new THREE.Clock();
   const focus = new THREE.Vector3();
   let statAcc = 0;
+  const bufSize = new THREE.Vector2();
   let viewShift = 0;
   /** Vergrösserung der Oberfläche auf sehr grossen Bildschirmen (CSS-Variable --zoom) */
   let uiZoom = 1;
@@ -465,7 +472,12 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     statAcc += raw;
     if (statAcc > 0.5) {
       statAcc = 0;
-      ui.setTech({ gpu, tier: quality.tier, mode: quality.mode, stats: quality.stats, pixelRatio, loadedRooms: loadedRooms() });
+      const buf = renderer.getDrawingBufferSize(bufSize);
+      ui.setTech({
+        gpu, tier: quality.tier, mode: quality.mode, stats: quality.stats, pixelRatio, loadedRooms: loadedRooms(),
+        buffer: [buf.x, buf.y], samples: settings.postprocessing ? composer.renderTarget1.samples : 0,
+        resolution: resolutionReport(settings, window.innerWidth, window.innerHeight, buf.x, buf.y, quality.resScale)
+      });
     }
   };
 
