@@ -25,6 +25,8 @@ export interface UIHandlers {
   /** Durchgangsdiagnose an der aktuellen Stelle; null, wenn sie nicht starten kann */
   diagnose(onStep: (label: string, index: number, count: number) => void): Promise<DiagnoseResult | null>;
   lite(): void;
+  /** Zur Beschreibung des aktuellen Projekts in der Projektansicht */
+  describe(): void;
   motion(reduced: boolean): void;
 }
 
@@ -608,7 +610,13 @@ export class UI {
     buildControls(demoBody);
     demo.append(el('p', 'demo-note', p.demoNote));
 
-    const sections: HTMLElement[] = [head, ...(figure ? [figure] : []), summary, stack, demo];
+    // Verbindung zur Projektansicht: dort stehen Fallstudie, Belege und Quellen zum selben Projekt
+    const more = el('div', 'panel-more');
+    const moreBtn = el('button', 'btn btn-ghost', 'Zur Projektbeschreibung');
+    moreBtn.type = 'button';
+    moreBtn.addEventListener('click', () => this.h.describe());
+    more.append(moreBtn, el('p', 'tiny', 'Dort stehen Beitrag, Belege und Quellen. Browser-Zurück bringt dich wieder in diesen Raum.'));
+    const sections: HTMLElement[] = [head, ...(figure ? [figure] : []), summary, stack, more, demo];
     if (p.repo) {
       const gh = el('section', 'panel-section');
       const ghh = el('div', 'section-head');

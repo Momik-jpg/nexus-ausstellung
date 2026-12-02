@@ -8,6 +8,15 @@ import { UI, type QualityChoice } from './ui/ui';
 import type { Engine } from './engine';
 
 type View = 'lite' | '3d';
+/**
+ * Was ein Eintrag im Browser-Verlauf über die Ansicht weiss. So führt «Zurück» aus dem 3D-Raum wieder in die
+ * Projektbeschreibung, an dieselbe Lesestelle und auf den Knopf, der in den Raum geführt hat.
+ */
+interface NavState { view: View; y?: number; opener?: string | null }
+const navState = (s: unknown): NavState | null => {
+  const v = (s as NavState | null)?.view;
+  return v === 'lite' || v === '3d' ? (s as NavState) : null;
+};
 
 const html = document.documentElement;
 const canvas = document.getElementById('gl') as HTMLCanvasElement;
@@ -43,14 +52,15 @@ const ui = new UI(uiHost, {
   goTo: (i) => engine?.goTo(i),
   back: () => engine?.back(),
   quality: (m: QualityChoice) => {
-    if (m === 'lite') { ui.setQualityChoice(qualityModeNow()); showLite(); return; }
+    if (m === 'lite') { ui.setQualityChoice(qualityModeNow()); openDescription(); return; }
     engine?.setQuality(m);
   },
   sound: () => engine?.sound() ?? false,
   compare: (a, b, onStep) => engine?.compare([a, b], onStep) ?? Promise.resolve([]),
   measureRoute: (seconds, onProgress) => engine?.measureRoute(seconds, onProgress) ?? Promise.resolve(null),
   diagnose: (onStep) => engine?.diagnose(onStep) ?? Promise.resolve(null),
-  lite: () => showLite(),
+  lite: () => openDescription(),
+  describe: () => openDescription(),
   motion: (reduced) => {
     reducedMotion = reduced;
     write('nexus.motion', reduced ? 'reduced' : 'normal');
@@ -70,9 +80,22 @@ function setView(v: View, persist = true) {
   if (persist) write('nexus.view', v);
 }
 
-function showLite(focusId: string | null = routeId(), persist = true) {
+function showLite(focusId: string | null = routeId(), persist = true, restore: NavState | null = null) {
   setView('lite', persist);
   engine?.setActive(false);
+  if (restore && typeof restore.y === 'number') {
+    // Rückkehr über den Browser-Verlauf: dieselbe Lesestelle und der Knopf, der in den Raum geführt hat
+    const y = restore.y;
+    const opener = restore.opener
+      ? [...lite.querySelectorAll<HTMLButtonElement>('.lite-open')].find((b) => b.dataset.room === restore.opener) ?? null
+      : lite3dBtn;
+    // Ohne Gleiten: Die Seite soll sofort dort stehen, wo man sie verlassen hat
+    const place = () => { window.scrollTo({ top: y, behavior: 'instant' }); opener?.focus({ preventScroll: true }); };
+    place();
+    // Der Browser stellt nach dem Ereignis noch seine eigene Position ein; danach gilt unsere
+    requestAnimationFrame(place);
+    return;
+  }
   const target = (focusId && document.getElementById(focusId)) || lite.querySelector<HTMLElement>('.lite-title');
   if (focusId && target) target.scrollIntoView({ block: 'start' });
   else window.scrollTo(0, 0);
@@ -88,10 +111,23 @@ function show3D(roomId: string | null) {
   void loadEngine().then((e) => {
     if (!e || view !== '3d') return;
     e.setActive(true);
-    if (roomId && rawHash() !== roomId) history.pushState(null, '', `#${roomId}`);
     // Direkt eintreten: das Intro ist hier kein zusätzlicher Pflichtschritt
     e.enter(roomId);
   });
+}
+
+/** Aus der Projektansicht in die 3D-Ausstellung: Der Verlauf merkt sich, wo man gelesen hat */
+function open3DFromLite(roomId: string | null) {
+  if (threeDFailed) return;
+  history.replaceState({ view: 'lite', y: window.scrollY, opener: roomId } satisfies NavState, '');
+  history.pushState({ view: '3d' } satisfies NavState, '', roomId ? `#${roomId}` : undefined);
+  show3D(roomId);
+}
+
+/** Aus der 3D-Ausstellung zur Beschreibung des aktuellen Projekts; «Zurück» führt wieder in den Raum */
+function openDescription(id: string | null = routeId()) {
+  history.pushState({ view: 'lite' } satisfies NavState, '', id ? `#${id}` : undefined);
+  showLite(id);
 }
 
 function on3DFailed(reason: string, retryable: boolean) {
@@ -107,6 +143,7 @@ function on3DFailed(reason: string, retryable: boolean) {
     html.classList.add('no-3d');
   }
   // Nicht speichern: beim nächsten Besuch soll 3D erneut versucht werden
+  history.replaceState({ view: 'lite' } satisfies NavState, '');
   showLite(routeId(), false);
 }
 
@@ -124,15 +161,15 @@ function loadEngine(): Promise<Engine | null> {
       onQualityStored: (mode) => { currentQuality = mode; write('nexus.quality', mode); },
       onRoute: (id) => {
         const url = id ? `#${id}` : `${location.pathname}${location.search}`;
-        history.pushState(null, '', url);
+        history.pushState({ view: '3d' } satisfies NavState, '', url);
       },
       onSuggestLite: () => ui.showNotice(
         'Die 3D-Ansicht läuft auf diesem Gerät auch auf Stufe Niedrig nur langsam. Die 2D-Ansicht zeigt dieselben Projekte ohne Grafiklast.',
-        [{ label: 'Zur 2D-Ansicht', primary: true, run: () => showLite() }, { label: 'In 3D bleiben', run: () => {} }]
+        [{ label: 'Zur 2D-Ansicht', primary: true, run: () => openDescription() }, { label: 'In 3D bleiben', run: () => {} }]
       ),
       onContextLost: () => ui.showNotice(
         'Die Grafikkarte hat die 3D-Szene verworfen. Das passiert bei knappem Grafikspeicher oder Treiberproblemen.',
-        [{ label: 'Neu laden', primary: true, run: () => location.reload() }, { label: 'Zur 2D-Ansicht', run: () => showLite() }]
+        [{ label: 'Neu laden', primary: true, run: () => location.reload() }, { label: 'Zur 2D-Ansicht', run: () => openDescription() }]
       )
     }))
     .then((e) => {
@@ -160,11 +197,33 @@ function loadEngine(): Promise<Engine | null> {
 }
 
 // ---------- 2D-Ansicht verdrahten ----------
-lite3dBtn?.addEventListener('click', () => show3D(null));
-lite.querySelectorAll<HTMLButtonElement>('.lite-open').forEach((b) => b.addEventListener('click', () => show3D(b.dataset.room ?? null)));
+lite3dBtn?.addEventListener('click', () => open3DFromLite(null));
+lite.querySelectorAll<HTMLButtonElement>('.lite-open').forEach((b) => b.addEventListener('click', () => open3DFromLite(b.dataset.room ?? null)));
 
 // ---------- Browser-Zurück und Direktlinks ----------
-window.addEventListener('popstate', () => { if (view === '3d') engine?.route(routeId()); });
+// Der erste Eintrag bekommt die Ansicht, mit der die Seite startet (überlebt auch ein Neuladen)
+history.replaceState({ ...(navState(history.state) ?? {}), view } satisfies NavState, '');
+window.addEventListener('popstate', (e) => {
+  const st = navState(e.state);
+  // Einträge ohne Angabe stammen von Sprungmarken innerhalb der Projektansicht: Dort regelt der Browser alles selbst
+  const want: View = st?.view ?? view;
+  if (want === '3d' && !threeDFailed) {
+    if (view !== '3d') {
+      setView('3d');
+      window.scrollTo(0, 0);
+      if (!enginePromise) ui.loadingStarted();
+    }
+    void loadEngine().then((en) => {
+      if (!en || view !== '3d') return;
+      en.setActive(true);
+      const id = routeId();
+      // Mit Projekt direkt in dessen Raum (auch wenn die Ausstellung noch nicht betreten war), sonst zurück in die Halle
+      if (id) en.enter(id); else en.route(null);
+    });
+  } else if (view === '3d' || st) {
+    showLite(routeId(), true, st);
+  }
+});
 
 // Unbekannte Projektadresse: verständlicher Hinweis statt stiller Startseite
 const unknownNote = document.getElementById('lite-unknown');

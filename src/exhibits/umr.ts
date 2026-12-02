@@ -344,6 +344,20 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
 
   // ---------- Geführte Erklärung: Jeder Schritt stellt den Inspektor so ein, dass man sieht, wovon der Text spricht ----------
   const boneIndex = (name: string) => real?.bones.findIndex((b) => b.name === name) ?? -1;
+  /** Zeitpunkt im laufenden Clip, an dem ein Knochen am weitesten von seiner Ruhelage weggedreht ist */
+  const widestFrame = (bone: number): number => {
+    const r = real!;
+    const clip = r.current ? r.info(r.current) : null;
+    if (!clip || bone < 0) return 0;
+    let best = 0, bestAt = 0;
+    for (let t = 0; t <= clip.length + 1e-6; t += clip.step) {
+      r.seek(t);
+      const a = r.pose(bone).rotation;
+      const size = Math.hypot(a[0], a[1], a[2]);
+      if (size > best) { best = size; bestAt = t; }
+    }
+    return bestAt;
+  };
   const TOUR: { title: string; text: () => string; apply: () => void }[] = [
     {
       title: 'Würfel',
@@ -372,7 +386,7 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
     {
       title: 'Vergleichen',
       text: () => 'Das blaue zweite Modell zeigt die Bindepose: das Modell ohne Animation. Davor steht ein Bild aus «Laufen», gewählt ist das Bein leg_0_1. Wo beide Modelle gleich stehen, verdeckt das Hauptmodell das blaue; sichtbar bleibt es dort, wo die Animation etwas bewegt hat. Die Zeile «Abweichung zum Vergleich» nennt den Unterschied in Grad. Unter «Vergleich» kannst du stattdessen eine gemerkte Pose oder eine zweite Animation einblenden.',
-      apply: () => { setExplode(0); setView('material'); setAnim('walk'); setPaused(true); real!.seek(0.2); selectBone(boneIndex('leg_0_1')); setCompare('bind'); setSpin(false); }
+      apply: () => { setExplode(0); setView('material'); setAnim('walk'); setPaused(true); real!.seek(widestFrame(boneIndex('leg_0_1'))); selectBone(boneIndex('leg_0_1')); setCompare('bind'); setSpin(false); }
     }
   ];
   function setTour(i: number) {
