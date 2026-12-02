@@ -8,12 +8,7 @@ import { box, canvasScreen, contactShadow, mesh } from '../exhibits/kit';
 import { button, group as controlGroup, row } from '../ui/controls';
 import type { Materials } from './materials';
 
-type Finish = 'wood' | 'carpet' | 'none';
-/** Bodenbelag je Raum. «none»: Der Raum bringt einen eigenen Boden mit oder bleibt bewusst dunkel. */
-const FINISH: Record<string, Finish> = {
-  umr: 'wood', ferrum: 'carpet', agentdock: 'carpet', orbit: 'carpet', server: 'none', countdown: 'wood',
-  classroom: 'none', ml: 'wood', cvp: 'wood', befund: 'wood', umbra: 'none'
-};
+import { themeFor } from './themes';
 
 export const LIGHT_LEVELS = [
   { label: 'Ausstellung', spot: 1, wash: 1 },
@@ -99,6 +94,68 @@ function carpet(anisotropy: number): THREE.CanvasTexture {
   return carpetTex;
 }
 
+let stoneTex: THREE.CanvasTexture | null = null;
+/** Schieferplatten im Verband, leicht wolkig */
+function stone(anisotropy: number): THREE.CanvasTexture {
+  if (stoneTex) return stoneTex;
+  const S = 1024, N = 4, T = S / N;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  const r = rng(33);
+  for (let row = 0; row < N; row++) for (let col = -1; col < N; col++) {
+    const x = col * T + (row % 2) * T / 2, y = row * T;
+    const tone = Math.round(150 + r() * 46);
+    g.fillStyle = `rgb(${tone},${tone + 2},${tone + 4})`;
+    g.fillRect(x, y, T, T);
+    for (let k = 0; k < 40; k++) {
+      g.fillStyle = `rgba(${r() > 0.5 ? '255,255,255' : '0,0,0'},${0.02 + r() * 0.05})`;
+      const w = 20 + r() * 120;
+      g.fillRect(x + r() * (T - w), y + r() * T, w, 2 + r() * 10);
+    }
+    g.strokeStyle = 'rgba(20,22,24,0.85)';
+    g.lineWidth = 4;
+    g.strokeRect(x + 2, y + 2, T - 4, T - 4);
+  }
+  stoneTex = new THREE.CanvasTexture(c);
+  stoneTex.colorSpace = THREE.SRGBColorSpace;
+  stoneTex.wrapS = stoneTex.wrapT = THREE.RepeatWrapping;
+  stoneTex.anisotropy = anisotropy;
+  return stoneTex;
+}
+
+let arcadeTex: THREE.CanvasTexture | null = null;
+/** Spielhallen-Teppich: dunkler Grund mit kleinen bunten Formen */
+function arcade(anisotropy: number): THREE.CanvasTexture {
+  if (arcadeTex) return arcadeTex;
+  const S = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  const r = rng(54);
+  g.fillStyle = '#1d1830';
+  g.fillRect(0, 0, S, S);
+  const colors = ['#c96bff', '#4fd6ff', '#ff5fa2', '#ffd24f', '#6bffb0'];
+  for (let k = 0; k < 70; k++) {
+    const x = 20 + r() * (S - 40), y = 20 + r() * (S - 40), a = r() * Math.PI;
+    g.save();
+    g.translate(x, y); g.rotate(a);
+    g.strokeStyle = g.fillStyle = colors[Math.floor(r() * colors.length)];
+    g.globalAlpha = 0.75;
+    g.lineWidth = 3;
+    const kind = Math.floor(r() * 3);
+    if (kind === 0) { g.beginPath(); g.moveTo(-9, 0); g.lineTo(9, 0); g.stroke(); }
+    else if (kind === 1) { g.beginPath(); g.moveTo(0, -7); g.lineTo(7, 6); g.lineTo(-7, 6); g.closePath(); g.stroke(); }
+    else { g.beginPath(); g.arc(0, 0, 3.5, 0, Math.PI * 2); g.fill(); }
+    g.restore();
+  }
+  arcadeTex = new THREE.CanvasTexture(c);
+  arcadeTex.colorSpace = THREE.SRGBColorSpace;
+  arcadeTex.wrapS = arcadeTex.wrapT = THREE.RepeatWrapping;
+  arcadeTex.anisotropy = anisotropy;
+  return arcadeTex;
+}
+
 function wrapText(g: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, lineH: number, maxLines: number): number {
   const words = text.split(/\s+/);
   let line = '', lines = 0;
@@ -161,21 +218,24 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
   const g = new THREE.Group();
   g.name = 'room-details';
   host.add(g);
-  const accent = new THREE.Color(ex.accent);
+  const theme = themeFor(p.id);
+  // Leitfarbe des Raums: dieselbe wie an Schwelle, Bodenmarke und Schild im Gang
+  const accent = new THREE.Color(theme.color);
   const dark = !!(p.darkRoom || ex.dark);
 
   // ---------- Bodenbelag ----------
-  const finish = FINISH[p.id] ?? 'none';
+  const finish = theme.finish;
   if (finish !== 'none') {
     const W = ROOM_HALF * 2 - 0.5, D = ROOM_D - 1.3;
     const geo = new THREE.PlaneGeometry(W, D);
-    const tile = finish === 'wood' ? 1.6 : 0.5;
+    const tile = { wood: 1.6, carpet: 0.5, stone: 2.4, arcade: 2.2, none: 1 }[finish];
     const uv = geo.attributes.uv as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (W / tile), uv.getY(i) * (D / tile));
-    const mat = new THREE.MeshStandardMaterial(finish === 'wood'
-      ? { map: wood(anisotropy), color: 0x9c938a, roughness: 0.55, metalness: 0, envMapIntensity: 0.7 }
-      // Teppich: gedeckter Grundton, leicht in der Raumfarbe getönt
-      : { map: carpet(anisotropy), color: new THREE.Color(0x4a4f5a).lerp(accent, 0.14), roughness: 1, metalness: 0, envMapIntensity: 0.3 });
+    const mat = new THREE.MeshStandardMaterial(
+      finish === 'wood' ? { map: wood(anisotropy), color: theme.floor, roughness: 0.55, metalness: 0, envMapIntensity: 0.7 }
+      : finish === 'stone' ? { map: stone(anisotropy), color: theme.floor, roughness: 0.42, metalness: 0, envMapIntensity: 0.9 }
+      : finish === 'arcade' ? { map: arcade(anisotropy), color: theme.floor, roughness: 1, metalness: 0, envMapIntensity: 0.3 }
+      : { map: carpet(anisotropy), color: theme.floor, roughness: 1, metalness: 0, envMapIntensity: 0.3 });
     // Liegt 2 mm über dem Estrich; der Versatz verhindert Flimmern in der Tiefe
     mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -1;
     const inlay = new THREE.Mesh(geo, mat);
@@ -191,20 +251,50 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
 
   // ---------- Wandfluter: warme Lichtkegel an den Wänden, je Raum ein Zeichenaufruf ----------
   let washMat: THREE.MeshBasicMaterial | null = null;
-  const washBase = new THREE.Color(1.0, 0.86, 0.68);
+  const washBase = new THREE.Color(theme.uplight);
   if (!dark) {
     const planes: THREE.BufferGeometry[] = [];
     const fixtures: THREE.Matrix4[] = [];
+    // Farbe je Lichtkegel als Eckpunktfarbe: Bodenstrahler und farbiges Deckenlicht bleiben ein Zeichenaufruf
+    const tint = (pg: THREE.BufferGeometry, c: THREE.Color) => {
+      const n = pg.attributes.position.count, arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) c.toArray(arr, i * 3);
+      pg.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    };
+    const up = washBase.clone();
+    const coveColor = accent.clone().multiplyScalar(0.9 * theme.cove);
+    const COVE_Y = 7.6 - 0.28;
+    /** Farbiges Licht, das von einem Band unter der Decke die Wand herabfällt */
+    const cove = (x: number, z: number, ry: number, w: number) => {
+      const pg = new THREE.PlaneGeometry(w, 3.6);
+      const uv = pg.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+      pg.applyMatrix4(new THREE.Matrix4().makeRotationY(ry).setPosition(x, COVE_Y - 1.8, z));
+      tint(pg, coveColor);
+      planes.push(pg);
+    };
     const place = (x: number, z: number, ry: number, w: number) => {
       const pg = new THREE.PlaneGeometry(w, 4.8);
       pg.applyMatrix4(new THREE.Matrix4().makeRotationY(ry).setPosition(x, 2.4, z));
+      tint(pg, up);
       planes.push(pg);
       const out = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry));
       fixtures.push(new THREE.Matrix4().makeRotationY(ry).setPosition(x + out.x * 0.1, 0.03, z + out.z * 0.1));
     };
     for (const z of [-3.1, -6.1, -9.1]) { place(-ROOM_HALF + 0.02, z, Math.PI / 2, 2.6); place(ROOM_HALF - 0.02, z, -Math.PI / 2, 2.6); }
     for (const x of [-4.2, -1.4, 1.4, 4.2]) place(x, -ROOM_D + 0.03, 0, 2.4);
-    washMat = new THREE.MeshBasicMaterial({ map: wash, color: washBase.clone().multiplyScalar(0.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    if (theme.cove > 0) {
+      for (const z of [-3.3, -8.3]) { cove(-ROOM_HALF + 0.03, z, Math.PI / 2, 6.4); cove(ROOM_HALF - 0.03, z, -Math.PI / 2, 6.4); }
+      for (const x of [-3.2, 3.2]) cove(x, -ROOM_D + 0.04, 0, 7.6);
+      // Das Lichtband selbst: schmale leuchtende Leiste rund um drei Wände
+      const strip = new THREE.MeshBasicMaterial({ color: accent.clone().multiplyScalar(1.5 * theme.cove) });
+      const bars = [new THREE.BoxGeometry(0.03, 0.035, ROOM_D - 0.9), new THREE.BoxGeometry(0.03, 0.035, ROOM_D - 0.9), new THREE.BoxGeometry(ROOM_HALF * 2 - 0.1, 0.035, 0.03)];
+      bars[0].translate(-ROOM_HALF + 0.04, COVE_Y, -ROOM_D / 2 - 0.4);
+      bars[1].translate(ROOM_HALF - 0.04, COVE_Y, -ROOM_D / 2 - 0.4);
+      bars[2].translate(0, COVE_Y, -ROOM_D + 0.04);
+      g.add(new THREE.Mesh(mergeGeometries(bars), strip));
+    }
+    washMat = new THREE.MeshBasicMaterial({ map: wash, vertexColors: true, color: new THREE.Color().setScalar(0.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
     const washMesh = new THREE.Mesh(mergeGeometries(planes), washMat);
     washMesh.renderOrder = 3;
     g.add(washMesh);
@@ -359,7 +449,7 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
       const k = 1 - Math.exp(-6 * dt);
       spotLevel += (LIGHT_LEVELS[level].spot - spotLevel) * k;
       washLevel += (LIGHT_LEVELS[level].wash - washLevel) * k;
-      if (washMat) washMat.color.copy(washBase).multiplyScalar(0.5 * washLevel);
+      if (washMat) washMat.color.setScalar(0.5 * washLevel);
       glow.forEach((m, i) => {
         glowLevel[i] += ((hovered === i ? 1 : 0) - glowLevel[i]) * k;
         m.color.copy(accent).multiplyScalar(0.25 + glowLevel[i] * 1.6);

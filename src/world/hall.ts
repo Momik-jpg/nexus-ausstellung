@@ -7,6 +7,7 @@ import { fixUV, slab } from './materials';
 import { createDust, createShaftMaterial } from '../shaders/atmosphere';
 import type { TierSettings } from '../core/quality';
 import { dressRoom, type RoomDetails } from './roomkit';
+import { themeFor } from './themes';
 
 export const CORRIDOR_HALF = 5;
 export const BAY_DEPTH = 11;
@@ -69,7 +70,7 @@ function engraving(lines: { text: string; font: string; y: number; color: string
 }
 
 /** Raumschild über der Öffnung: dunkle Metallplatte, Code in Signalfarbe, Projektname */
-function roomSign(p: Project, total: number): THREE.MeshStandardMaterial {
+function roomSign(p: Project, total: number, accent: string): THREE.MeshStandardMaterial {
   const c = document.createElement('canvas');
   c.width = 1024; c.height = 320;
   const g = c.getContext('2d')!;
@@ -78,8 +79,9 @@ function roomSign(p: Project, total: number): THREE.MeshStandardMaterial {
   g.strokeStyle = 'rgba(255,255,255,0.12)';
   g.lineWidth = 2;
   g.strokeRect(1, 1, 1022, 318);
-  g.fillStyle = '#ff9f57';
+  g.fillStyle = accent;
   g.fillRect(48, 52, 18, 18);
+  g.fillRect(0, 312, 1024, 8);
   g.font = '500 40px "IBM Plex Mono"';
   g.fillText(`R${p.index} / ${String(total).padStart(2, '0')}`, 84, 72);
   g.fillStyle = '#f3f4f6';
@@ -94,6 +96,47 @@ function roomSign(p: Project, total: number): THREE.MeshStandardMaterial {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.45, metalness: 0.4 });
+}
+
+/** Bodenmarke im Gang vor jedem Raum: grosse Raumnummer, Stimmung und Raumname in der Leitfarbe */
+function floorMark(p: Project, accent: string, mood: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 320;
+  const g = c.getContext('2d')!;
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = accent;
+  g.font = '300 250px "IBM Plex Sans"';
+  g.fillText(p.index, 20, 250);
+  const x = 40 + g.measureText(p.index).width + 30;
+  g.fillRect(x, 60, 6, 190);
+  g.font = '500 44px "IBM Plex Mono"';
+  g.fillText(mood.toUpperCase(), x + 34, 112);
+  g.fillStyle = 'rgba(243,243,239,0.85)';
+  let size = 64;
+  g.font = `600 ${size}px "IBM Plex Sans"`;
+  while (g.measureText(p.name).width > 1000 - x - 34 && size > 34) { size -= 2; g.font = `600 ${size}px "IBM Plex Sans"`; }
+  g.fillText(p.name, x + 34, 190);
+  g.fillStyle = 'rgba(243,243,239,0.55)';
+  g.font = '400 34px "IBM Plex Mono"';
+  g.fillText(p.room.toUpperCase(), x + 34, 244);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Weicher, runder Lichtfleck (für farbiges Licht, das aus einem Raum in den Gang fällt) */
+function poolTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const r = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)');
+  r.addColorStop(0.5, 'rgba(255,255,255,0.35)');
+  r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
 }
 
 /** Senkrechter Lichtverlauf: wirkt wie ein Bodenstrahler, der eine Wand anstrahlt (ohne echte Lichtquelle) */
@@ -170,8 +213,8 @@ function entrancePlaque(total: number): THREE.MeshStandardMaterial {
 export function buildHall(projects: Project[], mats: Materials, settings: TierSettings, anisotropy = 4): Hall {
   const roomWash = washTexture();
   const threshold = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.82, 0.55).multiplyScalar(1.8) });
-  const sillBase = threshold.color.clone();
-  const highlights: { sign: THREE.MeshStandardMaterial; sill: THREE.MeshBasicMaterial; level: number }[] = [];
+  const highlights: { sign: THREE.MeshStandardMaterial; sill: THREE.MeshBasicMaterial; base: THREE.Color; level: number }[] = [];
+  const poolTex = poolTexture();
   let nearIndex: number | null = null;
   const group = new THREE.Group();
   group.name = 'hall';
@@ -440,13 +483,30 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     bay.add(plate);
 
     // Schild über der Öffnung und Lichtschwelle am Boden: macht die Räume vom Gang aus lesbar
-    const signMat = roomSign(p, projects.length);
+    const theme = themeFor(p.id);
+    const themeColor = new THREE.Color(theme.color);
+    const themeHex = `#${themeColor.getHexString()}`;
+    const signMat = roomSign(p, projects.length, themeHex);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.0), signMat);
     sign.position.set(0, PORTAL_H + 0.95, 0.03);
     bay.add(sign);
+    // Lichtschwelle in der Leitfarbe des Raums: Der Gang zeigt so die Abfolge der Projekte
     const sillMat = threshold.clone();
+    const sillColor = themeColor.clone().multiplyScalar(1.7);
+    sillMat.color.copy(sillColor);
     const sill = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.012, 0.05), sillMat);
-    highlights.push({ sign: signMat, sill: sillMat, level: 0 });
+    highlights.push({ sign: signMat, sill: sillMat, base: sillColor, level: 0 });
+    // Farbiger Lichtfleck und Bodenmarke im Gang vor dem Raum
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(11, 5.4), new THREE.MeshBasicMaterial({ map: poolTex, color: themeColor.clone().multiplyScalar(p.darkRoom ? 0.1 : 0.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(0, 0.006, 1.7);
+    pool.renderOrder = 3;
+    bay.add(pool);
+    const mark = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.375), new THREE.MeshBasicMaterial({ map: floorMark(p, themeHex, theme.mood), transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    mark.rotation.x = -Math.PI / 2;
+    mark.position.set(0, 0.007, 1.5);
+    mark.renderOrder = 4;
+    bay.add(mark);
     sill.position.set(0, 0.006, -0.1);
     bay.add(sill);
 
@@ -535,7 +595,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
         if (Math.abs(h.level - target) < 0.002) return;
         h.level += (target - h.level) * (1 - Math.exp(-6 * dt));
         h.sign.emissiveIntensity = 0.55 + h.level * 0.6;
-        h.sill.color.copy(sillBase).multiplyScalar(1 + h.level * 1.6);
+        h.sill.color.copy(h.base).multiplyScalar(1 + h.level * 1.6);
       });
       if (waterNormal) waterNormal.offset.set(t * 0.004, t * 0.0025);
       (dust.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
