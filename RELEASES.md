@@ -1,5 +1,30 @@
 # Veröffentlichungen
 
+## 2. Dezember 2026 · Befund-Datenerhalt, mobile Bedienung, Modelltext
+
+- **Quellstand:** Commit `cf9bfeb489fbea26abb01d286df65d62f179f01c` auf `main` (lokales Repository, kein Remote).
+- **Deployment:** `https://nexus-cb2ne0psp-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`, Metadatum `gitCommit` gesetzt.
+- **Rückweg:** vorige Produktion `https://nexus-btme3yyrs-momik.vercel.app` (Commit `8991cfd`):
+  `npx vercel@latest rollback nexus-btme3yyrs-momik.vercel.app --scope momik`. Nicht ausgeführt.
+
+### Geprüft
+
+| Prüfung | Bedingung | Ergebnis |
+|---|---|---|
+| `npm run build` | Node 24, lokal | Typprüfung, 15 Befund- und 4 Katalogprüfungen, CSP-Hash, Build bestanden |
+| Gitleaks | ganze Historie | keine Funde |
+| Rettung beschädigter Daten | Live, Handy-Emulation 375 × 812 | ältere Rettung bleibt, neue unter `.rescue.1`, Meldung und Download-Knopf korrekt |
+| Touch-Ziele | Live, Handy-Emulation | alle sichtbaren Bedienelemente in Topbar und Panel mindestens 44 px hoch, kein waagrechtes Scrollen |
+| Ton und Bewegung im Info-Dialog | `vite preview`, Handy-Emulation | erreichbar, Zustand mit Topbar synchron |
+| Header und CSP | Live | gesetzt, keine CSP-Verstösse beim 3D-Start |
+
+### Nicht geprüft oder offen
+
+- Safe-Area-Abstände nur im CSS ergänzt, nicht auf Geräten mit Home-Indikator geprüft.
+- Reale Android- und Apple-Geräte, Screenreader, 200 % Text, längere Messläufe, Rückweg-Probe.
+- UMR-Geometrie und -Animation in NEXUS weichen inhaltlich vom aktuellen Mod-Worktree ab (Textur identisch).
+- Kein Remote-Repository.
+
 ## 1. Dezember 2026 · Projektansicht zuerst, Katalog, Härtung, Sicherheitsheader
 
 - **Quellstand:** Commit `8991cfd59169ca5dcb9a8e7c51cd27e0c56bbbf2` auf `main` (lokales Repository, kein Remote).
