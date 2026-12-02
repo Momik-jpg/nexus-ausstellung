@@ -1,5 +1,20 @@
 # Veröffentlichungen
 
+## 2. Dezember 2026 (13) · Etappe B und C: Inspektor, Versionstisch, Messwerkzeuge
+
+- **Quellstand:** Commit `70fbb955c0657a1043f2126522834db55c371c6f` auf `main` (`Momik-jpg/nexus`, privat). **Deployment:** `https://nexus-dn0ifpz0w-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
+- **Rückweg:** `npx vercel@latest rollback nexus-fte04ydmv-momik.vercel.app --scope momik` (Etappe A, Commit `50c76e4`). Nicht ausgeführt.
+- **Enthalten (elf Commits seit Etappe A):** UMR-Inspektor (Pause, Zeitleiste, Referenzansichten, Knochenwahl, Loader-Grenzen), Befund-Versionstisch (Statuszeile, Zeilenvergleich, Wiederherstellen, Beispieltext), Qualitätsvergleich und Messroute im Info-Dialog, Ausleger-Schilder, ferne Räume ausgeblendet und Schatten nur bei Bedarf, Tageshimmel, Touch-Regeln nach Eingabegerät, niedrige Fenster, Countdown-Zeitzone, Worker-Ende, Beton-Scans aus der Auslieferung, Referenzanalyse.
+- **Geprüft:** `npm run build` mit 18 + 4 + 10 + 7 + 4 Prüfungen. Live: Engine-Datei bytegleich mit dem lokalen Build; Beton-Scans nicht mehr abrufbar (404), Putz-Scan abrufbar; im Browser Raum UMR mit Inspektor-Gruppen (Animation, Zeitleiste, Referenzansicht, Ansicht, Drehteller, Knochen, Tempo), Info-Dialog mit Technik, Qualitätsvergleich und Messroute, keine CSP-Verstösse, keine Fehler.
+- **Messwerte vom Entwicklungsgerät (Intel Iris Xe, Dev-Server, 1600 × 900):** Halle am Eingang auf Hoch 1628 → 869 Zeichenaufrufe, Median 39,8 → 32,8 ms. Messroute auf Mittel: Median 16,9 ms, p95 26,5 ms, ein Bild über 50 ms. Zehn Raumrunden: 871 Geometrien und 115 Texturen konstant.
+- **Nicht geprüft:** Zielsystem (RX 7800 XT, 3440 × 1440), drei Läufe à 60 s je Konfiguration, zehn Minuten Dauerbetrieb, echte Android- und Apple-Geräte, Firefox, Safari, Screenreader, Rückweg.
+- **Offen:** Fallstudien, eigener Beitrag, Name und Kontakt (Angaben des Eigentümers); Raum-Lebenszyklus mit Freigabe (nach der Ressourcenmessung zurückgestellt).
+
+## 2. Dezember 2026 (12) · Etappe A: Auflösung und Renderziele
+
+- **Quellstand:** Commit `50c76e4d593b010e18356005a43d194166003431`. **Deployment:** `https://nexus-fte04ydmv-momik.vercel.app`.
+- Adaptive Auflösung wirkt auf jeder Stufe am Zeichenpuffer, MSAA folgt der Fenstergrösse, Renderziele in ganzer Puffergrösse, ehrliche Auflösungsanzeige. Live: Engine-Datei bytegleich.
+
 ## 2. Dezember 2026 (11) · Feinschliff, Repository
 
 - **Quellstand:** Commit `3b779a718356f51324a38d390f39cc721307a7c9` auf `main`, gepusht nach `https://github.com/Momik-jpg/nexus` (privat). **Deployment:** `https://nexus-ikvdbzf4z-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
