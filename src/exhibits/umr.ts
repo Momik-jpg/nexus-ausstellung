@@ -2,11 +2,8 @@ import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { damp, emissive, light, mesh, plinth, box } from './kit';
-import { button, el, group, note, row, segmented, slider } from '../ui/controls';
-import { loadBedrock, type BedrockRig } from './bedrock';
-
-type Anim = 'idle' | 'walk' | 'attack';
-type View = 'material' | 'wire' | 'bones';
+import { button, el, note, readouts, row, segmented, slider } from '../ui/controls';
+import { buildRig, loadBedrock, type BedrockRig } from './bedrock';
 
 function pixelTexture(seed: number, palette: string[]): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -117,44 +114,92 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
     legs.push(hip);
   }
 
-  // Knochen-Overlay
+  // Knochen-Overlay. Alle Materialien entstehen einmal; Hervorhebungen tauschen nur Zuweisungen.
   const bones = new THREE.Group();
   bones.visible = false;
   turntable.add(bones);
   const boneMat = new THREE.LineBasicMaterial({ color: 0xbfb3ff, depthTest: false, transparent: true });
+  const selLineMat = new THREE.LineBasicMaterial({ color: 0xffb347, depthTest: false, transparent: true });
   const jointMat = new THREE.MeshBasicMaterial({ color: 0xd9d2ff, depthTest: false, transparent: true });
+  const jointSelMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb347).multiplyScalar(2.2), depthTest: false, transparent: true });
   let joints: THREE.Object3D[] = [];
   let jointMeshes: THREE.Mesh[] = [];
   let pairs: [THREE.Object3D, THREE.Object3D][] = [];
   let lineGeo = new THREE.BufferGeometry();
+  let selGeo = new THREE.BufferGeometry();
   const lines = new THREE.LineSegments(lineGeo, boneMat);
+  const selLines = new THREE.LineSegments(selGeo, selLineMat);
   lines.renderOrder = 20;
-  lines.frustumCulled = false;
-  bones.add(lines);
+  selLines.renderOrder = 21;
+  lines.frustumCulled = selLines.frustumCulled = false;
+  bones.add(lines, selLines);
   const setSkeleton = (j: THREE.Object3D[], pr: [THREE.Object3D, THREE.Object3D][], jointSize: number) => {
-    // Die Materialien der alten Gelenke bleiben bestehen: Der Renderer bereitet beim Raumaufbau gerade Shader vor
-    // (compileAsync) und stolpert, wenn eines davon in diesem Moment freigegeben wird.
     jointMeshes.forEach((m) => { bones.remove(m); m.geometry.dispose(); });
     joints = j;
     pairs = pr;
+    const jointGeo = new THREE.OctahedronGeometry(jointSize);
     jointMeshes = j.map(() => {
-      // Eigenes Material je Gelenk, damit sich ein einzelner Knochen hervorheben lässt
-      const m = new THREE.Mesh(new THREE.OctahedronGeometry(jointSize), jointMat.clone());
+      const m = new THREE.Mesh(jointGeo, jointMat);
       m.renderOrder = 20;
       bones.add(m);
       return m;
     });
     lineGeo.dispose();
+    selGeo.dispose();
     lineGeo = new THREE.BufferGeometry();
     lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pr.length * 6), 3));
+    selGeo = new THREE.BufferGeometry();
+    selGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pr.length * 6), 3));
+    selGeo.setDrawRange(0, 0);
     lines.geometry = lineGeo;
+    selLines.geometry = selGeo;
   };
   setSkeleton([rig, body, neck, tail, ...legs], [[rig, body], [body, neck], [body, tail], ...legs.map((l) => [body, l] as [THREE.Object3D, THREE.Object3D])], 0.045);
 
+  // Achsen am Drehpunkt des gewählten Knochens, ausgerichtet wie in der Modelldatei
+  // (der Loader spiegelt X, darum zeigt die rote Achse hier nach -X)
+  const axes = new THREE.Group();
+  {
+    const rod = new THREE.CylinderGeometry(0.022, 0.022, 1, 6);
+    rod.translate(0, 0.5, 0);
+    const axis = (color: number, rx: number, rz: number) => {
+      const m = new THREE.Mesh(rod, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.6), depthTest: false, transparent: true }));
+      m.rotation.set(rx, 0, rz);
+      m.renderOrder = 22;
+      axes.add(m);
+    };
+    axis(0xff5a4d, 0, Math.PI / 2);  // X der Datei = -X der Darstellung
+    axis(0x5fe07a, 0, 0);            // Y
+    axis(0x5a9bff, Math.PI / 2, 0);  // Z
+  }
+  axes.visible = false;
+
   // ---------- Modell aus einem UMR-Arbeitsstand (Projektdateien) ----------
   // Corrupted Silverfish: Geometrie V07, Textur V06, Animationen V08 (aus dem aktiven UMR-Worktree kopiert)
-  let real: BedrockRig | null = null;
-  const animName: Record<Anim, string> = { idle: 'idle', walk: 'walk', attack: 'attack' };
+  type Anim = 'idle' | 'walk' | 'attack';
+  type View = 'material' | 'wire' | 'bones';
+  type Compare = 'off' | 'bind' | 'held' | Anim;
+  type Rig = Awaited<ReturnType<typeof loadBedrock>>;
+  type Mat = THREE.MeshStandardMaterial;
+  const ANIM_LABEL: Record<Anim, string> = { idle: 'Ruhe', walk: 'Laufen', attack: 'Angriff' };
+  let real: Rig | null = null;
+  /** Zweites, blasses Modell für den Vergleich; aus denselben Dateien gebaut */
+  let ghost: BedrockRig | null = null;
+  let looks: { solid: Mat; xray: Mat; tint: Mat; tintXray: Mat; child: Mat; childXray: Mat; ghost: Mat } | null = null;
+
+  let anim: Anim = 'idle';
+  let view: View = 'material';
+  let compare: Compare = 'off';
+  let held: { clip: Anim; time: number } | null = null;
+  let selectedBone = -1;
+  let spin = true;
+  let speed = 1;
+  let phase = 0;
+  let headYaw = 0;
+  let tour = -1;
+  const collapsed = new Set<number>();
+  const tmp = new THREE.Vector3();
+
   const modelDir = `${import.meta.env.BASE_URL}models/umr/`;
   loadBedrock(`${modelDir}silverfish_v07.geo.json`, `${modelDir}silverfish_v06.png`, `${modelDir}silverfish_v08.animation.json`)
     .then((r) => {
@@ -169,29 +214,258 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       holder.position.y = 0.065 - bb.min.y * k;
       turntable.add(holder);
       rig.visible = false;
-      allMats.push(r.material);
-      r.material.wireframe = view === 'wire';
-      r.material.transparent = view === 'bones';
-      r.material.opacity = view === 'bones' ? 0.35 : 1;
+
+      // Jede Darstellung hat ihr eigenes Material. Ein Wechsel der Ansicht oder der Auswahl weist nur zu
+      // und erzeugt weder Materialien noch Shader.
+      const variant = (from: Mat, fn: (m: Mat) => void): Mat => { const m = from.clone(); fn(m); return m; };
+      const glow = (v: number) => (m: Mat) => { m.emissive.set(0xff9f57); m.emissiveIntensity = v; };
+      // alphaTest unter der Deckkraft, sonst verwirft der Shader das ganze halbtransparente Modell
+      const xray = variant(r.material, (m) => { m.transparent = true; m.opacity = 0.35; m.alphaTest = 0.15; });
+      looks = {
+        solid: r.material, xray,
+        tint: variant(r.material, glow(0.6)), tintXray: variant(xray, glow(0.6)),
+        child: variant(r.material, glow(0.14)), childXray: variant(xray, glow(0.14)),
+        // Das Vergleichsmodell liegt minimal hinter dem Hauptmodell: Wo beide Posen gleich sind, bleibt es verdeckt
+        ghost: variant(r.material, (m) => {
+          m.transparent = true; m.opacity = 0.5; m.alphaTest = 0.15; m.depthWrite = false; m.color.set(0x8fc7ff);
+          m.emissive.set(0x1c4a78); m.emissiveIntensity = 0.6;
+          m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 2;
+        })
+      };
+      ghost = buildRig(r.files.geo, r.files.anim, looks.ghost);
+      // Dieselben Würfelgeometrien wie das Hauptmodell: nichts wird beim ersten Einblenden neu hochgeladen
+      ghost.bones.forEach((b, i) => b.meshes.forEach((m, n) => { m.geometry.dispose(); m.geometry = r.bones[i].meshes[n].geometry; }));
+      ghost.root.traverse((o) => { o.castShadow = false; });
+      ghost.root.visible = false;
+      holder.add(ghost.root);
+      axes.scale.setScalar(0.3 / k);
+
+      // Vorwärmen: Je ein winziges Objekt pro Shader-Variante liegt dauerhaft im Sockel. So übersetzt der
+      // Renderer alle Varianten, sobald das Modell erscheint, und nicht erst beim ersten Klick im Inspektor.
+      const warm = new THREE.Group();
+      const dot = new THREE.BoxGeometry(1e-5, 1e-5, 1e-5);
+      for (const m of [looks.solid, looks.xray, jointMat]) { const w = new THREE.Mesh(dot, m); w.receiveShadow = true; warm.add(w); }
+      warm.add(new THREE.LineSegments(dot, boneMat));
+      warm.position.y = -0.2;
+      turntable.add(warm);
+
       setSkeleton(r.bones.map((b) => b.group), r.bones.filter((b) => b.parent).map((b) => [b.parent!.group, b.group] as [THREE.Object3D, THREE.Object3D]), 0.03);
-      r.play(animName[anim]);
+      r.play(anim);
+      applyView();
+      // War das Panel schon offen, als das Modell noch lud: jetzt den richtigen Inspektor zeigen
+      if (ui?.wrap.isConnected) { const w = ui.wrap; w.replaceChildren(); build(w); }
     })
     .catch((e) => console.warn('UMR-Modell nicht geladen, Würfel-Nachbau bleibt', e));
 
-  let anim: Anim = 'idle';
-  let view: View = 'material';
-  let playBtn: HTMLButtonElement | null = null;
-  let timeline: HTMLInputElement | null = null;
-  let timelineOut: HTMLElement | null = null;
-  let spinCtl: { set: (v: 'on' | 'off') => void } | null = null;
-  let selectedBone = -1;
-  let tinted: THREE.Mesh[] = [];
-  let tintMat: THREE.MeshStandardMaterial | null = null;
-  let spin = true;
-  let speed = 1;
-  let phase = 0;
-  let headYaw = 0;
-  const tmp = new THREE.Vector3();
+  // Bedienelemente des offenen Panels; null, solange keines gebaut ist
+  interface Ui {
+    wrap: HTMLElement;
+    play?: HTMLButtonElement; timeline?: HTMLInputElement; timelineOut?: HTMLElement | null; marks?: HTMLElement; marksNote?: HTMLElement;
+    animSeg?: { set(v: Anim): void }; viewSeg?: { set(v: View): void }; spinSeg?: { set(v: 'on' | 'off'): void };
+    explode?: HTMLInputElement; compareSel?: HTMLSelectElement; compareNote?: HTMLElement;
+    rows?: HTMLElement[]; boneTitle?: HTMLElement; bone?: (key: string, value: string) => void;
+    tourTitle?: HTMLElement; tourText?: HTMLElement; tourPrev?: HTMLButtonElement; tourNext?: HTMLButtonElement;
+  }
+  let ui: Ui | null = null;
+  // Während des Aufbaus hängt das Panel noch nicht im Dokument; die Anzeigen sollen trotzdem gefüllt werden
+  let building = false;
+  const live = () => (ui && (building || ui.wrap.isConnected) ? ui : null);
+
+  /** Alle Knochen unterhalb eines Knochens (er selbst nicht) */
+  const under = (index: number): Set<number> => {
+    const out = new Set<number>();
+    const walk = (i: number) => { for (const c of real!.bones[i].children) { out.add(c); walk(c); } };
+    walk(index);
+    return out;
+  };
+
+  // ---------- Zustand setzen: Modell und, falls offen, Bedienelemente ----------
+  function applyView() {
+    const x = view === 'bones';
+    if (real && looks) {
+      looks.solid.wireframe = looks.tint.wireframe = looks.child.wireframe = view === 'wire';
+      const sub = selectedBone >= 0 ? under(selectedBone) : null;
+      for (const b of real.bones) {
+        const mat = b.index === selectedBone ? (x ? looks.tintXray : looks.tint) : sub?.has(b.index) ? (x ? looks.childXray : looks.child) : x ? looks.xray : looks.solid;
+        for (const m of b.meshes) m.material = mat;
+      }
+      jointMeshes.forEach((m, i) => { const on = i === selectedBone; m.material = on ? jointSelMat : jointMat; m.scale.setScalar(on ? 2.4 : 1); });
+    } else {
+      for (const m of allMats) { m.wireframe = view === 'wire'; m.transparent = x; m.opacity = x ? 0.35 : 1; m.needsUpdate = true; }
+    }
+    bones.visible = x;
+    if (x) syncBones();
+  }
+  function setView(v: View) { view = v; applyView(); live()?.viewSeg?.set(v); }
+  function setSpin(on: boolean) { spin = on; live()?.spinSeg?.set(on ? 'on' : 'off'); }
+  function setAnim(v: Anim) {
+    anim = v; phase = 0;
+    real?.play(v);
+    live()?.animSeg?.set(v);
+    refreshMarks(); refreshTree(); refreshBone(); syncTimeline();
+  }
+  function setPaused(p: boolean) { if (real) { real.paused = p; syncTimeline(); } }
+  function setExplode(v: number) {
+    if (!real) return;
+    real.explode = v;
+    const u = live();
+    if (u?.explode) { u.explode.value = String(v); const out = u.explode.parentElement?.querySelector('output'); if (out) out.textContent = `${Math.round(v * 100)} %`; }
+  }
+  function selectBone(i: number) {
+    selectedBone = i;
+    axes.removeFromParent();
+    axes.visible = i >= 0;
+    if (real && i >= 0) {
+      real.bones[i].group.add(axes);
+      // Den Weg zum Knochen im Baum aufklappen
+      for (let p = real.bones[i].parent; p; p = p.parent) collapsed.delete(p.index);
+    }
+    applyView(); refreshTree(); refreshBone(); refreshMarks();
+  }
+  function setCompare(c: Compare) {
+    if (!real || !ghost) return;
+    if (c === 'held' && !held) c = 'off';
+    compare = c;
+    ghost.root.visible = c !== 'off';
+    if (c === 'bind') ghost.play(null);
+    else if (c === 'held') { ghost.play(held!.clip); ghost.seek(held!.time); }
+    else if (c !== 'off') ghost.play(c);
+    const u = live();
+    if (u?.compareSel) u.compareSel.value = c;
+    if (u?.compareNote) u.compareNote.textContent = {
+      off: 'Kein Vergleich eingeblendet.',
+      bind: 'Blau: die Bindepose, also das Modell ohne Animation. Wo beide Modelle gleich stehen, verdeckt das Hauptmodell das blaue.',
+      held: held ? `Blau: die gemerkte Pose (${ANIM_LABEL[held.clip]}, ${held.time.toFixed(3)} s).` : '',
+      idle: 'Blau: die Animation «Ruhe», sie läuft gleichzeitig mit.', walk: 'Blau: die Animation «Laufen», sie läuft gleichzeitig mit.', attack: 'Blau: die Animation «Angriff», sie läuft gleichzeitig mit.'
+    }[c];
+    refreshBone();
+  }
+  function step(frames: number) { if (real) { real.step(frames); syncTimeline(); refreshLive(); } }
+
+  // ---------- Geführte Erklärung: Jeder Schritt stellt den Inspektor so ein, dass man sieht, wovon der Text spricht ----------
+  const boneIndex = (name: string) => real?.bones.findIndex((b) => b.name === name) ?? -1;
+  const TOUR: { title: string; text: () => string; apply: () => void }[] = [
+    {
+      title: 'Würfel',
+      text: () => `Das Modell besteht aus ${real!.cubeCount} Quadern. Jeder hat eine Grösse, eine Lage und für jede seiner sechs Flächen einen Ausschnitt aus der ${real!.textureSize[0]} × ${real!.textureSize[1]} Pixel grossen Textur. Die Explosionsansicht zieht die Teile auseinander: Körpersegmente, Kopf, Zangen und Beine werden als einzelne Baugruppen sichtbar. Der Regler «Explosionsansicht» steht weiter unten.`,
+      apply: () => { setCompare('off'); setView('material'); setAnim('idle'); setPaused(true); real!.seek(0); selectBone(-1); setExplode(0.7); }
+    },
+    {
+      title: 'Knochen',
+      text: () => `Die Quader hängen an ${real!.bones.length} Knochen. Ein Knochen ist nur ein benannter Punkt mit einem Elternknochen; hier erscheint er als Raute. Gewählt ist segment_2 in der Körpermitte: Seine eigenen Quader leuchten kräftig. Alles, was an ihm hängt (hinterer Körper, Schwanz, ein Beinpaar), leuchtet schwach, denn es bewegt sich mit ihm mit.`,
+      apply: () => { setCompare('off'); setExplode(0); setAnim('idle'); setPaused(true); real!.seek(0); setView('bones'); selectBone(boneIndex('segment_2')); }
+    },
+    {
+      title: 'Drehpunkt',
+      text: () => 'Ein Knochen dreht sich um seinen Drehpunkt (Pivot). Die drei Achsen zeigen ihn am gewählten Oberschenkel leg_1_1: Rot X, Grün Y, Blau Z, wie in der Modelldatei. Zieh an der Zeitleiste: Der Unterschenkel tibia_1_1 geht mit, weil er die Drehung seines Elternknochens erbt und seine eigene obendrauf legt.',
+      apply: () => { setCompare('off'); setExplode(0); setView('material'); setAnim('walk'); setPaused(true); real!.seek(0.2); selectBone(boneIndex('leg_1_1')); setSpin(false); }
+    },
+    {
+      title: 'Schlüsselbilder',
+      text: () => {
+        const c = real!.info('walk')!;
+        const per = Math.round(c.rotationKeys / Math.max(1, c.animated.length));
+        return `Eine Animation ist eine Liste von Schlüsselbildern: Zeitpunkt und Drehung je Knochen. «Laufen» dauert ${c.length} s und enthält für ${c.animated.length} Knochen je ${per} Schlüsselbilder im Abstand von ${c.step} s. Dazwischen rechnet dieser Betrachter linear. «Bild vor» geht von Schlüsselbild zu Schlüsselbild; unter «Gewählter Knochen» stehen die Werte, die gerade gelten.`;
+      },
+      apply: () => { setCompare('off'); setExplode(0); setView('material'); setAnim('walk'); setPaused(true); real!.seek(0); selectBone(boneIndex('head')); }
+    },
+    {
+      title: 'Vergleichen',
+      text: () => 'Das blaue zweite Modell zeigt die Bindepose: das Modell ohne Animation. Davor steht ein Bild aus «Laufen», gewählt ist das Bein leg_0_1. Wo beide Modelle gleich stehen, verdeckt das Hauptmodell das blaue; sichtbar bleibt es dort, wo die Animation etwas bewegt hat. Die Zeile «Abweichung zum Vergleich» nennt den Unterschied in Grad. Unter «Vergleich» kannst du stattdessen eine gemerkte Pose oder eine zweite Animation einblenden.',
+      apply: () => { setExplode(0); setView('material'); setAnim('walk'); setPaused(true); real!.seek(0.2); selectBone(boneIndex('leg_0_1')); setCompare('bind'); setSpin(false); }
+    }
+  ];
+  function setTour(i: number) {
+    tour = i;
+    if (real && i >= 0) { TOUR[i].apply(); syncTimeline(); refreshLive(); }
+    if (real && i < 0) { setCompare('off'); setExplode(0); setPaused(false); }
+    refreshTour();
+  }
+  function refreshTour() {
+    const u = live();
+    if (!u?.tourTitle || !real) return;
+    const on = tour >= 0;
+    u.tourTitle.textContent = on ? `Schritt ${tour + 1} von ${TOUR.length}: ${TOUR[tour].title}` : 'In fünf Schritten durch das Modell';
+    u.tourText!.textContent = on ? TOUR[tour].text() : 'Würfel, Knochen, Drehpunkt, Schlüsselbilder, Vergleich: Jeder Schritt stellt den Inspektor so ein, dass du siehst, wovon der Text spricht. Du kannst jederzeit selbst weiterdrehen.';
+    u.tourPrev!.hidden = !on;
+    u.tourPrev!.disabled = tour <= 0;
+    u.tourNext!.textContent = !on ? 'Erklärung starten' : tour === TOUR.length - 1 ? 'Beenden' : 'Weiter';
+  }
+
+  // ---------- Anzeigen auffrischen ----------
+  const vec = (v: readonly number[], digits = 1) => v.map((n) => (Math.abs(n) < 0.5 * 10 ** -digits ? 0 : n).toFixed(digits)).join(' · ');
+  /** Schaltfläche und Zeitleiste an den Zustand des Modells angleichen */
+  function syncTimeline(moveSlider = true) {
+    const u = live();
+    if (!real || !u) return;
+    const clip = real.current ? real.info(real.current) : null;
+    if (u.play) { u.play.textContent = real.paused ? 'Abspielen' : 'Pause'; u.play.setAttribute('aria-pressed', String(!real.paused)); }
+    if (u.timeline && clip) {
+      u.timeline.max = String(clip.length);
+      if (moveSlider) u.timeline.value = String(real.time);
+      const frames = Math.round(clip.length / clip.step);
+      if (u.timelineOut) u.timelineOut.textContent = `Bild ${Math.round(real.time / clip.step)} von ${frames} · ${real.time.toFixed(3)} s${clip.loop ? ' · Schleife' : ''}`;
+    }
+  }
+  /** Marken unter der Zeitleiste: Schlüsselbilder des gewählten Knochens, sonst das Bildraster des Clips */
+  function refreshMarks() {
+    const u = live();
+    if (!real || !u?.marks || !real.current) return;
+    const clip = real.info(real.current)!;
+    const b = selectedBone >= 0 ? real.bones[selectedBone] : null;
+    let times: number[];
+    if (b) { const k = real.keyTimes(real.current, b.name); times = [...new Set([...k.rotation, ...k.position])]; }
+    else times = Array.from({ length: Math.round(clip.length / clip.step) + 1 }, (_, i) => i * clip.step);
+    u.marks.replaceChildren(...times.map((t) => { const m = el('span', 'key-mark'); m.style.left = `${(t / clip.length) * 100}%`; return m; }));
+    u.marksNote!.textContent = b
+      ? times.length ? `Marken: ${times.length} Schlüsselbilder von ${b.name} in «${ANIM_LABEL[anim]}».` : `${b.name} hat in «${ANIM_LABEL[anim]}» keine Schlüsselbilder; er bewegt sich höchstens mit seinem Elternknochen mit.`
+      : `Marken: Bildraster von «${ANIM_LABEL[anim]}», ${times.length - 1} Bilder zu ${clip.step} s.`;
+  }
+  function refreshTree() {
+    const u = live();
+    if (!real || !u?.rows) return;
+    const animated = new Set(real.current ? real.info(real.current)!.animated : []);
+    const sub = selectedBone >= 0 ? under(selectedBone) : null;
+    real.bones.forEach((b, i) => {
+      const row = u.rows![i];
+      let hidden = false;
+      for (let p = b.parent; p; p = p.parent) if (collapsed.has(p.index)) hidden = true;
+      row.hidden = hidden;
+      row.setAttribute('aria-selected', String(i === selectedBone));
+      if (b.children.length) row.setAttribute('aria-expanded', String(!collapsed.has(i)));
+      row.classList.toggle('is-under', !!sub?.has(i));
+      row.classList.toggle('is-animated', animated.has(b.name));
+      row.tabIndex = i === (selectedBone >= 0 ? selectedBone : 0) ? 0 : -1;
+    });
+  }
+  function refreshBone() {
+    const u = live();
+    if (!real || !u?.bone) return;
+    const b = selectedBone >= 0 ? real.bones[selectedBone] : null;
+    u.boneTitle!.textContent = b ? b.name : 'Kein Knochen gewählt';
+    if (!b) { for (const k of ['parent', 'kids', 'cubes', 'depth', 'pivot', 'rest', 'keys', 'rot', 'pos', 'diff']) u.bone(k, '–'); return; }
+    const sub = under(b.index);
+    const moved = [...sub].reduce((s, i) => s + real!.bones[i].meshes.length, b.meshes.length);
+    u.bone('parent', b.parent ? b.parent.name : 'keiner (Wurzel)');
+    u.bone('kids', b.children.length ? b.children.map((i) => real!.bones[i].name).join(', ') : 'keine');
+    u.bone('cubes', `${b.meshes.length} eigene · ${moved} mitbewegt`);
+    u.bone('depth', `${b.depth} (Wurzel = 0)`);
+    u.bone('pivot', vec(b.pivot));
+    u.bone('rest', vec(b.rotation));
+    const k = real.current ? real.keyTimes(real.current, b.name) : { rotation: [], position: [] };
+    u.bone('keys', `${k.rotation.length} Drehung · ${k.position.length} Verschiebung`);
+    refreshLive();
+  }
+  /** Werte, die sich mit jedem Bild ändern */
+  function refreshLive() {
+    const u = live();
+    if (!real || !u?.bone || selectedBone < 0) return;
+    const p = real.pose(selectedBone);
+    u.bone('rot', vec(p.rotation));
+    u.bone('pos', vec(p.position, 2));
+    if (ghost && compare !== 'off') { const g = ghost.pose(selectedBone); u.bone('diff', vec(p.rotation.map((v, i) => v - g.rotation[i]))); }
+    else u.bone('diff', 'kein Vergleich');
+  }
 
   const exhibit: Exhibit = {
     project,
@@ -207,9 +481,14 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       const p = phase;
       if (real) {
         real.update(dt * speed);
+        if (ghost && compare !== 'off') {
+          ghost.explode = real.explode;
+          ghost.paused = real.paused || compare === 'held';
+          ghost.update(dt * speed);
+        }
         if (bones.visible) syncBones();
-        // Zeitleiste mitführen, solange das Panel offen ist und die Animation läuft
-        if (active && timeline?.isConnected && !real.paused) syncTimeline();
+        // Zeitleiste und Messwerte mitführen, solange das Panel offen ist und die Animation läuft
+        if (active && !real.paused && live()) { syncTimeline(); refreshLive(); }
         return;
       }
       // Grundhaltung zurücksetzen
@@ -254,127 +533,236 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       if (bones.visible) syncBones();
     },
     buildControls(host) {
-      const rigNow = real;
-      segmented<Anim>(host, 'Animation', [
-        { value: 'idle', label: 'Ruhe' }, { value: 'walk', label: 'Laufen' }, { value: 'attack', label: 'Angriff' }
-      ], anim, (v) => { anim = v; phase = 0; real?.play(animName[v]); syncTimeline(); });
-      // Abspielen, Pause und Zeitleiste: nur mit dem geladenen Modell, der Würfel-Nachbau hat keine Schlüsselbilder
-      if (rigNow) {
-        const r = row(host);
-        playBtn = button(r, '', () => { rigNow.paused = !rigNow.paused; syncTimeline(); });
-        button(r, 'Ansicht zurücksetzen', () => {
-          turntable.rotation.y = 0; spin = false; spinCtl?.set('off');
-          env.resetView();
-        });
-        timeline = slider(host, 'Zeitleiste', 0, 1, 0.005, 0, (v) => { rigNow.paused = true; rigNow.seek(v); syncTimeline(false); }, (v) => `${v.toFixed(2)} s`);
-        timelineOut = timeline.parentElement?.querySelector('output') ?? null;
-        syncTimeline();
-        segmented<'front' | 'side' | 'back'>(host, 'Referenzansicht', [
-          { value: 'front', label: 'Vorne' }, { value: 'side', label: 'Seite' }, { value: 'back', label: 'Hinten' }
-        ], 'front', (v) => {
-          // Der Drehteller stellt das Modell in eine feste Lage; die Kamera bleibt, wo sie ist
-          spin = false; spinCtl?.set('off');
-          turntable.rotation.y = { front: 0, side: Math.PI / 2, back: Math.PI }[v];
-        });
-      }
-      segmented<View>(host, 'Ansicht', [
-        { value: 'material', label: 'Textur' }, { value: 'wire', label: 'Drahtgitter' }, { value: 'bones', label: 'Knochen' }
-      ], view, (v) => {
-        view = v;
-        for (const m of allMats) { m.wireframe = v === 'wire'; m.transparent = v === 'bones'; m.opacity = v === 'bones' ? 0.35 : 1; m.needsUpdate = true; }
-        bones.visible = v === 'bones';
-      });
-      spinCtl = segmented<'on' | 'off'>(host, 'Drehteller', [{ value: 'on', label: 'Dreht' }, { value: 'off', label: 'Steht' }], spin ? 'on' : 'off', (v) => { spin = v === 'on'; });
-      if (rigNow) {
-        // Knochenhierarchie aus der Geometriedatei; der gewählte Knochen wird in der Knochenansicht hervorgehoben
-        const g = group(host, 'Knochen');
-        const sel = el('select', 'select');
-        sel.setAttribute('aria-label', 'Knochen auswählen');
-        const depth = (b: { parent: unknown | null }): number => { let d = 0, p = b.parent as { parent: unknown | null } | null; while (p) { d++; p = p.parent as { parent: unknown | null } | null; } return d; };
-        const none = el('option', '', 'Kein Knochen gewählt'); none.value = ''; sel.append(none);
-        rigNow.bones.forEach((b, i) => { const o = el('option', '', `${'\u00a0\u00a0'.repeat(depth(b))}${b.name}`); o.value = String(i); sel.append(o); });
-        const info = el('p', 'tiny', 'Wähle einen Knochen: Seine Würfel leuchten in der Akzentfarbe, in der Ansicht «Knochen» auch sein Gelenk.');
-        sel.addEventListener('change', () => {
-          selectedBone = sel.value === '' ? -1 : Number(sel.value);
-          highlightBone();
-          const b = selectedBone >= 0 ? rigNow.bones[selectedBone] : null;
-          info.textContent = b
-            ? `${b.name}: Elternknochen ${b.parent ? b.parent.name : 'keiner (Wurzel)'}, ${rigNow.cubesOf(b.name)} Würfel, ${rigNow.bones.filter((x) => x.parent === b).length} Kindknochen.`
-            : 'Wähle einen Knochen: Seine Würfel leuchten in der Akzentfarbe, in der Ansicht «Knochen» auch sein Gelenk.';
-        });
-        g.append(sel, info);
-      }
-      slider(host, 'Tempo', 0.2, 2, 0.05, speed, (v) => { speed = v; }, (v) => `${v.toFixed(2)}×`);
-      note(host, real
-        ? `Modell aus einem UMR-Arbeitsstand: ${real.bones.length} Knochen, ${real.cubeCount} Würfel, ${real.clips.length} Animationen aus der GeckoLib-Datei (gezählt beim Laden). Gerendert mit einem eigenen Bedrock-Loader für Three.js, grösser als im Spiel; kann vom aktuellen Mod-Stand abweichen.`
-        : 'Das UMR-Modell lädt noch oder ist nicht verfügbar; zu sehen ist ein Würfel-Nachbau.');
-      if (real) note(host, real.unsupported.length
-        ? `Der Loader stellt nicht alles dar. Übersprungen: ${real.unsupported.join(', ')}.`
-        : 'Loader: Knochen mit Pivots, Würfel mit UV je Fläche, Rotations- und Positionsschlüssel, lineare Interpolation. Diese Dateien enthalten nichts, was er überspringen müsste. Molang-Ausdrücke würde er melden und nie ausführen.');
+      const wrap = el('div', 'insp-wrap');
+      host.append(wrap);
+      build(wrap);
+    },
+    key(e, down) {
+      if (!down || !real || e.ctrlKey || e.metaKey || e.altKey) return false;
+      if (e.key === ',') { step(-1); return true; }
+      if (e.key === '.') { step(1); return true; }
+      if (e.key === 'k' || e.key === 'K') { setPaused(!real.paused); return true; }
+      return false;
     }
   };
-  /** Schaltfläche und Zeitleiste an den Zustand des Modells angleichen */
-  function syncTimeline(moveSlider = true) {
-    if (!real) return;
-    const clip = real.current ? real.info(real.current) : null;
-    if (playBtn) { playBtn.textContent = real.paused ? 'Abspielen' : 'Pause'; playBtn.setAttribute('aria-pressed', String(!real.paused)); }
-    if (timeline && clip) {
-      timeline.max = String(clip.length);
-      if (moveSlider) timeline.value = String(real.time);
-      if (timelineOut) timelineOut.textContent = `${real.time.toFixed(2)} von ${clip.length.toFixed(2)} s${clip.loop ? ' · Schleife' : ''}`;
+
+  /** Ein Abschnitt des Inspektors mit Überschrift */
+  function section(host: HTMLElement, title: string, tag?: string): HTMLElement {
+    const s = el('section', 'insp');
+    const h = el('div', 'insp-head');
+    h.append(el('h4', 'insp-title', title));
+    if (tag) h.append(el('span', 'insp-tag', tag));
+    s.append(h);
+    host.append(s);
+    return s;
+  }
+
+  function build(wrap: HTMLElement) {
+    ui = { wrap };
+    const u = ui;
+    const r = real;
+    if (!r) {
+      // Solange das Modell lädt (oder falls es fehlt): der Würfel-Nachbau mit einfacher Steuerung
+      segmented<Anim>(wrap, 'Animation', [{ value: 'idle', label: 'Ruhe' }, { value: 'walk', label: 'Laufen' }, { value: 'attack', label: 'Angriff' }], anim, (v) => { anim = v; phase = 0; });
+      u.viewSeg = segmented<View>(wrap, 'Ansicht', [{ value: 'material', label: 'Textur' }, { value: 'wire', label: 'Drahtgitter' }, { value: 'bones', label: 'Knochen' }], view, (v) => { view = v; applyView(); });
+      u.spinSeg = segmented<'on' | 'off'>(wrap, 'Drehteller', [{ value: 'on', label: 'Dreht' }, { value: 'off', label: 'Steht' }], spin ? 'on' : 'off', (v) => { spin = v === 'on'; });
+      slider(wrap, 'Tempo', 0.2, 2, 0.05, speed, (v) => { speed = v; }, (v) => `${v.toFixed(2)}×`);
+      note(wrap, 'Das UMR-Modell lädt noch oder ist nicht verfügbar; zu sehen ist ein Würfel-Nachbau.');
+      return;
     }
-  }
-  /** Würfel, die direkt zu einem Knochen gehören (ohne die Würfel seiner Kindknochen) */
-  function cubesOfBone(index: number): THREE.Mesh[] {
-    if (!real) return [];
-    const boneGroups = new Set<THREE.Object3D>(real.bones.map((b) => b.group));
-    const out: THREE.Mesh[] = [];
-    const walk = (o: THREE.Object3D) => {
-      for (const c of o.children) {
-        if (boneGroups.has(c)) continue;
-        if ((c as THREE.Mesh).isMesh) out.push(c as THREE.Mesh);
-        else walk(c);
-      }
-    };
-    walk(real.bones[index].group);
-    return out;
-  }
-  function highlightBone() {
-    jointMeshes.forEach((m, i) => {
-      const on = i === selectedBone;
-      m.scale.setScalar(on ? 2.4 : 1);
-      const mat = m.material as THREE.MeshBasicMaterial;
-      if (on) mat.color.set(0xffb347).multiplyScalar(2.2); else mat.color.copy(jointMat.color);
+
+    // --- Geführte Erklärung
+    const guide = section(wrap, 'Erklärung', 'stellt den Inspektor ein');
+    guide.classList.add('insp-guide');
+    u.tourTitle = el('p', 'guide-title');
+    u.tourText = el('p', 'guide-text');
+    u.tourText.setAttribute('aria-live', 'polite');
+    const gr = el('div', 'ctl-row');
+    u.tourPrev = button(gr, 'Zurück', () => setTour(tour - 1));
+    u.tourNext = button(gr, '', () => setTour(tour >= TOUR.length - 1 ? -1 : tour + 1), 'primary');
+    guide.append(u.tourTitle, u.tourText, gr);
+
+    // --- Wiedergabe
+    const pb = section(wrap, 'Wiedergabe');
+    u.animSeg = segmented<Anim>(pb, 'Animation', [{ value: 'idle', label: 'Ruhe' }, { value: 'walk', label: 'Laufen' }, { value: 'attack', label: 'Angriff' }], anim, (v) => setAnim(v));
+    const tr = el('div', 'ctl-row transport');
+    pb.append(tr);
+    const back = button(tr, '◀ Bild', () => step(-1));
+    back.setAttribute('aria-label', 'Ein Bild zurück');
+    u.play = button(tr, '', () => setPaused(!r.paused));
+    const fwd = button(tr, 'Bild ▶', () => step(1));
+    fwd.setAttribute('aria-label', 'Ein Bild vor');
+    u.timeline = slider(pb, 'Zeitleiste', 0, 1, 0.001, 0, (v) => { r.paused = true; r.seek(v); syncTimeline(false); refreshLive(); }, (v) => `${v.toFixed(3)} s`);
+    u.timelineOut = u.timeline.parentElement?.querySelector('output') ?? null;
+    u.marks = el('div', 'key-marks');
+    u.marks.setAttribute('aria-hidden', 'true');
+    u.marksNote = el('p', 'tiny');
+    u.timeline.after(u.marks, u.marksNote);
+    slider(pb, 'Tempo', 0.1, 2, 0.05, speed, (v) => { speed = v; }, (v) => `${v.toFixed(2)}×`);
+    pb.append(el('p', 'tiny', 'Tasten im Raum: Komma und Punkt für Einzelbilder, K für Pause.'));
+
+    // --- Ansicht
+    const vw = section(wrap, 'Ansicht');
+    u.viewSeg = segmented<View>(vw, 'Darstellung', [{ value: 'material', label: 'Textur' }, { value: 'wire', label: 'Drahtgitter' }, { value: 'bones', label: 'Knochen' }], view, (v) => setView(v));
+    u.explode = slider(vw, 'Explosionsansicht', 0, 1, 0.01, r.explode, (v) => { r.explode = v; }, (v) => `${Math.round(v * 100)} %`);
+    segmented<'front' | 'side' | 'back'>(vw, 'Referenzansicht', [{ value: 'front', label: 'Vorne' }, { value: 'side', label: 'Seite' }, { value: 'back', label: 'Hinten' }], 'front', (v) => {
+      // Der Drehteller stellt das Modell in eine feste Lage; die Kamera bleibt, wo sie ist
+      setSpin(false);
+      turntable.rotation.y = { front: 0, side: Math.PI / 2, back: Math.PI }[v];
     });
-    // Auch die Würfel des Knochens färben: So sieht man in jeder Ansicht, welche Teile des Modells er bewegt
-    if (!real) return;
-    for (const m of tinted) m.material = real.material;
-    tinted = selectedBone >= 0 ? cubesOfBone(selectedBone) : [];
-    if (tinted.length) {
-      if (!tintMat) {
-        tintMat = real.material.clone();
-        tintMat.emissive.set(0xff9f57);
-        tintMat.emissiveIntensity = 0.55;
-        allMats.push(tintMat);
-      }
-      // Ansichtszustand (Drahtgitter, halbtransparent) vom Hauptmaterial übernehmen
-      tintMat.wireframe = real.material.wireframe; tintMat.transparent = real.material.transparent; tintMat.opacity = real.material.opacity;
-      for (const m of tinted) m.material = tintMat;
+    u.spinSeg = segmented<'on' | 'off'>(vw, 'Drehteller', [{ value: 'on', label: 'Dreht' }, { value: 'off', label: 'Steht' }], spin ? 'on' : 'off', (v) => { spin = v === 'on'; });
+    button(row(vw), 'Ansicht zurücksetzen', () => { turntable.rotation.y = 0; setSpin(false); setExplode(0); env.resetView(); });
+
+    // --- Vergleich
+    const cp = section(wrap, 'Vergleich', 'zweites Modell in Blau');
+    const sel = el('select', 'select insp-select');
+    sel.setAttribute('aria-label', 'Vergleich wählen');
+    const opt = (value: Compare, label: string) => { const o = el('option', '', label); o.value = value; sel.append(o); return o; };
+    opt('off', 'Aus');
+    opt('bind', 'Bindepose (ohne Animation)');
+    const heldOpt = opt('held', 'Gemerkte Pose');
+    heldOpt.disabled = !held;
+    (['idle', 'walk', 'attack'] as Anim[]).forEach((a) => opt(a, `Animation «${ANIM_LABEL[a]}»`));
+    sel.addEventListener('change', () => setCompare(sel.value as Compare));
+    u.compareSel = sel;
+    u.compareNote = el('p', 'tiny');
+    const cr = el('div', 'ctl-row');
+    button(cr, 'Diese Pose merken und vergleichen', () => {
+      held = { clip: anim, time: r.time };
+      heldOpt.disabled = false;
+      setCompare('held');
+    });
+    cp.append(sel, cr, u.compareNote);
+
+    // --- Knochenbaum
+    const tb = section(wrap, 'Knochenbaum', `${r.bones.length} Knochen`);
+    const tree = el('div', 'tree');
+    tree.setAttribute('role', 'tree');
+    tree.setAttribute('aria-label', 'Knochenhierarchie');
+    // Reihenfolge wie im Baum: Eltern vor Kindern, Geschwister in Dateireihenfolge
+    const order: number[] = [];
+    const visit = (i: number) => { order.push(i); r.bones[i].children.forEach(visit); };
+    r.bones.filter((b) => !b.parent).forEach((b) => visit(b.index));
+    const rows: HTMLElement[] = [];
+    for (const i of order) {
+      const b = r.bones[i];
+      const item = el('div', 'tree-row');
+      item.setAttribute('role', 'treeitem');
+      item.setAttribute('aria-level', String(b.depth + 1));
+      item.dataset.i = String(i);
+      item.style.setProperty('--depth', String(b.depth));
+      const twist = el('span', 'tree-twist');
+      twist.setAttribute('aria-hidden', 'true');
+      const meta = el('span', 'tree-meta', b.meshes.length ? `${b.meshes.length} W` : '');
+      const dot = el('span', 'tree-dot');
+      dot.title = 'im gewählten Clip animiert';
+      item.append(twist, el('span', 'tree-name', b.name), dot, meta);
+      item.setAttribute('aria-label', `${b.name}, ${b.meshes.length} Würfel${b.children.length ? `, ${b.children.length} Kindknochen` : ''}`);
+      rows[i] = item;
+      tree.append(item);
     }
+    u.rows = rows;
+    const visible = () => order.filter((i) => !rows[i].hidden);
+    const toggle = (i: number, open?: boolean) => {
+      if (!r.bones[i].children.length) return;
+      if (open ?? collapsed.has(i)) collapsed.delete(i); else collapsed.add(i);
+      refreshTree();
+    };
+    tree.addEventListener('click', (e) => {
+      const item = (e.target as HTMLElement).closest<HTMLElement>('.tree-row');
+      if (!item) return;
+      const i = Number(item.dataset.i);
+      if ((e.target as HTMLElement).classList.contains('tree-twist')) { toggle(i); return; }
+      selectBone(i === selectedBone ? -1 : i);
+      item.focus();
+    });
+    tree.addEventListener('keydown', (e) => {
+      const item = (e.target as HTMLElement).closest<HTMLElement>('.tree-row');
+      if (!item) return;
+      const i = Number(item.dataset.i);
+      const vis = visible();
+      const at = vis.indexOf(i);
+      const go = (to: number | undefined) => { if (to === undefined) return; rows.forEach((x, k) => (x.tabIndex = k === to ? 0 : -1)); rows[to].focus(); };
+      let used = true;
+      if (e.key === 'ArrowDown') go(vis[at + 1]);
+      else if (e.key === 'ArrowUp') go(vis[at - 1]);
+      else if (e.key === 'Home') go(vis[0]);
+      else if (e.key === 'End') go(vis[vis.length - 1]);
+      else if (e.key === 'ArrowRight') { if (collapsed.has(i)) toggle(i, true); else go(r.bones[i].children[0]); }
+      else if (e.key === 'ArrowLeft') { if (r.bones[i].children.length && !collapsed.has(i)) toggle(i, false); else go(r.bones[i].parent?.index); }
+      else if (e.key === 'Enter' || e.key === ' ') { selectBone(i === selectedBone ? -1 : i); rows[i].focus(); }
+      else used = false;
+      // Die Pfeiltasten gehören hier dem Baum, nicht dem Raumwechsel
+      if (used) { e.preventDefault(); e.stopPropagation(); }
+    });
+    tb.append(tree, el('p', 'tiny', 'Punkt: im gewählten Clip animiert. W: eigene Würfel. Pfeiltasten bewegen, Eingabe wählt.'));
+
+    // --- Gewählter Knochen
+    const bi = section(wrap, 'Gewählter Knochen');
+    u.boneTitle = el('p', 'insp-name');
+    bi.append(u.boneTitle);
+    u.bone = readouts(bi, [
+      { key: 'parent', label: 'Elternknochen' }, { key: 'depth', label: 'Stufe' },
+      { key: 'kids', label: 'Kindknochen' }, { key: 'cubes', label: 'Würfel' },
+      { key: 'pivot', label: 'Drehpunkt x · y · z (px)' }, { key: 'rest', label: 'Ruhedrehung (°)' },
+      { key: 'rot', label: 'Drehung jetzt (°)' }, { key: 'pos', label: 'Verschiebung jetzt (px)' },
+      { key: 'keys', label: 'Schlüsselbilder im Clip' }, { key: 'diff', label: 'Abweichung zum Vergleich (°)' }
+    ]);
+    bi.append(el('p', 'tiny', 'Drehpunkt und Ruhedrehung stehen so in der Geometriedatei. «Jetzt» ist, was die Animation in diesem Bild dazugibt.'));
+
+    // --- Modell
+    const mi = section(wrap, 'Modell', 'beim Laden gezählt');
+    const levels = Math.max(...r.bones.map((b) => b.depth)) + 1;
+    readouts(mi, [
+      { key: 'b', label: 'Knochen', value: String(r.bones.length) }, { key: 'c', label: 'Würfel', value: String(r.cubeCount) },
+      { key: 't', label: 'Textur', value: `${r.textureSize[0]} × ${r.textureSize[1]} px` }, { key: 'l', label: 'Hierarchiestufen', value: String(levels) }
+    ]);
+    const clips = el('table', 'insp-table');
+    const head = el('tr');
+    ['Clip', 'Länge', 'Bilder', 'Knochen', 'Schlüssel'].forEach((h) => { const th = el('th', '', h); th.scope = 'col'; head.append(th); });
+    clips.append(head);
+    for (const name of r.clips) {
+      const c = r.info(name)!;
+      const rowEl = el('tr');
+      const th = el('th', '', `${ANIM_LABEL[name as Anim] ?? name}${c.loop ? ' ↻' : ''}`);
+      th.scope = 'row';
+      rowEl.append(th, el('td', '', `${c.length} s`), el('td', '', String(Math.round(c.length / c.step))), el('td', '', String(c.animated.length)), el('td', '', String(c.rotationKeys + c.positionKeys)));
+      clips.append(rowEl);
+    }
+    mi.append(clips, el('p', 'tiny', '↻ = Schleife. Bilder: Länge geteilt durch den kleinsten Abstand zweier Schlüsselbilder.'));
+    note(mi, 'Modell aus einem UMR-Arbeitsstand, gerendert mit einem eigenen Bedrock-Loader für Three.js, grösser als im Spiel; kann vom aktuellen Mod-Stand abweichen.');
+    note(mi, r.unsupported.length
+      ? `Der Loader stellt nicht alles dar. Übersprungen: ${r.unsupported.join(', ')}.`
+      : 'Loader: Knochen mit Pivots, Würfel mit UV je Fläche, Rotations- und Positionsschlüssel, lineare Interpolation. Diese Dateien enthalten nichts, was er überspringen müsste. Molang-Ausdrücke würde er melden und nie ausführen.');
+
+    building = true;
+    setCompare(compare);
+    refreshTour(); refreshTree(); refreshBone(); refreshMarks(); syncTimeline();
+    building = false;
   }
+
+  const va = new THREE.Vector3();
   function syncBones() {
-        turntable.updateMatrixWorld(true);
-        joints.forEach((j, i) => {
-          j.getWorldPosition(tmp);
-          turntable.worldToLocal(tmp);
-          jointMeshes[i].position.copy(tmp);
-        });
-        const arr = lineGeo.attributes.position.array as Float32Array;
-        pairs.forEach(([a, b], i) => {
-          a.getWorldPosition(tmp); turntable.worldToLocal(tmp); arr.set([tmp.x, tmp.y, tmp.z], i * 6);
-          b.getWorldPosition(tmp); turntable.worldToLocal(tmp); arr.set([tmp.x, tmp.y, tmp.z], i * 6 + 3);
-        });
-        lineGeo.attributes.position.needsUpdate = true;
+    turntable.updateMatrixWorld(true);
+    joints.forEach((j, i) => {
+      j.getWorldPosition(tmp);
+      turntable.worldToLocal(tmp);
+      jointMeshes[i].position.copy(tmp);
+    });
+    const arr = lineGeo.attributes.position.array as Float32Array;
+    const sel = selGeo.attributes.position.array as Float32Array;
+    const chosen = real && selectedBone >= 0 ? joints[selectedBone] : null;
+    let n = 0;
+    pairs.forEach(([a, b], i) => {
+      a.getWorldPosition(tmp); turntable.worldToLocal(tmp);
+      b.getWorldPosition(va); turntable.worldToLocal(va);
+      arr.set([tmp.x, tmp.y, tmp.z, va.x, va.y, va.z], i * 6);
+      // Verbindungen des gewählten Knochens zu Eltern und Kindern in der Akzentfarbe
+      if (chosen && (a === chosen || b === chosen)) { sel.set([tmp.x, tmp.y, tmp.z, va.x, va.y, va.z], n * 6); n++; }
+    });
+    lineGeo.attributes.position.needsUpdate = true;
+    selGeo.attributes.position.needsUpdate = true;
+    selGeo.setDrawRange(0, n * 2);
   }
   return exhibit;
 }

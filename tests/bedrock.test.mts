@@ -1,7 +1,8 @@
 // Prüft, dass der Modell-Loader Dateiinhalte nur als Daten liest. Ausführen: npm test
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseKeys } from '../src/exhibits/bedrock.ts';
+import * as THREE from 'three';
+import { buildRig, parseKeys, type AnimFile, type GeoFile } from '../src/exhibits/bedrock.ts';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name); };
@@ -40,5 +41,80 @@ t('die ausgelieferte UMR-Animationsdatei enthält nichts, was der Loader übersp
   }
   assert.ok(tracks > 0);
   assert.deepEqual([...issues], []);
+});
+
+// ---- Modell aus den ausgelieferten Dateien bauen (ohne Netz, ohne Textur)
+const read = (name: string) => JSON.parse(readFileSync(new URL(`../public/models/umr/${name}`, import.meta.url), 'utf-8'));
+const geoFile = read('silverfish_v07.geo.json') as GeoFile;
+const animFile = read('silverfish_v08.animation.json') as AnimFile;
+const make = () => buildRig(geoFile, animFile, new THREE.MeshStandardMaterial());
+const near = (a: number, b: number, eps = 1e-4) => assert.ok(Math.abs(a - b) < eps, `${a} ≠ ${b}`);
+
+t('Struktur: 23 Knochen, 69 Würfel, eine Wurzel, Kinder und Stufen stimmen mit der Datei überein', () => {
+  const rig = make();
+  assert.equal(rig.bones.length, 23);
+  assert.equal(rig.cubeCount, 69);
+  assert.deepEqual(rig.textureSize, [256, 128]);
+  assert.deepEqual(rig.bones.filter((b) => !b.parent).map((b) => b.name), ['root']);
+  assert.equal(rig.bones.reduce((s, b) => s + b.meshes.length, 0), 69);
+  const seg2 = rig.bones.find((b) => b.name === 'segment_2')!;
+  assert.deepEqual(seg2.children.map((i) => rig.bones[i].name).sort(), ['leg_2_-1', 'leg_2_1', 'segment_3']);
+  assert.equal(seg2.depth, 3);
+  assert.deepEqual(seg2.pivot, [0, 4.4, -0.4]);
+  for (const b of rig.bones) for (const c of b.children) assert.equal(rig.bones[c].parent, b);
+});
+t('Clip-Angaben: Länge, Schleife, Bildraster und Schlüsselzahl aus der Datei', () => {
+  const rig = make();
+  const walk = rig.info('walk')!, idle = rig.info('idle')!, attack = rig.info('attack')!;
+  assert.deepEqual([walk.length, walk.loop, walk.step, walk.animated.length, walk.rotationKeys, walk.positionKeys], [0.8, true, 0.025, 17, 17 * 33, 0]);
+  assert.deepEqual([idle.length, idle.loop, idle.step, idle.animated.length], [2, true, 0.125, 7]);
+  assert.deepEqual([attack.length, attack.loop, attack.step, attack.animated.length], [0.6, false, 0.025, 4]);
+  assert.equal(rig.keyTimes('walk', 'head').rotation.length, 33);
+  assert.deepEqual(rig.keyTimes('walk', 'root'), { rotation: [], position: [] });
+});
+t('Pose: liefert genau den Schlüsselwert der Datei, Bindepose liefert null', () => {
+  const rig = make();
+  const head = rig.bones.find((b) => b.name === 'head')!;
+  rig.play('walk');
+  rig.paused = true;
+  rig.seek(0.1);
+  const raw = (animFile.animations['animation.corrupted_silverfish.walk'].bones!.head.rotation as Record<string, unknown>)['0.1'];
+  const want = (Array.isArray(raw) ? raw : (raw as { vector: number[] }).vector) as number[];
+  rig.pose(head.index).rotation.forEach((v, i) => near(v, want[i]));
+  rig.play(null);
+  assert.equal(rig.current, null);
+  assert.deepEqual(rig.pose(head.index), { rotation: [0, 0, 0], position: [0, 0, 0] });
+  for (const b of rig.bones) { near(b.group.position.distanceTo(b.restPos), 0); near(b.group.rotation.x, b.restRot.x); }
+});
+t('Einzelbild: geht im Raster, hält an, Schleifen laufen um, andere Clips enden am Rand', () => {
+  const rig = make();
+  rig.play('walk');
+  rig.step(1); near(rig.time, 0.025); assert.equal(rig.paused, true);
+  rig.step(3); near(rig.time, 0.1);
+  rig.step(-5); near(rig.time, 0.775);
+  rig.step(1); near(rig.time, 0);
+  rig.update(1); near(rig.time, 0);
+  rig.play('attack');
+  rig.step(-1); near(rig.time, 0);
+  rig.step(500); near(rig.time, 0.6);
+  rig.seek(0.6); near(rig.time, 0.6);
+});
+t('Explosionsansicht: bei 0 unverändert, bei 1 rücken Würfel auseinander, zurück auf 0 ist exakt die Ruhelage', () => {
+  const rig = make();
+  const spread = () => {
+    rig.root.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const v = new THREE.Vector3();
+    for (const b of rig.bones) for (const m of b.meshes) box.expandByPoint(m.getWorldPosition(v));
+    return box.getSize(new THREE.Vector3()).length();
+  };
+  rig.update(0);
+  const closed = spread();
+  rig.explode = 1; rig.update(0);
+  assert.ok(spread() > closed * 1.5, 'Teile rücken deutlich auseinander');
+  rig.explode = 5; assert.equal(rig.explode, 1);
+  rig.explode = 0; rig.update(0);
+  near(spread(), closed, 1e-9);
+  for (const b of rig.bones) near(b.group.position.distanceTo(b.restPos), 0, 1e-12);
 });
 console.log(`${n} Prüfungen bestanden`);
