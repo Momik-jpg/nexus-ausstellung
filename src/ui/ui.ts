@@ -205,7 +205,7 @@ export class UI {
       'GitHub-Daten kommen live aus der öffentlichen API, ohne Anmeldung: höchstens 60 Anfragen pro Stunde, 10 Minuten zwischengespeichert. Ein Repository ist nur für UMR hinterlegt.',
       'Die Lichtschächte sind eine Shader-Näherung, kein echtes volumetrisches Raymarching. Die Bodenspiegelung (ab Stufe Hoch) ist ein planarer Spiegel unter halbtransparentem Estrich.',
       'Agenten, Server-Hardware und Arbeitsdauern sind simuliert. Countdown, Versionstresor, ML-Training, Benchmark und Minispiel rechnen echt, aber nur lokal im Browser.',
-      'Beton, Estrich, Holzboden, Eichenlamellen und Schiefer sind fotogescannte Texturen von Poly Haven (CC0) als WebP, nicht als KTX2. Teppiche, Pflanzen, Halle und Exponate entstehen im Code. Farben und Stimmung der Räume sind Gestaltung für NEXUS.',
+      'Putz, Holzboden, Eichenlamellen und Schiefer sind fotogescannte Texturen von Poly Haven (CC0) als WebP, nicht als KTX2. Die Pflanzen sind gescannte 3D-Modelle von Poly Haven (CC0). Teppiche, Halle und Exponate entstehen im Code. Farben und Stimmung der Räume sind Gestaltung für NEXUS.',
       'Ausnahme ist UMR: Geometrie (V07), Textur (V06) und Animationen (V08) werden als Projektdateien aus einem UMR-Arbeitsstand geladen. Sie können vom aktuellen Stand der Mod abweichen.'
     ];
     const ul = el('ul');

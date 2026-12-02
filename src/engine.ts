@@ -86,7 +86,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.2;
+  renderer.toneMappingExposure = 1.02;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
@@ -198,7 +198,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     composer.renderTarget2.samples = settings.msaa;
     composer.renderTarget1.dispose();
     composer.renderTarget2.dispose();
-    finalPass.uniforms.uGrain.value = 0.045;
+    // Filmkorn zurückhaltend: stärker wirkt es wie Bildrauschen
+    finalPass.uniforms.uGrain.value = 0.02;
     hall.bays.forEach((b) => b.exhibit?.setTier?.(settings));
     resize();
     ui.setTier(t, quality.mode);

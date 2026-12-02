@@ -39,9 +39,9 @@ export function settingsFor(tier: Tier): TierSettings {
     case 'low':
       return { tier, maxDpr: 1, pixelBudget: 0.92e6, postprocessing: false, msaa: 0, shadows: false, shadowMapSize: 512, bloom: false, reflections: false, transmission: false, shafts: false, hallShafts: false, exhibitRadius: 24, particles: 0, ao: false, targetFps: 30 };
     case 'medium':
-      return { tier, maxDpr: 1.25, pixelBudget: 1.6e6, postprocessing: true, msaa: 0, shadows: true, shadowMapSize: 1024, bloom: true, reflections: false, transmission: false, shafts: true, hallShafts: false, exhibitRadius: 28, particles: 400, ao: false, targetFps: 50 };
+      return { tier, maxDpr: 1.25, pixelBudget: 2.3e6, postprocessing: true, msaa: 0, shadows: true, shadowMapSize: 1024, bloom: true, reflections: false, transmission: false, shafts: true, hallShafts: false, exhibitRadius: 28, particles: 400, ao: false, targetFps: 50 };
     case 'high':
-      return { tier, maxDpr: 1.5, pixelBudget: 2.8e6, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 2048, bloom: true, reflections: false, transmission: true, shafts: true, hallShafts: true, exhibitRadius: 52, particles: 1400, ao: true, targetFps: 50 };
+      return { tier, maxDpr: 1.5, pixelBudget: 5.2e6, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 2048, bloom: true, reflections: false, transmission: true, shafts: true, hallShafts: true, exhibitRadius: 52, particles: 1400, ao: true, targetFps: 50 };
     case 'ultra':
       return { tier, maxDpr: 2, pixelBudget: 8.3e6, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 4096, bloom: true, reflections: true, transmission: true, shafts: true, hallShafts: true, exhibitRadius: 52, particles: 2400, ao: true, targetFps: 50 };
   }
@@ -51,7 +51,7 @@ export function settingsFor(tier: Tier): TierSettings {
 export function pixelRatioFor(s: TierSettings, w: number, h: number, resScale: number): number {
   const dpr = window.devicePixelRatio || 1;
   const byBudget = Math.sqrt(s.pixelBudget / Math.max(1, w * h));
-  return Math.max(0.35, Math.min(dpr, s.maxDpr, byBudget) * resScale);
+  return Math.max(0.5, Math.min(dpr, s.maxDpr, byBudget) * resScale);
 }
 
 export function isTouchDevice(): boolean {
@@ -87,6 +87,9 @@ export interface FrameStats {
   stutters: number;
   resScale: number;
 }
+
+/** Kleinste interne Auflösung der dynamischen Anpassung */
+export const MIN_RES = 0.8;
 
 /** Misst rohe Frame-Zeiten und steuert Auflösung und Stufe. */
 export class AdaptiveQuality {
@@ -139,7 +142,8 @@ export class AdaptiveQuality {
   }
 
   private setRes(v: number) {
-    const r = Math.round(Math.min(1, Math.max(0.6, v)) * 100) / 100;
+    // Nie unter 80 %: darunter wirkt das Bild sichtbar verpixelt; dann lieber die Stufe senken
+    const r = Math.round(Math.min(1, Math.max(MIN_RES, v)) * 100) / 100;
     if (r === this.resScale) return;
     this.resScale = r;
     this.onResolution(r);
@@ -172,13 +176,13 @@ export class AdaptiveQuality {
     this.slowStreak = slow ? this.slowStreak + 1 : 0;
     this.fastStreak = fast ? this.fastStreak + 1 : 0;
 
-    // Manuell gewählte Stufe: Effekte bleiben fest, nur die interne Auflösung passt sich bei Überlast an (0,6 bis 1,0)
+    // Manuell gewählte Stufe: Effekte bleiben fest, nur die interne Auflösung passt sich bei Überlast an (0,8 bis 1,0)
     if (this.mode !== 'auto') {
-      if (fps < target * 0.6 && this.resScale > 0.6) {
+      if (fps < target * 0.6 && this.resScale > MIN_RES) {
         this.slowStreak = 0;
-        this.setRes(this.resScale - 0.2);
+        this.setRes(this.resScale - 0.1);
         this.cooldown = 1;
-      } else if (this.slowStreak >= 2 && this.resScale > 0.6) {
+      } else if (this.slowStreak >= 2 && this.resScale > MIN_RES) {
         this.slowStreak = 0;
         this.setRes(this.resScale - 0.1);
         this.cooldown = 1;
@@ -203,11 +207,11 @@ export class AdaptiveQuality {
     if (this.slowStreak >= 2) {
       this.slowStreak = 0;
       this.cooldown = 1;
-      if (this.resScale > 0.65) {
+      if (this.resScale > MIN_RES + 0.05) {
         this.setRes(this.resScale - 0.1);
       } else if (i > 0) {
         this.dropped = true;
-        this.setRes(0.85);
+        this.setRes(0.9);
         this.applyTier(TIERS[i - 1]);
         this.cooldown = 2;
       } else if (++this.lowStreak >= 3 && !this.suggestedLite) {

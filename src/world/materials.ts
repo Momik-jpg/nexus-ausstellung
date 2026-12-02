@@ -36,60 +36,6 @@ function toTexture(c: HTMLCanvasElement | ImageBitmap, srgb: boolean, anisotropy
 }
 
 /**
- * Legt Schalungsfugen und Ankerlöcher über den Scan. Eine Kachel = 3.6 × 3.6 m,
- * Paneele 1.8 × 0.9 m wie bei Sichtbeton üblich.
- */
-function formwork(img: ImageBitmap, kind: 'color' | 'rough', dark: boolean): HTMLCanvasElement {
-  const s = img.width;
-  const c = document.createElement('canvas');
-  c.width = c.height = s;
-  const g = c.getContext('2d')!;
-  if (kind === 'color' && dark) g.filter = 'brightness(0.55) contrast(1.05)';
-  else if (kind === 'color') g.filter = 'brightness(0.8) saturate(0.3) contrast(1.12)';
-  g.drawImage(img, 0, 0);
-  g.filter = 'none';
-  const pw = s / 2, ph = s / 4;
-  const line = Math.max(1, s / 1024);
-  // Fugen: dunkler und rauer
-  g.fillStyle = kind === 'color' ? 'rgba(20,18,16,0.3)' : 'rgba(255,255,255,0.35)';
-  for (let i = 0; i <= 2; i++) g.fillRect(i * pw - line, 0, line * 2, s);
-  for (let j = 0; j <= 4; j++) g.fillRect(0, j * ph - line, s, line * 2);
-  // Ankerlöcher: sechs pro Paneel
-  const r = s * 0.0038;
-  for (let px = 0; px < 2; px++) for (let py = 0; py < 4; py++) {
-    for (const fx of [1 / 6, 1 / 2, 5 / 6]) for (const fy of [1 / 4, 3 / 4]) {
-      const x = px * pw + fx * pw, y = py * ph + fy * ph;
-      const grd = g.createRadialGradient(x, y, 0, x, y, r * 1.8);
-      if (kind === 'color') {
-        grd.addColorStop(0, 'rgba(12,11,10,0.7)'); grd.addColorStop(0.45, 'rgba(24,22,20,0.38)'); grd.addColorStop(1, 'rgba(30,28,26,0)');
-      } else {
-        grd.addColorStop(0, 'rgba(255,255,255,0.9)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
-      }
-      g.fillStyle = grd;
-      g.beginPath(); g.arc(x, y, r * 1.8, 0, Math.PI * 2); g.fill();
-    }
-  }
-  return c;
-}
-
-/** Fugen im Estrich alle 6 m; der Scan bekommt einen polierten, dunkleren Ton */
-function polishedFloor(img: ImageBitmap, kind: 'color' | 'rough'): HTMLCanvasElement {
-  const s = img.width;
-  const c = document.createElement('canvas');
-  c.width = c.height = s;
-  const g = c.getContext('2d')!;
-  // Rauheit des Scans stark absenken: polierter Estrich glänzt, behält aber die Wolken
-  g.filter = kind === 'color' ? 'brightness(0.46) saturate(0.35) contrast(1.08)' : 'brightness(0.42) contrast(1.25)';
-  g.drawImage(img, 0, 0);
-  g.filter = 'none';
-  const line = Math.max(1.5, s / 700);
-  g.fillStyle = kind === 'color' ? 'rgba(8,8,8,0.55)' : 'rgba(255,255,255,0.7)';
-  g.fillRect(0, 0, s, line);
-  g.fillRect(0, 0, line, s);
-  return c;
-}
-
-/**
  * Grossräumige Variation in Weltkoordinaten: Kachelwiederholung bricht auf, Wände dunkeln
  * zum Boden hin nach (Schmutz, Feuchte) wie echter Beton.
  */
@@ -126,17 +72,20 @@ export async function createMaterials(texSize: number, small: boolean, anisotrop
   let darkMap: THREE.Texture, darkRough: THREE.Texture;
   let floorMap: THREE.Texture, floorRough: THREE.Texture, floorNormal: THREE.Texture;
   try {
+    // Wände: heller Putz. Boden: Holz. (Beton und Estrich bleiben nur als Ersatz, falls die Dateien fehlen.)
     const [wc, wr, wn, fc, fr, fn] = await Promise.all(
-      ['wall_color', 'wall_rough', 'wall_normal', 'floor_color', 'floor_rough', 'floor_normal'].map((n) => loadBitmap(`${base}${n}_${tag}.webp`))
+      ['plaster_color', 'plaster_rough', 'plaster_normal', 'wood_color', 'wood_rough', 'wood_normal'].map((n) => loadBitmap(`${base}${n}_${tag}.webp`))
     );
-    wallMap = toTexture(formwork(wc, 'color', false), true, anisotropy);
-    wallRough = toTexture(formwork(wr, 'rough', false), false, anisotropy);
+    wallMap = toTexture(wc, true, anisotropy);
+    wallRough = toTexture(wr, false, anisotropy);
     wallNormal = toTexture(wn, false, anisotropy);
-    darkMap = toTexture(formwork(wc, 'color', true), true, anisotropy);
+    darkMap = wallMap;
     darkRough = wallRough;
-    floorMap = toTexture(polishedFloor(fc, 'color'), true, anisotropy);
-    floorRough = toTexture(polishedFloor(fr, 'rough'), false, anisotropy);
+    floorMap = toTexture(fc, true, anisotropy);
+    floorRough = toTexture(fr, false, anisotropy);
     floorNormal = toTexture(fn, false, anisotropy);
+    // Dielen laufen längs durch die Halle
+    for (const t of [floorMap, floorRough, floorNormal]) t.rotation = Math.PI / 2;
   } catch (e) {
     // Offline oder Datei fehlt: prozedurale Oberflächen statt leerer Wände
     console.warn('Texturen nicht geladen, prozedural weiter', e);
@@ -152,21 +101,28 @@ export async function createMaterials(texSize: number, small: boolean, anisotrop
   // Scans werden ohne flipY hochgeladen, dadurch kippt die V-Achse: grünen Normalenkanal spiegeln
   const ny = source === 'scan' ? -1 : 1;
 
+  const scan = source === 'scan';
+  // Die Namen «concrete» und «floor» stammen aus der ersten Fassung; mit Scans sind es warmer Putz und Holz.
+  // Der Putz-Scan ist mittelgrau; die Farbe hellt ihn zu einem warmen Weiss auf.
   const concrete = new THREE.MeshStandardMaterial({
     map: wallMap, roughnessMap: wallRough, normalMap: wallNormal,
-    normalScale: new THREE.Vector2(1.1, 1.1 * ny), roughness: 1, metalness: 0
+    color: scan ? new THREE.Color(1.42, 1.34, 1.22) : 0xffffff,
+    normalScale: new THREE.Vector2(scan ? 0.7 : 1.1, (scan ? 0.7 : 1.1) * ny), roughness: 1, metalness: 0
   });
-  addMacroVariation(concrete, 0.22, true);
+  addMacroVariation(concrete, scan ? 0.08 : 0.22, true);
+  // Sockel und dunkle Bauteile: derselbe Putz in dunklem, warmem Grau
   const concreteDark = new THREE.MeshStandardMaterial({
     map: darkMap, roughnessMap: darkRough, normalMap: wallNormal,
+    color: scan ? new THREE.Color(0.62, 0.57, 0.52) : 0xffffff,
     normalScale: new THREE.Vector2(0.8, 0.8 * ny), roughness: 0.95, metalness: 0
   });
-  addMacroVariation(concreteDark, 0.12, false);
+  addMacroVariation(concreteDark, scan ? 0.06 : 0.12, false);
   const floor = new THREE.MeshStandardMaterial({
     map: floorMap, roughnessMap: floorRough, normalMap: floorNormal,
-    normalScale: new THREE.Vector2(0.35, 0.35 * ny), roughness: 1, metalness: 0, envMapIntensity: 1.25
+    color: scan ? new THREE.Color(0.8, 0.74, 0.68) : 0xffffff,
+    normalScale: new THREE.Vector2(scan ? 0.6 : 0.35, (scan ? 0.6 : 0.35) * ny), roughness: 1, metalness: 0, envMapIntensity: scan ? 0.9 : 1.25
   });
-  addMacroVariation(floor, 0.18, false);
+  addMacroVariation(floor, scan ? 0.06 : 0.18, false);
   const metal = new THREE.MeshPhysicalMaterial({
     color: 0xaeb2b7, metalness: 1, roughness: 1, roughnessMap: brushed,
     anisotropy: 0.6, anisotropyRotation: 0

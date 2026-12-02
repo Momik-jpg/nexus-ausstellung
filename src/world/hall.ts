@@ -113,12 +113,12 @@ function floorMark(p: Project, accent: string, mood: string): THREE.CanvasTextur
   g.fillRect(x, 60, 6, 190);
   g.font = '500 44px "IBM Plex Mono"';
   g.fillText(mood.toUpperCase(), x + 34, 112);
-  g.fillStyle = 'rgba(243,243,239,0.85)';
+  g.fillStyle = 'rgba(28,24,20,0.9)';
   let size = 64;
   g.font = `600 ${size}px "IBM Plex Sans"`;
   while (g.measureText(p.name).width > 1000 - x - 34 && size > 34) { size -= 2; g.font = `600 ${size}px "IBM Plex Sans"`; }
   g.fillText(p.name, x + 34, 190);
-  g.fillStyle = 'rgba(243,243,239,0.55)';
+  g.fillStyle = 'rgba(28,24,20,0.62)';
   g.font = '400 34px "IBM Plex Mono"';
   g.fillText(p.room.toUpperCase(), x + 34, 244);
   const t = new THREE.CanvasTexture(c);
@@ -227,7 +227,9 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   const floorLen = floorZ0 - floorZ1;
   const floorGeo = new THREE.PlaneGeometry(floorW, floorLen);
   const fuv = floorGeo.attributes.uv as THREE.BufferAttribute;
-  for (let i = 0; i < fuv.count; i++) fuv.setXY(i, fuv.getX(i) * floorW / 6, fuv.getY(i) * floorLen / 6);
+  // Kachelgrösse des Bodens: Holzdielen 2,6 m je Textur, der Estrich-Ersatz 6 m
+  const floorTile = mats.source === 'scan' ? 2.6 : 6;
+  for (let i = 0; i < fuv.count; i++) fuv.setXY(i, fuv.getX(i) * floorW / floorTile, fuv.getY(i) * floorLen / floorTile);
   const floor = new THREE.Mesh(floorGeo, mats.floor);
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(0, 0, (floorZ0 + floorZ1) / 2);
@@ -535,12 +537,12 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     const sill = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.012, 0.05), sillMat);
     highlights.push({ sign: signMat, sill: sillMat, base: sillColor, level: 0 });
     // Farbiger Lichtfleck und Bodenmarke im Gang vor dem Raum
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(11, 5.4), new THREE.MeshBasicMaterial({ map: poolTex, color: themeColor.clone().multiplyScalar(p.darkRoom ? 0.1 : 0.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(11, 5.4), new THREE.MeshBasicMaterial({ map: poolTex, color: themeColor.clone().multiplyScalar(p.darkRoom ? 0.1 : 0.3), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
     pool.rotation.x = -Math.PI / 2;
     pool.position.set(0, 0.006, 1.7);
     pool.renderOrder = 3;
     bay.add(pool);
-    const mark = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.375), new THREE.MeshBasicMaterial({ map: floorMark(p, themeHex, theme.mood), transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    const mark = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.375), new THREE.MeshBasicMaterial({ map: floorMark(p, `#${themeColor.clone().multiplyScalar(0.5).getHexString()}`, theme.mood), transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     mark.rotation.x = -Math.PI / 2;
     mark.position.set(0, 0.007, 1.5);
     mark.renderOrder = 4;
