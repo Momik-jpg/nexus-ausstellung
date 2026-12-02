@@ -1,5 +1,12 @@
 # Veröffentlichungen
 
+## 2. Dezember 2026 (10) · Mindestschärfe auf allen Bildschirmgrössen
+
+- **Quellstand:** Commit `539df95ed647703056a30f482f08fa4b218d8b5b`. **Deployment:** `https://nexus-94fhbe8e2-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
+- **Rückweg:** `npx vercel@latest rollback nexus-4zkiuqah5-momik.vercel.app --scope momik` (Commit `7f274ce`). Nicht ausgeführt.
+- **Geprüft:** `npm run build` mit 15 + 4 + 6 + 7 Prüfungen; Engine-Datei live bytegleich mit dem lokalen Build, Zoom-Regel im ausgelieferten CSS. Im Dev-Server bei 3840 × 2160: Zeichenpuffer 3840 × 2160, Oberfläche 1,5-fach, vollständig im Bild. Bei 5000 × 5000: Projektansicht 62 % der Breite, kein seitliches Scrollen.
+- **Nicht geprüft:** 3D-Szene bei 5000 × 5000 (Testfenster schafft die Grösse nicht), Bildraten bei hohen Auflösungen, echte Geräte.
+
 ## 2. Dezember 2026 (9) · Türrahmen, 2K-Texturen, Kantenglättung
 
 - **Quellstand:** Commit `7f274ce02c118a468617914c9e02856e7a8af0f9`. **Deployment:** `https://nexus-4zkiuqah5-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
