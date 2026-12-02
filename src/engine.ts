@@ -106,14 +106,17 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   await loadFonts(1200);
   ui.setLoading('Oberflächen werden geladen');
   await nextFrame();
-  const small = isTouchDevice() || quality.tier === 'low';
-  const mats = await createMaterials(small ? 512 : 1024, small, Math.min(small ? 4 : 8, renderer.capabilities.getMaxAnisotropy()));
+  // Kleine Texturen nur auf Stufe Niedrig und auf Touch-Geräten mit Stufe Mittel; wer Hoch oder Ultra wählt, bekommt die grossen
+  const small = quality.tier === 'low' || (isTouchDevice() && quality.tier === 'medium');
+  // Schräg gesehene Böden und Wände bleiben mit hoher anisotroper Filterung scharf
+  const aniso = Math.min(small ? 4 : 16, renderer.capabilities.getMaxAnisotropy());
+  const mats = await createMaterials(small ? 512 : 1024, small, aniso);
 
   ui.setLoading('Halle wird gebaut');
   await nextFrame();
   const env: ExhibitEnv = { renderer, camera, mats, settings: () => settings, toast: (m) => ui.toast(m) };
-  configureScans(small, Math.min(small ? 4 : 8, renderer.capabilities.getMaxAnisotropy()));
-  const hall = buildHall(PROJECTS, mats, settings, Math.min(small ? 4 : 8, renderer.capabilities.getMaxAnisotropy()));
+  configureScans(small, aniso);
+  const hall = buildHall(PROJECTS, mats, settings, aniso);
   scene.add(hall.group);
 
   // Lichtpool: wenige Spots, die den nächstgelegenen gebauten Räumen zugeteilt werden (konstante Shaderkosten)

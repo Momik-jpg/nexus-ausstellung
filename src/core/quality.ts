@@ -39,7 +39,7 @@ export function settingsFor(tier: Tier): TierSettings {
     case 'low':
       return { tier, maxDpr: 1, pixelBudget: 0.92e6, postprocessing: false, msaa: 0, shadows: false, shadowMapSize: 512, bloom: false, reflections: false, transmission: false, shafts: false, hallShafts: false, exhibitRadius: 24, particles: 0, ao: false, targetFps: 30 };
     case 'medium':
-      return { tier, maxDpr: 1.25, pixelBudget: 2.3e6, postprocessing: true, msaa: 0, shadows: true, shadowMapSize: 1024, bloom: true, reflections: false, transmission: false, shafts: true, hallShafts: false, exhibitRadius: 28, particles: 400, ao: false, targetFps: 50 };
+      return { tier, maxDpr: 1.25, pixelBudget: 2.3e6, postprocessing: true, msaa: 2, shadows: true, shadowMapSize: 1024, bloom: true, reflections: false, transmission: false, shafts: true, hallShafts: false, exhibitRadius: 28, particles: 400, ao: false, targetFps: 50 };
     case 'high':
       return { tier, maxDpr: 1.5, pixelBudget: 5.2e6, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 2048, bloom: true, reflections: false, transmission: true, shafts: true, hallShafts: true, exhibitRadius: 52, particles: 1400, ao: true, targetFps: 50 };
     case 'ultra':

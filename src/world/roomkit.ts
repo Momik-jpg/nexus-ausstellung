@@ -163,7 +163,8 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
   // ---------- Bodenbelag ----------
   const finish = theme.finish;
   if (finish !== 'none') {
-    const W = ROOM_HALF * 2 - 0.5, D = ROOM_D - 1.3;
+    // Der Belag reicht von Wand zu Wand und bis an die Türschwelle
+    const W = ROOM_HALF * 2 - 0.04, D = ROOM_D - 0.66;
     const geo = new THREE.PlaneGeometry(W, D);
     const tile = { wood: 2.4, carpet: 0.5, stone: 2.6, arcade: 2.2, none: 1 }[finish];
     const uv = geo.attributes.uv as THREE.BufferAttribute;
@@ -178,13 +179,9 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
     mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -1;
     const inlay = new THREE.Mesh(geo, mat);
     inlay.rotation.x = -Math.PI / 2;
-    inlay.position.set(0, 0.002, -1.05 - D / 2);
+    inlay.position.set(0, 0.002, -0.63 - D / 2);
     inlay.receiveShadow = true;
     g.add(inlay);
-    // Abschlussprofil zur Halle
-    const edge = mesh(box(W, 0.012, 0.05), mats.brass, false);
-    edge.position.set(0, 0.006, -1.05);
-    g.add(edge);
   }
 
   // ---------- Wandfluter: warme Lichtkegel an den Wänden, je Raum ein Zeichenaufruf ----------

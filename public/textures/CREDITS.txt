@@ -11,5 +11,5 @@ Modelle: Poly Haven, Lizenz CC0 1.0 (gemeinfrei), unter public/models/plants/
 - fern_02 (glTF, 1K-Texturen)
 Je Modell nur Farb- und Normalentextur übernommen (JPEG neu komprimiert); Rauheit als fester Wert.
 
-Aus den 2K-JPGs nach WebP umgerechnet (Beton und Estrich: hi 2048 px, lo 1024 px; übrige: hi 1024 px, lo 512 px).
+Aus den 2K-JPGs nach WebP umgerechnet (Putz, Holzboden, Schiefer, Beton, Estrich: hi 2048 px, lo 1024 px; Eiche: hi 1024 px, lo 512 px).
 Schalungsfugen, Ankerlöcher und Estrichfugen werden zur Laufzeit im Browser darübergelegt.

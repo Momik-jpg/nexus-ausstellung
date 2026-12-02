@@ -3,7 +3,8 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import type { Exhibit } from '../exhibits/types';
 import type { Project } from '../data/projects';
 import type { Materials } from './materials';
-import { fixUV, slab } from './materials';
+import { fixUV, slab, worldUV } from './materials';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createDust, createShaftMaterial } from '../shaders/atmosphere';
 import type { TierSettings } from '../core/quality';
 import { dressRoom, type RoomDetails } from './roomkit';
@@ -217,6 +218,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   const threshold = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.82, 0.55).multiplyScalar(1.8) });
   const highlights: { sign: THREE.MeshStandardMaterial; sill: THREE.MeshBasicMaterial; base: THREE.Color; level: number }[] = [];
   const poolTex = poolTexture();
+  const portalMat = scanMaterial('oak', { color: 0xd9c7b0, roughness: 0.85, normal: 0.7 });
+  const thresholdMat = scanMaterial('oak', { color: 0x6a5646, roughness: 0.8, normal: 0.7 });
   let nearIndex: number | null = null;
   const group = new THREE.Group();
   group.name = 'hall';
@@ -548,8 +551,29 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     mark.position.set(0, 0.007, 1.5);
     mark.renderOrder = 4;
     bay.add(mark);
-    sill.position.set(0, 0.006, -0.1);
+    sill.position.set(0, 0.02, -0.1);
     bay.add(sill);
+
+    // Türrahmen aus Eiche: Futter in der Wandöffnung und Bekleidung zum Gang, als ein Bauteil je Raum
+    {
+      const T = 0.07, LINING = 0.74, CASE = 0.24;
+      const part = (w: number, h: number, d: number, x: number, y: number, z: number) => worldUV(new THREE.BoxGeometry(w, h, d), 1.3).translate(x, y, z);
+      const frame = new THREE.Mesh(mergeGeometries([
+        part(T, PORTAL_H, LINING, -6 + T / 2, PORTAL_H / 2, -0.3),
+        part(T, PORTAL_H, LINING, 6 - T / 2, PORTAL_H / 2, -0.3),
+        part(12, T, LINING, 0, PORTAL_H - T / 2, -0.3),
+        part(CASE, PORTAL_H + CASE, 0.05, -6 - CASE / 2 + T, (PORTAL_H + CASE) / 2, 0.045),
+        part(CASE, PORTAL_H + CASE, 0.05, 6 + CASE / 2 - T, (PORTAL_H + CASE) / 2, 0.045),
+        part(12 + 2 * (CASE - T), CASE, 0.05, 0, PORTAL_H + CASE / 2 - T, 0.045)
+      ]), portalMat);
+      frame.castShadow = frame.receiveShadow = true;
+      bay.add(frame);
+      // Schwelle: dunkle Eichenbohle über die ganze Wandstärke, trennt Hallenboden und Raumbelag sauber
+      const step = new THREE.Mesh(worldUV(new THREE.BoxGeometry(12 - 2 * T, 0.014, 0.7), 1.3), thresholdMat);
+      step.position.set(0, 0.007, -0.3);
+      step.receiveShadow = true;
+      bay.add(step);
+    }
 
     // Klickfläche in der Öffnung
     const hit = new THREE.Mesh(new THREE.PlaneGeometry(12, PORTAL_H), new THREE.MeshBasicMaterial({ visible: false }));
