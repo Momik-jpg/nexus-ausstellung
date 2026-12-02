@@ -1,6 +1,6 @@
 // Prüft die Qualitätssteuerung ohne Browser. Ausführen: npm test
 import assert from 'node:assert/strict';
-import { AdaptiveQuality, frameStats, MIN_RES, msaaFor, pixelRatioFor, resolutionReport, settingsFor } from '../src/core/quality.ts';
+import { AdaptiveQuality, frameStats, MIN_RES, msaaFor, pixelRatioFor, resolutionReport, routeStats, settingsFor } from '../src/core/quality.ts';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name); };
@@ -85,5 +85,12 @@ t('Vergleichsmessung: Median und p95, eingefrorene Regelung ändert nichts', () 
   assert.equal(q.tier, 'ultra');
   assert.equal(q.resScale, 1);
   assert.ok(q.stats.fps > 0, 'Messwerte laufen weiter');
+});
+t('Messroute: längstes Bild und Bilder über 50 ms', () => {
+  const r = routeStats([16, 17, 16, 120, 51, 50, 16]);
+  assert.equal(r.maxMs, 120);
+  assert.equal(r.longFrames, 2);
+  assert.equal(r.medianMs, 17);
+  assert.deepEqual(routeStats([]), { medianMs: 0, p95Ms: 0, maxMs: 0, longFrames: 0 });
 });
 console.log(`${n} Prüfungen bestanden`);

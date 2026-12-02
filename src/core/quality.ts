@@ -137,6 +137,34 @@ export interface CompareRow {
   triangles: number;
 }
 
+/** Ergebnis der Messroute: ein Gang durch die ganze Halle bei fester Einstellung */
+export interface RouteResult {
+  /** false, wenn das Fenster zwischendurch im Hintergrund war oder zu wenige Bilder kamen */
+  available: boolean;
+  seconds: number;
+  frames: number;
+  medianMs: number;
+  p95Ms: number;
+  maxMs: number;
+  /** Bilder mit mehr als 50 ms Abstand */
+  longFrames: number;
+  tier: Tier;
+  mode: QualityMode;
+  resScale: number;
+  buffer: [number, number];
+  samples: number;
+  css: [number, number];
+  dpr: number;
+  rooms: number;
+  gpu: string;
+}
+
+/** Kennzahlen eines Messlaufs aus Bildabständen in Millisekunden */
+export function routeStats(ms: number[]): { medianMs: number; p95Ms: number; maxMs: number; longFrames: number } {
+  const st = frameStats(ms);
+  return { ...st, maxMs: ms.reduce((m, x) => Math.max(m, x), 0), longFrames: ms.filter((x) => x > 50).length };
+}
+
 /** Median und 95. Perzentil von Bildabständen in Millisekunden */
 export function frameStats(ms: number[]): { medianMs: number; p95Ms: number } {
   if (!ms.length) return { medianMs: 0, p95Ms: 0 };

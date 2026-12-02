@@ -9,7 +9,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { configureScans } from './world/scans';
 import { PROJECTS } from './data/projects';
-import { AdaptiveQuality, frameStats, guessTier, isTouchDevice, msaaFor, pixelRatioFor, resolutionReport, settingsFor, type CompareRow, type QualityMode, type Tier } from './core/quality';
+import { AdaptiveQuality, frameStats, guessTier, isTouchDevice, msaaFor, pixelRatioFor, resolutionReport, routeStats, settingsFor, type CompareRow, type RouteResult, type QualityMode, type Tier } from './core/quality';
 import { Director } from './core/director';
 import { Ambience } from './core/audio';
 import { createMaterials } from './world/materials';
@@ -75,6 +75,12 @@ export interface Engine {
    * Nur ein Renderer, damit die Messung sich nicht selbst verfälscht.
    */
   compare(tiers: Tier[], onStep?: (tier: Tier) => void): Promise<CompareRow[]>;
+  /**
+   * Messroute: baut zuerst alle Räume (Aufwärmen), geht dann in `seconds` Sekunden gleichmässig vom Eingang bis ans
+   * Ende der Halle und misst die Bildabstände. Stufe und Auflösung bleiben währenddessen fest.
+   * @returns null, wenn die Route nicht starten kann (nicht in der Halle oder eine Messung läuft)
+   */
+  measureRoute(seconds: number, onProgress?: (phase: 'warmup' | 'measure', fraction: number) => void): Promise<RouteResult | null>;
 }
 
 /** Wirft, wenn WebGL 2 nicht verfügbar ist */
@@ -559,6 +565,50 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     setReducedMotion(on) { director.reducedMotion = on; if (on) director.setParallax(0, 0); },
     sound: () => audio.toggle(),
     setActive(on) { wanted = on; run(on && !document.hidden); },
+    async measureRoute(seconds, onProgress) {
+      if (comparing || !started || director.mode !== 'tour') return null;
+      comparing = true;
+      quality.frozen = true;
+      const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+      let hidden = document.hidden;
+      const onHide = () => { if (document.hidden) hidden = true; };
+      document.addEventListener('visibilitychange', onHide);
+      // Gleichmässig von a nach b gehen; die Kamera folgt dem Ziel mit ihrer normalen Dämpfung
+      const walk = async (from: number, to: number, ms: number, phase: 'warmup' | 'measure') => {
+        const t0 = performance.now();
+        for (;;) {
+          const k = Math.min(1, (performance.now() - t0) / ms);
+          director.setProgress(from + (to - from) * k);
+          onProgress?.(phase, k);
+          if (k >= 1) return;
+          await wait(80);
+        }
+      };
+      try {
+        // Aufwärmen: einmal zügig durch die Halle, damit alle Räume gebaut und ihre Shader übersetzt sind
+        await walk(director.progress, 1, 14000, 'warmup');
+        await wait(1500);
+        director.setProgress(0);
+        await wait(4000);
+        measuring = [];
+        await walk(0, 1, seconds * 1000, 'measure');
+        const ms = measuring;
+        measuring = null;
+        const buf = renderer.getDrawingBufferSize(new THREE.Vector2());
+        return {
+          available: !hidden && ms.length >= seconds * 5, seconds, frames: ms.length, ...routeStats(ms),
+          tier: quality.tier, mode: quality.mode, resScale: quality.resScale, buffer: [buf.x, buf.y],
+          samples: settings.postprocessing ? composer.renderTarget1.samples : 0,
+          css: [window.innerWidth, window.innerHeight], dpr: window.devicePixelRatio || 1, rooms: loadedRooms(), gpu
+        };
+      } finally {
+        measuring = null;
+        quality.frozen = false;
+        quality.reset();
+        comparing = false;
+        document.removeEventListener('visibilitychange', onHide);
+      }
+    },
     async compare(tiers, onStep) {
       if (comparing) return [];
       comparing = true;

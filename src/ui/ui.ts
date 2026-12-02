@@ -1,6 +1,6 @@
 import { PROJECTS, STATUS_LABEL, type Project } from '../data/projects';
 import { fetchRepo, GitHubError, readCached, relTime, type RepoInfo } from '../services/github';
-import { TIER_LABEL, TIERS, type CompareRow, type FrameStats, type QualityMode, type Tier, type ResolutionReport } from '../core/quality';
+import { TIER_LABEL, TIERS, type CompareRow, type FrameStats, type QualityMode, type RouteResult, type Tier, type ResolutionReport } from '../core/quality';
 import { isTouchDevice } from '../core/quality';
 import { el } from './controls';
 import { isSafeHttpsUrl } from '../data/validate';
@@ -20,6 +20,8 @@ export interface UIHandlers {
   sound(): boolean;
   /** Misst zwei Stufen nacheinander; leeres Ergebnis, wenn die 3D-Ansicht nicht läuft */
   compare(a: Tier, b: Tier, onStep: (tier: Tier) => void): Promise<CompareRow[]>;
+  /** Messroute durch die ganze Halle; null, wenn sie nicht starten kann */
+  measureRoute(seconds: number, onProgress: (phase: 'warmup' | 'measure', fraction: number) => void): Promise<RouteResult | null>;
   lite(): void;
   motion(reduced: boolean): void;
 }
@@ -287,7 +289,51 @@ export class UI {
     cmp.append(pa.wrap, pb.wrap, run);
     const cmpNote = el('p', 'tiny', 'Bildabstände sind Zeiten zwischen zwei Bildern im Browser, keine reine Grafikkartenzeit. Der Bildschirm begrenzt sie nach unten (60 Hz = 16,7 ms).');
 
-    this.limits.append(sh, settings, lh, ul, th, this.tech, ch, cmp, status, table, cmpNote, close);
+    // ---------- Messroute: reproduzierbarer Gang durch die ganze Halle ----------
+    const routeHead = el('div', 'section-head');
+    routeHead.append(el('h3', 'section-title', 'Messroute'), el('span', 'section-tag', '60 Sekunden'));
+    const routeBtn = el('button', 'btn', 'Messroute starten (rund 80 Sekunden)');
+    routeBtn.type = 'button';
+    const routeStatus = el('p', 'tiny');
+    routeStatus.setAttribute('role', 'status');
+    const routeOut = el('textarea', 'field area route-out');
+    routeOut.readOnly = true;
+    routeOut.rows = 9;
+    routeOut.hidden = true;
+    routeOut.setAttribute('aria-label', 'Ergebnis der Messroute zum Kopieren');
+    const routeNote = el('p', 'tiny', 'Geht bei der aktuellen Stufe vom Eingang bis ans Ende der Halle. Vorher werden alle Räume gebaut; Stufe und Auflösung bleiben während der Messung fest. Starte in der Halle und lass das Fenster im Vordergrund.');
+    let lastPhase = '';
+    routeBtn.addEventListener('click', () => {
+      routeBtn.disabled = true;
+      routeOut.hidden = true;
+      lastPhase = '';
+      void h.measureRoute(60, (phase, k) => {
+        // Nur bei Phasenwechsel und in groben Schritten melden, damit Screenreader nicht überflutet werden
+        const step = `${phase}:${Math.floor(k * 4)}`;
+        if (step === lastPhase) return;
+        lastPhase = step;
+        routeStatus.textContent = phase === 'warmup' ? 'Aufwärmen: Alle Räume werden gebaut …' : `Messung läuft: ${Math.floor(k * 4) * 25} % der Halle.`;
+      }).then((r) => {
+        routeBtn.disabled = false;
+        if (!r) { routeStatus.textContent = 'Nicht gestartet: Die Messroute beginnt in der Halle (nicht in einem Raum) und nur, wenn keine andere Messung läuft.'; return; }
+        routeStatus.textContent = r.available ? 'Fertig. Das Ergebnis lässt sich unten kopieren.' : 'Fertig, aber nicht belastbar: Das Fenster war im Hintergrund oder der Browser hat gedrosselt.';
+        const fps = r.medianMs > 0 ? Math.round(1000 / r.medianMs) : 0;
+        routeOut.value = [
+          `NEXUS Messroute · ${new Date().toISOString()}`,
+          `Stufe ${TIER_LABEL[r.tier]} (${r.mode === 'auto' ? 'Automatik, während der Messung fest' : 'manuell'}) · adaptive Auflösung ${Math.round(r.resScale * 100)} % je Achse`,
+          `Fenster ${r.css[0]} × ${r.css[1]} CSS-px · Gerätefaktor ${r.dpr} · Zeichenpuffer ${r.buffer[0]} × ${r.buffer[1]} px · ${r.samples ? `MSAA ${r.samples}×` : 'keine Kantenglättung'}`,
+          `Dauer ${r.seconds} s · ${r.frames} Bilder · Median ${r.medianMs.toFixed(1)} ms (${fps} fps) · p95 ${r.p95Ms.toFixed(1)} ms`,
+          `Längstes Bild ${r.maxMs.toFixed(0)} ms · ${r.longFrames} Bilder über 50 ms`,
+          `Räume gebaut: ${r.rooms} von ${PROJECTS.length}`,
+          `Belastbar: ${r.available ? 'ja' : 'nein'}`,
+          `GPU: ${r.gpu}`,
+          `Browser: ${navigator.userAgent}`
+        ].join('\n');
+        routeOut.hidden = false;
+      });
+    });
+
+    this.limits.append(sh, settings, lh, ul, th, this.tech, ch, cmp, status, table, cmpNote, routeHead, routeBtn, routeStatus, routeOut, routeNote, close);
 
     host.append(this.intro, this.chrome, this.notice, this.limits);
   }
