@@ -123,6 +123,28 @@ export interface FrameStats {
   resScale: number;
 }
 
+/** Ergebnis einer Vergleichsmessung für eine Stufe */
+export interface CompareRow {
+  tier: Tier;
+  /** false, wenn zu wenige Bilder gemessen wurden (Fenster im Hintergrund oder gedrosselt) */
+  available: boolean;
+  frames: number;
+  medianMs: number;
+  p95Ms: number;
+  buffer: [number, number];
+  samples: number;
+  calls: number;
+  triangles: number;
+}
+
+/** Median und 95. Perzentil von Bildabständen in Millisekunden */
+export function frameStats(ms: number[]): { medianMs: number; p95Ms: number } {
+  if (!ms.length) return { medianMs: 0, p95Ms: 0 };
+  const s = [...ms].sort((a, b) => a - b);
+  const at = (p: number) => s[Math.min(s.length - 1, Math.floor(s.length * p))];
+  return { medianMs: at(0.5), p95Ms: at(0.95) };
+}
+
 /** Kleinste interne Auflösung der dynamischen Anpassung */
 export const MIN_RES = 0.8;
 
@@ -140,6 +162,8 @@ export class AdaptiveQuality {
   private lowStreak = 0;
   private dropped = false;
   private suggestedLite = false;
+  /** Während einer Vergleichsmessung: weiter messen, aber weder Auflösung noch Stufe verändern */
+  frozen = false;
   onTier: (tier: Tier) => void = () => {};
   onResolution: (scale: number) => void = () => {};
   onSuggestLite: () => void = () => {};
@@ -202,6 +226,7 @@ export class AdaptiveQuality {
     this.frames.length = 0;
     this.windowTime = 0;
 
+    if (this.frozen) return;
     if (this.cooldown > 0) { this.cooldown -= 1; return; }
 
     const target = settingsFor(this.tier).targetFps;

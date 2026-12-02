@@ -9,7 +9,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { configureScans } from './world/scans';
 import { PROJECTS } from './data/projects';
-import { AdaptiveQuality, guessTier, isTouchDevice, msaaFor, pixelRatioFor, resolutionReport, settingsFor, type QualityMode, type Tier } from './core/quality';
+import { AdaptiveQuality, frameStats, guessTier, isTouchDevice, msaaFor, pixelRatioFor, resolutionReport, settingsFor, type CompareRow, type QualityMode, type Tier } from './core/quality';
 import { Director } from './core/director';
 import { Ambience } from './core/audio';
 import { createMaterials } from './world/materials';
@@ -70,6 +70,11 @@ export interface Engine {
   sound(): boolean;
   /** Rendering und Ton anhalten (2D-Ansicht, Tab im Hintergrund) */
   setActive(on: boolean): void;
+  /**
+   * Misst die genannten Stufen nacheinander bei gleicher Kameraposition und stellt danach die vorige Einstellung wieder her.
+   * Nur ein Renderer, damit die Messung sich nicht selbst verfälscht.
+   */
+  compare(tiers: Tier[], onStep?: (tier: Tier) => void): Promise<CompareRow[]>;
 }
 
 /** Wirft, wenn WebGL 2 nicht verfügbar ist */
@@ -388,6 +393,10 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   const focus = new THREE.Vector3();
   let statAcc = 0;
   const bufSize = new THREE.Vector2();
+  renderer.info.autoReset = false;
+  let lastCalls = 0, lastTriangles = 0;
+  let measuring: number[] | null = null;
+  let comparing = false;
   let viewShift = 0;
   /** Vergrösserung der Oberfläche auf sehr grossen Bildschirmen (CSS-Variable --zoom) */
   let uiZoom = 1;
@@ -403,6 +412,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     const raw = clock.getDelta();
     // Die Leistungsmessung bekommt die echte Frame-Zeit, Simulation und Kamera eine begrenzte
     quality.tick(raw);
+    if (measuring) measuring.push(raw * 1000);
     const dt = Math.min(raw, 0.1);
     const t = clock.elapsedTime;
 
@@ -469,8 +479,12 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
     finalPass.uniforms.uTime.value = t;
     hall.beginFrame();
+    // Zeichenaufrufe und Dreiecke des ganzen Bildes zählen (alle Durchläufe), nicht nur des letzten Render-Aufrufs
+    renderer.info.reset();
     if (settings.postprocessing) composer.render(dt);
     else renderer.render(scene, camera);
+    lastCalls = renderer.info.render.calls;
+    lastTriangles = renderer.info.render.triangles;
 
     statAcc += raw;
     if (statAcc > 0.5) {
@@ -529,6 +543,40 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     setQuality(mode) { quality.setMode(mode); o.onQualityStored(mode); ui.setTier(quality.tier, quality.mode); },
     setReducedMotion(on) { director.reducedMotion = on; if (on) director.setParallax(0, 0); },
     sound: () => audio.toggle(),
-    setActive(on) { wanted = on; run(on && !document.hidden); }
+    setActive(on) { wanted = on; run(on && !document.hidden); },
+    async compare(tiers, onStep) {
+      if (comparing) return [];
+      comparing = true;
+      const before = quality.mode;
+      const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+      const rows: CompareRow[] = [];
+      quality.frozen = true;
+      try {
+        for (const t of tiers) {
+          onStep?.(t);
+          quality.setMode(t);
+          ui.setTier(quality.tier, quality.mode);
+          // Aufwärmen: Renderziele neu angelegt, Shader-Varianten übersetzt
+          await wait(1800);
+          measuring = [];
+          await wait(3200);
+          const ms = measuring;
+          measuring = null;
+          const buf = renderer.getDrawingBufferSize(new THREE.Vector2());
+          const st = frameStats(ms);
+          rows.push({
+            tier: t, available: ms.length >= 20 && !document.hidden, frames: ms.length, medianMs: st.medianMs, p95Ms: st.p95Ms,
+            buffer: [buf.x, buf.y], samples: settings.postprocessing ? composer.renderTarget1.samples : 0, calls: lastCalls, triangles: lastTriangles
+          });
+        }
+      } finally {
+        measuring = null;
+        quality.frozen = false;
+        quality.setMode(before);
+        ui.setTier(quality.tier, quality.mode);
+        comparing = false;
+      }
+      return rows;
+    }
   };
 }

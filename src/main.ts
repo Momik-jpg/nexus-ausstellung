@@ -47,6 +47,7 @@ const ui = new UI(uiHost, {
     engine?.setQuality(m);
   },
   sound: () => engine?.sound() ?? false,
+  compare: (a, b, onStep) => engine?.compare([a, b], onStep) ?? Promise.resolve([]),
   lite: () => showLite(),
   motion: (reduced) => {
     reducedMotion = reduced;

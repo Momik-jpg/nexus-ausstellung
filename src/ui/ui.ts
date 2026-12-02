@@ -1,6 +1,6 @@
 import { PROJECTS, STATUS_LABEL, type Project } from '../data/projects';
 import { fetchRepo, GitHubError, readCached, relTime, type RepoInfo } from '../services/github';
-import { TIER_LABEL, type FrameStats, type QualityMode, type Tier, type ResolutionReport } from '../core/quality';
+import { TIER_LABEL, TIERS, type CompareRow, type FrameStats, type QualityMode, type Tier, type ResolutionReport } from '../core/quality';
 import { isTouchDevice } from '../core/quality';
 import { el } from './controls';
 import { isSafeHttpsUrl } from '../data/validate';
@@ -18,6 +18,8 @@ export interface UIHandlers {
   back(): void;
   quality(mode: QualityChoice): void;
   sound(): boolean;
+  /** Misst zwei Stufen nacheinander; leeres Ergebnis, wenn die 3D-Ansicht nicht läuft */
+  compare(a: Tier, b: Tier, onStep: (tier: Tier) => void): Promise<CompareRow[]>;
   lite(): void;
   motion(reduced: boolean): void;
 }
@@ -235,7 +237,57 @@ export class UI {
     const close = el('button', 'btn btn-ghost', 'Schliessen');
     close.type = 'button';
     close.addEventListener('click', () => this.limits.close());
-    this.limits.append(sh, settings, lh, ul, th, this.tech, close);
+    // ---------- Qualitätsvergleich: NEXUS erklärt seine eigene Grafik ----------
+    const ch = el('div', 'section-head');
+    ch.append(el('h3', 'section-title', 'Qualitätsvergleich'), el('span', 'section-tag', 'auf diesem Gerät'));
+    const cmp = el('div', 'compare');
+    const pick = (label: string, value: Tier) => {
+      const wrap = el('label', 'compare-pick');
+      wrap.append(el('span', '', label));
+      const s = el('select', 'select');
+      for (const t of TIERS) { const o = el('option', '', TIER_LABEL[t]); o.value = t; s.append(o); }
+      s.value = value;
+      wrap.append(s);
+      return { wrap, s };
+    };
+    const pa = pick('Stufe A', 'medium'), pb = pick('Stufe B', 'ultra');
+    const run = el('button', 'btn', 'Vergleich messen (rund 10 Sekunden)');
+    run.type = 'button';
+    const status = el('p', 'tiny');
+    status.setAttribute('role', 'status');
+    const table = el('div', 'compare-out');
+    const fmt = (n: number) => n.toLocaleString('de-CH');
+    run.addEventListener('click', () => {
+      const a = pa.s.value as Tier, b = pb.s.value as Tier;
+      if (a === b) { status.textContent = 'Wähle zwei verschiedene Stufen.'; return; }
+      run.disabled = true;
+      table.replaceChildren();
+      void h.compare(a, b, (t) => { status.textContent = `Messung läuft: Stufe ${TIER_LABEL[t]} … Die Kamera bitte nicht bewegen.`; }).then((rows) => {
+        run.disabled = false;
+        if (!rows.length) { status.textContent = 'Kein Ergebnis: Die 3D-Ansicht läuft nicht oder eine Messung ist schon unterwegs.'; return; }
+        status.textContent = 'Fertig. Die vorige Einstellung ist wiederhergestellt.';
+        const t = el('table', 'compare-table');
+        t.append(el('caption', '', 'Gleiche Kameraposition, nacheinander gemessen: 1,8 s Aufwärmen, dann 3,2 s Messung je Stufe.'));
+        const head = el('tr');
+        head.append(el('th', '', 'Messwert'), ...rows.map((r) => { const th2 = el('th', '', TIER_LABEL[r.tier]); th2.scope = 'col'; return th2; }));
+        const line = (label: string, f: (r: CompareRow) => string) => { const tr = el('tr'); const th2 = el('th', '', label); th2.scope = 'row'; tr.append(th2, ...rows.map((r) => el('td', '', f(r)))); return tr; };
+        const na = 'nicht verfügbar';
+        t.append(head,
+          line('Bildabstand Median', (r) => r.available ? `${r.medianMs.toFixed(1)} ms (${Math.round(1000 / r.medianMs)} fps)` : na),
+          line('Bildabstand p95', (r) => r.available ? `${r.p95Ms.toFixed(1)} ms` : na),
+          line('Gemessene Bilder', (r) => fmt(r.frames)),
+          line('Zeichenpuffer', (r) => `${r.buffer[0]} × ${r.buffer[1]} px`),
+          line('Kantenglättung', (r) => r.samples ? `MSAA ${r.samples}×` : 'keine'),
+          line('Zeichenaufrufe je Bild', (r) => fmt(r.calls)),
+          line('Dreiecke je Bild', (r) => fmt(r.triangles)));
+        table.append(t);
+        if (rows.some((r) => !r.available)) table.append(el('p', 'tiny', 'Zu wenige Bilder für eine Zeitmessung: Das Fenster war im Hintergrund oder wird vom Browser gedrosselt. Zeichenpuffer und Zeichenaufrufe gelten trotzdem.'));
+      });
+    });
+    cmp.append(pa.wrap, pb.wrap, run);
+    const cmpNote = el('p', 'tiny', 'Bildabstände sind Zeiten zwischen zwei Bildern im Browser, keine reine Grafikkartenzeit. Der Bildschirm begrenzt sie nach unten (60 Hz = 16,7 ms).');
+
+    this.limits.append(sh, settings, lh, ul, th, this.tech, ch, cmp, status, table, cmpNote, close);
 
     host.append(this.intro, this.chrome, this.notice, this.limits);
   }

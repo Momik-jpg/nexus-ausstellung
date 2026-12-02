@@ -1,6 +1,6 @@
 // Prüft die Qualitätssteuerung ohne Browser. Ausführen: npm test
 import assert from 'node:assert/strict';
-import { AdaptiveQuality, MIN_RES, msaaFor, pixelRatioFor, resolutionReport, settingsFor } from '../src/core/quality.ts';
+import { AdaptiveQuality, frameStats, MIN_RES, msaaFor, pixelRatioFor, resolutionReport, settingsFor } from '../src/core/quality.ts';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name); };
@@ -73,5 +73,17 @@ t('Auflösungsbericht nennt Achsen- und Pixelanteil und die wirksame Begrenzung'
   assert.equal(resolutionReport(settingsFor('medium'), 3440, 1440, 2973, 1245, 1).limit, 'Pixelbudget');
   (globalThis as unknown as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 3 };
   assert.equal(resolutionReport(settingsFor('high'), 390, 844, 585, 1266, 1).limit, 'Stufenobergrenze');
+});
+t('Vergleichsmessung: Median und p95, eingefrorene Regelung ändert nichts', () => {
+  assert.deepEqual(frameStats([]), { medianMs: 0, p95Ms: 0 });
+  const ms = [...Array.from({ length: 95 }, () => 16.7), ...Array.from({ length: 5 }, () => 50)];
+  assert.equal(frameStats(ms).medianMs, 16.7);
+  assert.equal(frameStats(ms).p95Ms, 50);
+  const q = new AdaptiveQuality('ultra', 'auto');
+  q.frozen = true;
+  run(q, 10, 8);
+  assert.equal(q.tier, 'ultra');
+  assert.equal(q.resScale, 1);
+  assert.ok(q.stats.fps > 0, 'Messwerte laufen weiter');
 });
 console.log(`${n} Prüfungen bestanden`);
