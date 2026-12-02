@@ -1,5 +1,15 @@
 # Veröffentlichungen
 
+## 2. Dezember 2026 (11) · Feinschliff, Repository
+
+- **Quellstand:** Commit `3b779a718356f51324a38d390f39cc721307a7c9` auf `main`, gepusht nach `https://github.com/Momik-jpg/nexus` (privat). **Deployment:** `https://nexus-ikvdbzf4z-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
+- **Rückweg:** `npx vercel@latest rollback nexus-94fhbe8e2-momik.vercel.app --scope momik` (Commit `539df95`). Nicht ausgeführt.
+- **Bauen aus sauberem Stand:** frischer Klon des Repositories, `npm ci && npm run build` bestanden; Engine-Datei identisch mit dem Arbeitsstand. Nötig dafür war `.gitattributes` (LF), sonst bricht unter Windows die CSP-Hashprüfung ab.
+- **Geprüft:** `npm run build` mit 15 + 4 + 6 + 7 Prüfungen; Gitleaks über die ganze Historie ohne Funde. Live: Engine-Datei und Eingangsbild bytegleich mit dem lokalen Stand, `robots.txt` und `sitemap.xml` abrufbar, 3D-Start im Browser ohne CSP-Verstösse und ohne Konsolenfehler. Im Dev-Server: Aufnahmen in voller Auflösung (2400 × 1350, Stufe Hoch) von Halle und Raum Befund angesehen.
+- **Gemessen:** Raum Befund auf Hoch: 217 Zeichenaufrufe und 0,18 Mio. Dreiecke je Bild nach der Pflanzen-Optimierung; davor 1475 und 1,57 Mio. (bei mehr gebauten Räumen, daher nur eingeschränkt vergleichbar).
+- **Bekannt:** `oak_color` wird zweimal angefordert (Materialien und Scan-Lader). Die Beton-Scans (3,5 MB) liegen ungenutzt im Projekt.
+- **Nicht geprüft:** Bildraten, übrige Räume einzeln, breite Monitore, echte Geräte, Firefox, Safari.
+
 ## 2. Dezember 2026 (10) · Mindestschärfe auf allen Bildschirmgrössen
 
 - **Quellstand:** Commit `539df95ed647703056a30f482f08fa4b218d8b5b`. **Deployment:** `https://nexus-94fhbe8e2-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
