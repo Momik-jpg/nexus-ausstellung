@@ -21,6 +21,8 @@ export const LIGHT_LEVELS = [
 export interface RoomDetails {
   /** Faktor für das Hauptlicht des Raums */
   readonly light: number;
+  /** Alle Bauteile der Ausstattung, zum gemeinsamen Ein- und Ausblenden */
+  readonly group: THREE.Group;
   /** Trifft der Strahl ein bedienbares Detail? Setzt zugleich die Hervorhebung. */
   hover(ray: THREE.Raycaster | null): boolean;
   /** Löst das getroffene Detail aus. @returns true, wenn etwas getroffen wurde */
@@ -381,6 +383,7 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
 
   return {
     get light() { return spotLevel; },
+    group: g,
     hover(ray) { hovered = ray ? pick(ray) : -1; return hovered >= 0; },
     click(ray) {
       const i = pick(ray);

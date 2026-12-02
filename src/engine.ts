@@ -92,6 +92,10 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.02;
+  // Schatten werden nicht automatisch jedes Bild neu berechnet, sondern gezielt angefordert (siehe Bildschleife)
+  renderer.shadowMap.autoUpdate = false;
+  let shadowTick = 0, shadowDirty = true;
+  const lastSun = new THREE.Vector3(Infinity, 0, 0);
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
@@ -210,6 +214,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   const applyTier = (t: Tier) => {
     settings = settingsFor(t);
     renderer.shadowMap.enabled = settings.shadows;
+    shadowDirty = true;
     mats.applyTier(settings);
     hall.applyTier(settings);
     bloom.enabled = settings.bloom;
@@ -429,6 +434,12 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     else if (camera.view?.enabled) camera.clearViewOffset();
     director.focusPoint(focus);
     hall.update(dt, t, focus);
+    // Schatten nur bei Bedarf neu berechnen: im Raum jedes Bild (Exponate bewegen sich, das Schattentheater lebt davon),
+    // im Gang nur, wenn die Schattenkarte gewandert ist, sonst jedes vierte Bild
+    shadowTick++;
+    const sunMoved = !hall.sun.position.equals(lastSun);
+    if (sunMoved) lastSun.copy(hall.sun.position);
+    if (director.mode !== 'tour' || sunMoved || shadowDirty || shadowTick % 4 === 0) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
 
     // Räume: höchstens einen neuen pro Bild bauen, entfernte ausblenden und nicht animieren
     let builtThisFrame = false;
@@ -440,7 +451,11 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       if (!b.exhibit && d < BUILD_RADIUS && !builtThisFrame) { ensureRoom(i); builtThisFrame = true; }
       b.group.visible = d < VISIBLE_RADIUS && !building.has(i) && (!inRoom || Math.abs(b.z - activeZ) <= 7);
       // Auf schwachen Stufen nur nahe Exponate zeichnen; ferne Räume zeigen ihre Hülle
-      if (b.exhibit) b.exhibit.root.visible = i === activeIndex || d < settings.exhibitRadius;
+      // Exponat und Ausstattung ferner Räume ausblenden: Vom Gang aus sieht man durch die Türöffnung nur die nahen.
+      // (Gemessen in der Halle auf Hoch: 480 von 649 sichtbaren Bauteilen gehörten zu fünf Räumen.)
+      const near = i === activeIndex || d < settings.exhibitRadius;
+      if (b.exhibit) b.exhibit.root.visible = near;
+      if (b.details) b.details.group.visible = near;
       const isActive = i === activeIndex && director.mode === 'room';
       if (b.exhibit && (d < 30 || isActive)) b.exhibit.update(dt, t, isActive);
       if (b.details && (d < 34 || isActive)) b.details.update(dt);
