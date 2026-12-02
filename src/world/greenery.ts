@@ -92,15 +92,16 @@ export function buildPlanters(spots: PlanterSpot[], seed = 1): THREE.Group {
       const len = spot.length ?? 0.9, growth = spot.growth ?? 1;
       // Je Kübel eine Hauptart, dazwischen einzelne Pflanzen der anderen Art
       const main = r() < 0.55 ? 0 : 1;
-      const n = Math.max(2, Math.round(len / 0.36));
+      // Wenige, dafür grössere Pflanzen: Die Modelle machten 85 % aller Dreiecke der Szene aus
+      const n = Math.max(2, Math.round(len / 0.55));
       for (let k = 0; k < n; k++) {
         const species = r() < 0.8 ? main : 1 - main;
         const pool = variants.map((v, idx) => ({ v, idx })).filter((x) => x.v.species === species);
         if (!pool.length) continue;
         const pick = pool[Math.floor(r() * pool.length)];
         // Zielhöhe 45 bis 80 cm über der Erde; die Scans sind kleiner und werden entsprechend skaliert
-        const target = (0.45 + r() * 0.35) * growth;
-        const scale = THREE.MathUtils.clamp(target / pick.v.height, 1, 2.6);
+        const target = (0.55 + r() * 0.35) * growth;
+        const scale = THREE.MathUtils.clamp(target / pick.v.height, 1, 3.2);
         p.set((k + 0.5) / n * (len - 0.2) - (len - 0.2) / 2 + (r() - 0.5) * 0.08, POT_H - 0.02, (r() - 0.5) * 0.1);
         q.setFromAxisAngle(up, r() * Math.PI * 2);
         placed[pick.idx].push(new THREE.Matrix4().copy(bases[i]).multiply(new THREE.Matrix4().compose(p, q, s.setScalar(scale))));

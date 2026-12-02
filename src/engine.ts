@@ -166,6 +166,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       scene.traverse((o) => {
         const m = (o as THREE.Mesh).material as THREE.Material | undefined;
         if ((o as THREE.Mesh).isMesh && m && !Array.isArray(m) && (m.transparent || (m as THREE.MeshPhysicalMaterial).transmission > 0)) aoHidden.push(o);
+        // Pflanzkübel samt Pflanzen: im Verdeckungs-Durchgang nicht noch einmal zeichnen (feines Blattwerk bringt dort nichts)
+        if (o.name === 'planters') aoHidden.push(o);
       });
       aoDirty = false;
     }

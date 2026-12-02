@@ -246,6 +246,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   const threshold = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.82, 0.55).multiplyScalar(1.8) });
   const highlights: { sign: THREE.MeshStandardMaterial; sill: THREE.MeshBasicMaterial; base: THREE.Color; level: number }[] = [];
   const poolTex = poolTexture();
+  const planterChunks: { group: THREE.Group; z: number }[] = [];
   const portalMat = scanMaterial('oak', { color: 0xd9c7b0, roughness: 0.85, normal: 0.7 });
   const thresholdMat = scanMaterial('oak', { color: 0x6a5646, roughness: 0.8, normal: 0.7 });
   let nearIndex: number | null = null;
@@ -379,7 +380,11 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     // Kübel abschnittsweise bauen: So zeichnet die Grafikkarte nur die Pflanzen im Blickfeld
     const chunks = new Map<number, PlanterSpot[]>();
     for (const sp of spots) { const key = Math.floor(sp.z / 21); chunks.set(key, [...(chunks.get(key) ?? []), sp]); }
-    chunks.forEach((list, key) => group.add(buildPlanters(list, 2 + key)));
+    chunks.forEach((list, key) => {
+      const g = buildPlanters(list, 2 + key);
+      planterChunks.push({ group: g, z: list.reduce((a, sp) => a + sp.z, 0) / list.length });
+      group.add(g);
+    });
 
     // Deckenbalken aus Eiche quer über den Gang, im Raster der Räume
     const beamGeo = new THREE.BoxGeometry(cw * 2, 0.32, 0.18);
@@ -728,6 +733,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     suspendMirror(on) { mirrorSuspended = on; },
     update(dt, t, focus) {
       for (const s of shafts) s.uniforms.uTime.value = t;
+      // Ferne Kübel im Gang ausblenden: Sie liegen im Blickfeld, sind aber nur wenige Pixel gross
+      for (const c of planterChunks) c.group.visible = Math.abs(c.z - focus.z) < 42;
       // Nächster Raum: Schild und Schwelle sanft heller
       highlights.forEach((h, i) => {
         const target = i === nearIndex ? 1 : 0;
