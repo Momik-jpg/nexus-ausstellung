@@ -757,7 +757,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
         mirror = makeMirror();
         group.add(mirror);
         mats.floor.transparent = true;
-        mats.floor.opacity = 0.86;
+        // Holzboden deckt 90 %: Die Spiegelung bleibt ein Glanz (Leuchten, Balken), kein Spiegel
+        mats.floor.opacity = 0.9;
         mats.floor.needsUpdate = true;
       } else if (!s.reflections && mirror) {
         group.remove(mirror);
