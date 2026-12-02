@@ -1,5 +1,12 @@
 # Veröffentlichungen
 
+## 2. Dezember 2026 (6) · Leben in Halle und Räumen
+
+- **Quellstand:** Commit `73eb706fc4b2ae4ec003b6c268ce964116dd49a3`. **Deployment:** `https://nexus-f2eado6mu-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
+- **Rückweg:** `npx vercel@latest rollback nexus-7xacjlchl-momik.vercel.app --scope momik` (Commit `c6e28f5`). Nicht ausgeführt.
+- **Geprüft:** `npm run build` mit 15 + 4 + 3 + 7 Prüfungen; Engine-Datei live bytegleich mit dem lokalen Build; neue Texturen live abrufbar (Stichprobe von drei Dateien, `image/webp`); CSP-Header gesetzt. Im Dev-Server Gang und UMR-Raum per Screenshot, keine Konsolenfehler.
+- **Nicht geprüft:** Live-Seite im Browser (Testbrowser war nicht mehr verbunden), übrige Räume einzeln, Bildraten, echte Geräte.
+
 ## 2. Dezember 2026 (5) · Raumthemen und Gang
 
 - **Quellstand:** Commit `c6e28f5d04941e1e595d5b9ee7c5ce8ca378d406`. **Deployment:** `https://nexus-7xacjlchl-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
