@@ -4,7 +4,7 @@ import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, contactShadow, damp, emissive, light, mesh, box } from './kit';
 import { button, el, group, list, note, row } from '../ui/controls';
 import { readString, write } from '../core/storage';
-import { checkVersions, LIMITS, serializeExport, utf8Bytes, type Version } from './befund-store';
+import { checkVersions, fitsExport, LIMITS, rescueRaw, serializeExport, utf8Bytes, type Version } from './befund-store';
 
 const KEY = 'nexus.befund.versions';
 const RESCUE_KEY = 'nexus.befund.versions.rescue';
@@ -20,6 +20,10 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   const root = new THREE.Group();
   let versions: Version[] = [];
   let storageNote: string | null = null;
+  /** Beschädigte Ausgangsfassung aus dem Speicher (für den Download) */
+  let damagedRaw: string | null = null;
+  /** Gesetzt, solange die beschädigte Fassung nirgends gesichert ist; Überschreiben braucht dann eine Bestätigung */
+  let unrescued = false;
   // Gespeicherte Daten mit demselben Validator prüfen wie Importe; Ungültiges zur Rettung aufbewahren statt löschen
   {
     const raw = readString(KEY);
@@ -35,8 +39,14 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
           hash: typeof stored[i]?.hash === 'string' && /^[0-9a-f]{64}$/.test(stored[i].hash as string) ? (stored[i].hash as string) : ''
         }));
       } else {
-        if (readString(RESCUE_KEY) === null) write(RESCUE_KEY, raw);
-        storageNote = `Gespeicherte Versionen waren ungültig (${res.error}) und wurden unverändert unter «${RESCUE_KEY}» aufbewahrt.`;
+        damagedRaw = raw;
+        const r = rescueRaw(raw, RESCUE_KEY, readString, write);
+        if (r.status === 'failed') {
+          unrescued = true;
+          storageNote = `Gespeicherte Versionen waren ungültig (${res.error}). Eine Sicherungskopie im Browser war nicht möglich. Die Originaldaten bleiben unverändert, bis du sie herunterlädst oder beim Speichern ausdrücklich überschreibst.`;
+        } else {
+          storageNote = `Gespeicherte Versionen waren ungültig (${res.error}). Eine unveränderte Kopie ${r.status === 'saved' ? 'wurde' : 'liegt bereits'} unter «${r.key}» im Browser gesichert.`;
+        }
       }
     }
   }
@@ -121,8 +131,16 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   let area: HTMLTextAreaElement | null = null;
   let listEl: HTMLOListElement | null = null;
 
-  /** @returns false, wenn der Browser nicht dauerhaft speichern konnte */
-  const persist = (next: Version[]): boolean => write(KEY, next);
+  /**
+   * @returns true gespeichert, false nur für diese Sitzung, null abgebrochen (beschädigte Daten nicht überschreiben)
+   */
+  const persist = (next: Version[]): boolean | null => {
+    if (unrescued) {
+      if (!confirm('Die beschädigten Originaldaten sind noch nirgends gesichert und gehen beim Speichern verloren. Lade sie zuerst über «Beschädigte Daten herunterladen» herunter. Trotzdem überschreiben?')) return null;
+      unrescued = false;
+    }
+    return write(KEY, next);
+  };
   // Fehlende Prüfsummen (alte Daten) nachrechnen
   void Promise.all(versions.map(async (v) => { if (!v.hash) v.hash = await sha256(v.content); })).then(() => sync());
   const sync = () => {
@@ -160,8 +178,9 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     const next = [...versions, { id: crypto.randomUUID(), at: Date.now(), hash, content }];
     if (next.length > MAX) next.shift();
     // Jeder Bestand muss als Export wieder importierbar bleiben
-    if (utf8Bytes(serializeExport(next)) > LIMITS.fileBytes) { env.toast('Nicht gesichert: Der Gesamtbestand würde das Export-Limit von 1 MiB überschreiten.'); return; }
+    if (!fitsExport(next)) { env.toast('Nicht gesichert: Der Gesamtbestand würde das Export-Limit von 1 MiB überschreiten.'); return; }
     const stored = persist(next);
+    if (stored === null) { env.toast('Nicht gesichert. Bestehende Daten bleiben unverändert.'); return; }
     versions = next;
     selected = versions.at(-1)!.id;
     env.toast(stored ? 'Version gesichert (lokal in diesem Browser)' : 'Nur für diese Sitzung gesichert: Der Browser erlaubt keinen dauerhaften Speicher.');
@@ -193,7 +212,9 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
       button(r, 'Version sichern', () => { void saveVersion(); }, 'primary');
       button(r, 'Alle löschen', () => {
         if (!confirm('Alle lokal gespeicherten Versionen löschen? Das kann nicht rückgängig gemacht werden.')) return;
-        if (!persist([])) env.toast('Löschen konnte nicht gespeichert werden; nach dem Neuladen sind die Versionen wieder da.');
+        const stored = persist([]);
+        if (stored === null) return;
+        if (!stored) env.toast('Löschen konnte nicht gespeichert werden; nach dem Neuladen sind die Versionen wieder da.');
         versions = []; selected = null; sync();
       });
       const size = el('p', 'tiny');
@@ -222,7 +243,10 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
         // Erst den vollständigen neuen Bestand vorbereiten; Prüfsummen neu berechnen, statt der Datei zu glauben
         const next: Version[] = [];
         for (const v of res.versions) next.push({ id: crypto.randomUUID(), at: v.at, content: v.content, hash: await sha256(v.content) });
+        // Der übernommene Bestand muss als eigener Export wieder importierbar sein (Prüfsummen und Hülle machen ihn grösser)
+        if (!fitsExport(next)) { env.toast('Nicht importiert: Mit Prüfsummen würde der Bestand das Export-Limit von 1 MiB überschreiten. Bestehende Versionen bleiben unverändert.'); return; }
         const stored = persist(next);
+        if (stored === null) { env.toast('Nicht importiert. Bestehende Daten bleiben unverändert.'); return; }
         versions = next;
         selected = versions.at(-1)?.id ?? null;
         if (area) { area.value = versions.at(-1)?.content ?? ''; area.dispatchEvent(new Event('input')); }
@@ -233,6 +257,14 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
       io.append(file);
       listEl = list(host, 'ctl-items');
       if (storageNote) note(host, storageNote);
+      if (damagedRaw !== null) {
+        const raw = damagedRaw;
+        button(row(host), 'Beschädigte Daten herunterladen', () => {
+          const url = URL.createObjectURL(new Blob([raw], { type: 'text/plain' }));
+          const a = el('a'); a.href = url; a.download = 'nexus-befund-beschaedigt.txt'; a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        });
+      }
       note(host, 'Jede Version bekommt eine SHA-256-Prüfsumme und wird lokal in deinem Browser gespeichert. Die Prüfsumme verschlüsselt nichts und belegt keine Urheberschaft. Befund selbst nutzt Firebase, mit dem diese Demo nicht verbunden ist.');
       sync();
     }

@@ -59,6 +59,9 @@ export class UI {
   private tierEl: HTMLElement;
   private qualitySelect: HTMLSelectElement;
   private motionBtn: HTMLButtonElement;
+  /** Zweiter Satz Schalter im Info-Dialog, damit Ton und Bewegung auch auf schmalen Bildschirmen erreichbar sind */
+  private motionBtn2!: HTMLButtonElement;
+  private soundBtns: HTMLButtonElement[] = [];
   private limits: HTMLDialogElement;
   private tech: HTMLElement;
   private toastTimer = 0;
@@ -128,18 +131,24 @@ export class UI {
     this.motionBtn.type = 'button';
     this.motionBtn.setAttribute('aria-pressed', 'false');
     this.motionBtn.title = 'Bewegung reduzieren';
-    this.motionBtn.addEventListener('click', () => {
+    const toggleMotion = () => {
       const reduced = this.motionBtn.getAttribute('aria-pressed') !== 'true';
       this.setMotion(reduced);
       h.motion(reduced);
-    });
+    };
+    this.motionBtn.addEventListener('click', toggleMotion);
+    const toggleSound = () => {
+      const on = h.sound();
+      for (const b of this.soundBtns) { b.textContent = on ? 'Ton an' : 'Ton aus'; b.setAttribute('aria-pressed', String(on)); }
+    };
     const sound = el('button', 'tool-btn tool-sound', 'Ton aus');
     sound.type = 'button';
     sound.setAttribute('aria-pressed', 'false');
-    sound.addEventListener('click', () => { const on = h.sound(); sound.textContent = on ? 'Ton an' : 'Ton aus'; sound.setAttribute('aria-pressed', String(on)); });
+    sound.addEventListener('click', toggleSound);
+    this.soundBtns.push(sound);
     const info = el('button', 'tool-btn', 'Info');
     info.type = 'button';
-    info.setAttribute('aria-label', 'Grenzen und Technik');
+    info.setAttribute('aria-label', 'Einstellungen, Grenzen und Technik');
     info.addEventListener('click', () => this.limits.showModal());
     const group1 = el('div', 'toolgroup');
     group1.append(qLabel, this.qualitySelect);
@@ -196,17 +205,32 @@ export class UI {
       'GitHub-Daten kommen live aus der öffentlichen API, ohne Anmeldung: höchstens 60 Anfragen pro Stunde, 10 Minuten zwischengespeichert. Ein Repository ist nur für UMR hinterlegt.',
       'Die Lichtschächte sind eine Shader-Näherung, kein echtes volumetrisches Raymarching. Die Bodenspiegelung (ab Stufe Hoch) ist ein planarer Spiegel unter halbtransparentem Estrich.',
       'Agenten, Server-Hardware und Arbeitsdauern sind simuliert. Countdown, Versionstresor, ML-Training, Benchmark und Minispiel rechnen echt, aber nur lokal im Browser.',
-      'Beton und Estrich sind fotogescannte Texturen von Poly Haven (CC0) als WebP, nicht als KTX2. Die Modelle entstehen im Code; Modelldateien gibt es keine.'
+      'Beton und Estrich sind fotogescannte Texturen von Poly Haven (CC0) als WebP, nicht als KTX2. Halle und Exponate entstehen im Code.',
+      'Ausnahme ist UMR: Geometrie (V07), Textur (V06) und Animationen (V08) werden als Projektdateien aus einem UMR-Arbeitsstand geladen. Sie können vom aktuellen Stand der Mod abweichen.'
     ];
     const ul = el('ul');
     items.forEach((t) => ul.append(el('li', '', t)));
+    const sh = el('div', 'section-head');
+    sh.append(el('h3', 'section-title', 'Einstellungen'));
+    const settings = el('div', 'settings-row');
+    this.motionBtn2 = el('button', 'btn', 'Bewegung reduzieren');
+    this.motionBtn2.type = 'button';
+    this.motionBtn2.setAttribute('aria-pressed', 'false');
+    this.motionBtn2.addEventListener('click', toggleMotion);
+    const sound2 = el('button', 'btn', 'Ton aus');
+    sound2.type = 'button';
+    sound2.setAttribute('aria-pressed', 'false');
+    sound2.setAttribute('aria-label', 'Ton');
+    sound2.addEventListener('click', toggleSound);
+    this.soundBtns.push(sound2);
+    settings.append(this.motionBtn2, sound2);
     const th = el('div', 'section-head');
     th.append(el('h3', 'section-title', 'Technik'), el('span', 'section-tag', 'live gemessen'));
     this.tech = el('dl', 'readouts tech');
     const close = el('button', 'btn btn-ghost', 'Schliessen');
     close.type = 'button';
     close.addEventListener('click', () => this.limits.close());
-    this.limits.append(lh, ul, th, this.tech, close);
+    this.limits.append(sh, settings, lh, ul, th, this.tech, close);
 
     host.append(this.intro, this.chrome, this.notice, this.limits);
   }
@@ -286,6 +310,8 @@ export class UI {
   setMotion(reduced: boolean) {
     this.motionBtn.setAttribute('aria-pressed', String(reduced));
     this.motionBtn.textContent = reduced ? 'Bewegung reduziert' : 'Bewegung';
+    this.motionBtn2.setAttribute('aria-pressed', String(reduced));
+    this.motionBtn2.textContent = reduced ? 'Bewegung reduziert' : 'Bewegung reduzieren';
     document.documentElement.classList.toggle('reduce-motion', reduced);
   }
 

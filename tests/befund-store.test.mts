@@ -1,6 +1,6 @@
 // Prüft die Datengrenzen des Versionstresors. Ausführen: npm test
 import assert from 'node:assert/strict';
-import { checkVersions, LIMITS, serializeExport, utf8Bytes } from '../src/exhibits/befund-store.ts';
+import { checkVersions, fitsExport, LIMITS, rescueRaw, RESCUE_SLOTS, serializeExport, utf8Bytes } from '../src/exhibits/befund-store.ts';
 
 const now = Date.UTC(2026, 11, 1);
 const v = (content: string, at = now - 1000) => ({ id: 'x', at, hash: 'h', content });
@@ -56,5 +56,45 @@ t('maximaler Bestand mit Umlauten und Sonderzeichen passt in das Importlimit ode
   const r = checkVersions(JSON.parse(s2), now);
   assert.equal(r.ok, true);
   if (r.ok) assert.equal(r.versions[15].content, ok[15].content);
+});
+t('erlaubter Import im alten Format, dessen Export zu gross würde, wird vor der Übernahme erkannt', () => {
+  // Grenzfall aus der externen Prüfung: 16 × 32'740 Anführungszeichen, Eingabe knapp unter 1 MiB
+  const legacy = JSON.stringify(Array.from({ length: 16 }, () => ({ at: now - 5, content: '"'.repeat(32_740) })));
+  const inBytes = utf8Bytes(legacy);
+  assert.ok(inBytes <= LIMITS.fileBytes, `Eingabe ${inBytes} Bytes muss erlaubt sein`);
+  const r = checkVersions(JSON.parse(legacy), now);
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  const next = r.versions.map((x) => ({ id: 'x', at: x.at, content: x.content, hash: 'f'.repeat(64) }));
+  assert.ok(utf8Bytes(serializeExport(next)) > LIMITS.fileBytes);
+  assert.equal(fitsExport(next), false);
+  // Ein normaler voller Bestand bleibt erlaubt
+  assert.equal(fitsExport(next.map((x) => ({ ...x, content: 'kurz' }))), true);
+});
+const mem = (init: Record<string, string> = {}, failWrites = false) => {
+  const m = new Map(Object.entries(init));
+  return { m, read: (k: string) => m.get(k) ?? null, write: (k: string, v: string) => { if (failWrites) return false; m.set(k, v); return true; } };
+};
+t('Rettung schreibt in einen freien Platz und meldet ihn', () => {
+  const s = mem();
+  assert.deepEqual(rescueRaw('kaputt', 'r', s.read, s.write), { status: 'saved', key: 'r' });
+  assert.equal(s.m.get('r'), 'kaputt');
+});
+t('vorhandene ältere Rettung wird nicht überschrieben', () => {
+  const s = mem({ r: 'alt' });
+  assert.deepEqual(rescueRaw('neu', 'r', s.read, s.write), { status: 'saved', key: 'r.1' });
+  assert.equal(s.m.get('r'), 'alt');
+  assert.equal(s.m.get('r.1'), 'neu');
+});
+t('identische Rettung wird erkannt statt doppelt gespeichert', () => {
+  const s = mem({ r: 'alt', 'r.1': 'neu' });
+  assert.deepEqual(rescueRaw('neu', 'r', s.read, s.write), { status: 'already', key: 'r.1' });
+});
+t('fehlgeschlagenes Schreiben oder volle Plätze melden einen Fehler', () => {
+  assert.deepEqual(rescueRaw('x', 'r', mem({}, true).read, mem({}, true).write), { status: 'failed' });
+  const full: Record<string, string> = {};
+  for (let i = 0; i < RESCUE_SLOTS; i++) full[i ? `r.${i}` : 'r'] = `alt${i}`;
+  const s = mem(full);
+  assert.deepEqual(rescueRaw('x', 'r', s.read, s.write), { status: 'failed' });
 });
 console.log(`${n} Prüfungen bestanden`);

@@ -70,3 +70,32 @@ export function checkVersions(data: unknown, now = Date.now()): Checked {
   }
   return { ok: true, versions: out };
 }
+
+/** Ob dieser Bestand als Exportdatei unter dem eigenen Importlimit bleibt. Vor jeder Übernahme prüfen, nicht erst beim Export. */
+export function fitsExport(versions: Version[], now = new Date()): boolean {
+  return utf8Bytes(serializeExport(versions, now)) <= LIMITS.fileBytes;
+}
+
+export type RescueResult = { status: 'saved' | 'already'; key: string } | { status: 'failed' };
+/** Höchstzahl Rettungsplätze; ältere Rettungen werden nie überschrieben */
+export const RESCUE_SLOTS = 8;
+
+/**
+ * Bewahrt beschädigte Speicherdaten unverändert auf. Überschreibt keine vorhandene Rettung,
+ * prüft das Schreiben durch Zurücklesen und meldet nur das tatsächliche Ergebnis.
+ */
+export function rescueRaw(
+  raw: string,
+  baseKey: string,
+  read: (key: string) => string | null,
+  write: (key: string, value: string) => boolean
+): RescueResult {
+  for (let i = 0; i < RESCUE_SLOTS; i++) {
+    const key = i === 0 ? baseKey : `${baseKey}.${i}`;
+    const existing = read(key);
+    if (existing === raw) return { status: 'already', key };
+    if (existing !== null) continue;
+    return write(key, raw) && read(key) === raw ? { status: 'saved', key } : { status: 'failed' };
+  }
+  return { status: 'failed' };
+}
