@@ -30,3 +30,21 @@ export function freeSpots(ex: { root: THREE.Object3D }): (x: number, z: number, 
     return !boxes.some((b) => b.intersectsBox(probe));
   };
 }
+
+/**
+ * Wuchs der Gangpflanzen nach Abstand ihres Abschnitts zum Blickpunkt in Metern:
+ * ab 46 m nicht gezeichnet, bis 37 m weich auf volle Höhe.
+ */
+export function plantGrowthAt(distance: number): number {
+  return THREE.MathUtils.smoothstep(46 - distance, 0, 9);
+}
+
+/**
+ * Deckkraft des Schleiers in der Türöffnung eines Raums. `radius` ist der Abstand, ab dem der Inhalt des Raums
+ * nicht mehr gezeichnet wird: Dort muss der Schleier ganz decken, damit das Umschalten unsichtbar bleibt.
+ * Näher als rund drei Viertel des Radius ist der Raum frei.
+ */
+export function veilOpacity(distance: number, radius: number): number {
+  const clear = radius - Math.max(3.5, radius * 0.27);
+  return THREE.MathUtils.smoothstep(distance, clear, radius - 1.2);
+}

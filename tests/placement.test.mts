@@ -1,7 +1,7 @@
 // Prüft die Platzprüfung der Raumausstattung. Ausführen: npm test
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { freeSpots } from '../src/world/placement.ts';
+import { freeSpots, plantGrowthAt, veilOpacity } from '../src/world/placement.ts';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name); };
@@ -44,5 +44,28 @@ t('verschobene und gedrehte Elterngruppen werden mitgerechnet', () => {
   // Nach der Drehung liegt der Balken längs der Z-Achse
   assert.equal(free(0, -4.5, 0.3), false);
   assert.equal(free(1.5, -6, 0.3), true);
+});
+t('Gangpflanzen: wachsen stetig mit der Nähe, ohne Sprung zwischen zwei Schritten', () => {
+  assert.equal(plantGrowthAt(60), 0);
+  assert.equal(plantGrowthAt(46), 0);
+  assert.equal(plantGrowthAt(37), 1);
+  assert.equal(plantGrowthAt(0), 1);
+  let last = 0;
+  // 5 cm je Schritt entspricht einem Bild bei zügigem Gehen
+  for (let d = 46; d >= 37; d -= 0.05) {
+    const g = plantGrowthAt(d);
+    assert.ok(g >= last - 1e-12, 'wächst nie zurück');
+    assert.ok(g - last < 0.012, `kein Sprung bei ${d.toFixed(2)} m`);
+    last = g;
+  }
+});
+t('Türschleier: deckt ganz, bevor der Rauminhalt abschaltet, und ist aus der Nähe weg', () => {
+  for (const radius of [20, 23, 26, 32]) {
+    assert.equal(veilOpacity(radius, radius), 1, 'am Abschaltabstand deckend');
+    assert.equal(veilOpacity(radius - 1.2, radius), 1);
+    assert.equal(veilOpacity(12.5, radius), 0, 'Raum direkt neben dem Gang ist frei');
+    let last = 0;
+    for (let d = 0; d <= radius + 5; d += 0.05) { const v = veilOpacity(d, radius); assert.ok(v >= last && v - last < 0.03, 'stetig'); last = v; }
+  }
 });
 console.log(`${n} Prüfungen bestanden`);

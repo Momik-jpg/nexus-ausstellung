@@ -10,7 +10,8 @@ import type { TierSettings } from '../core/quality';
 import { dressRoom, type RoomDetails } from './roomkit';
 import { themeFor } from './themes';
 import { scanMaterial } from './scans';
-import { buildPlanters, type PlanterSpot } from './greenery';
+import { buildPlanters, setPlantGrowth, type PlanterSpot } from './greenery';
+import { plantGrowthAt } from './placement';
 
 export const CORRIDOR_HALF = 5;
 export const BAY_DEPTH = 11;
@@ -30,6 +31,8 @@ export interface Bay {
   side: 1 | -1;
   z: number;
   hit: THREE.Mesh;
+  /** Schleier in der Türöffnung: verdeckt den Raum, solange sein Inhalt aus der Ferne nicht gezeichnet wird */
+  veil: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   worldFocus: THREE.Vector3;
   worldView: THREE.Vector3;
   worldLight: { pos: THREE.Vector3; target: THREE.Vector3 };
@@ -681,13 +684,25 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     hit.userData.bayIndex = i;
     bay.add(hit);
 
+    // Schleier in der Türöffnung. Ferne Räume zeigen aus Kostengründen nur ihre Hülle; ihr Inhalt erschien bisher
+    // schlagartig (gemessen: bis 6'500 geänderte Pixel in einem Bild bei 678 × 599). Der Schleier deckt die Öffnung,
+    // solange der Inhalt fehlt, und löst sich beim Näherkommen stetig auf.
+    const veil = new THREE.Mesh(new THREE.PlaneGeometry(12 - 0.14, PORTAL_H - 0.07), new THREE.MeshBasicMaterial({
+      color: p.darkRoom ? 0x121214 : 0xcbc4b6, transparent: true, opacity: 0, depthWrite: false
+    }));
+    veil.position.set(0, (PORTAL_H - 0.07) / 2, -0.66);
+    veil.visible = false;
+    veil.renderOrder = 5;
+    veil.raycast = () => undefined;
+    bay.add(veil);
+
     bay.updateMatrixWorld(true);
     for (const m of local) fixUV(m);
 
     // Platzhalterwerte, bis der Raum gebaut ist
     const toWorld = (v: THREE.Vector3) => bay.localToWorld(v.clone());
     bays.push({
-      project: p, exhibit: null, details: null, group: bay, side, z, hit,
+      project: p, exhibit: null, details: null, group: bay, side, z, hit, veil,
       worldFocus: toWorld(new THREE.Vector3(0, 1.6, -6.5)),
       worldView: toWorld(new THREE.Vector3(0, 2.4, 1.6)),
       worldLight: { pos: toWorld(new THREE.Vector3(0, 6.9, -4)), target: toWorld(new THREE.Vector3(0, 1.5, -6)) },
@@ -763,8 +778,10 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     },
     update(dt, t, focus) {
       for (const s of shafts) s.uniforms.uTime.value = t;
-      // Ferne Kübel im Gang ausblenden: Sie liegen im Blickfeld, sind aber nur wenige Pixel gross
-      for (const c of planterChunks) c.group.visible = Math.abs(c.z - focus.z) < 42;
+      // Ferne Pflanzen im Gang nicht zeichnen: Sie liegen im Blickfeld, sind aber nur wenige Pixel gross.
+      // Statt hart umzuschalten, wachsen sie zwischen 46 und 37 m Abstand aus der Erde; die Kübel selbst
+      // (zwei Zeichenaufrufe je Abschnitt) bleiben immer stehen. Vorher erschien ein ganzer Abschnitt in einem Bild.
+      for (const c of planterChunks) setPlantGrowth(c.group, plantGrowthAt(Math.abs(c.z - focus.z)));
       // Nächster Raum: Schild und Schwelle sanft heller
       highlights.forEach((h, i) => {
         const target = i === nearIndex ? 1 : 0;

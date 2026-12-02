@@ -83,6 +83,11 @@ export function buildPlanters(spots: PlanterSpot[], seed = 1): THREE.Group {
     soils.setMatrixAt(i, m.copy(bases[i]).multiply(new THREE.Matrix4().makeTranslation(0, POT_H - 0.005, 0)).scale(s.set(len - 0.06, 1, 1)));
   });
   group.add(pots, soils);
+  // Die Pflanzen liegen in einer eigenen Gruppe: So lassen sie sich unabhängig von den Kübeln ein- und ausblenden
+  const plantGroup = new THREE.Group();
+  plantGroup.name = 'plants';
+  group.add(plantGroup);
+  group.userData.plants = plantGroup;
 
   loadPlants().then((variants) => {
     const r = rng(seed * 7919 + 13);
@@ -113,7 +118,7 @@ export function buildPlanters(spots: PlanterSpot[], seed = 1): THREE.Group {
       placed[idx].forEach((mat, k) => im.setMatrixAt(k, mat));
       // Pflanzen werfen keinen Echtzeitschatten: Das spart einen ganzen Durchgang über alle Blätter
       im.receiveShadow = true;
-      group.add(im);
+      plantGroup.add(im);
     });
   }).catch((err) => {
     console.warn('Pflanzenmodelle nicht geladen, einfache Blätter als Ersatz', err);
@@ -134,7 +139,22 @@ export function buildPlanters(spots: PlanterSpot[], seed = 1): THREE.Group {
       }
     });
     leaves.castShadow = true;
-    group.add(leaves);
+    plantGroup.add(leaves);
   });
   return group;
+}
+
+/**
+ * Wuchs der Pflanzen einer Kübelgruppe: 0 = nicht gezeichnet, 1 = volle Höhe. Dazwischen wachsen sie aus der Erde.
+ * Ersetzt hartes Ein- und Ausblenden ferner Pflanzen: kein Sprung im Bild, keine Transparenz, kein weiterer Shader.
+ */
+export function setPlantGrowth(planters: THREE.Group, growth: number): void {
+  const plants = planters.userData.plants as THREE.Group | undefined;
+  if (!plants) return;
+  const g = THREE.MathUtils.clamp(growth, 0, 1);
+  plants.visible = g > 0.01;
+  if (plants.scale.y === g) return;
+  // Um die Erdoberfläche skalieren, nicht um den Boden
+  plants.scale.y = g;
+  plants.position.y = (POT_H - 0.02) * (1 - g);
 }

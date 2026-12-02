@@ -15,6 +15,7 @@ import { Director } from './core/director';
 import { Ambience } from './core/audio';
 import { createMaterials } from './world/materials';
 import { buildHall, setDustPixelRatio, type Bay } from './world/hall';
+import { veilOpacity } from './world/placement';
 import { FinalShader } from './shaders/atmosphere';
 import type { UI } from './ui/ui';
 import type { Exhibit, ExhibitEnv } from './exhibits/types';
@@ -483,6 +484,10 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       const near = i === activeIndex || d < settings.exhibitRadius;
       if (b.exhibit) b.exhibit.root.visible = near;
       if (b.details) b.details.group.visible = near;
+      // Schleier in der Türöffnung: deckt ganz, bevor der Inhalt verschwindet, und ist im eigenen Raum aus
+      const veil = i === activeIndex ? 0 : veilOpacity(d, settings.exhibitRadius);
+      b.veil.visible = veil > 0.01;
+      b.veil.material.opacity = veil;
       const isActive = i === activeIndex && director.mode === 'room';
       if (b.exhibit && (d < 30 || isActive)) b.exhibit.update(dt, t, isActive);
       if (b.details && (d < 34 || isActive)) b.details.update(dt);
