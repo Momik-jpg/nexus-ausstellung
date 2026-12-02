@@ -79,8 +79,8 @@ export function liteMarkup(projects: Project[]): string {
         <noscript><p class="lite-hint">Die 3D-Ausstellung braucht JavaScript und WebGL 2. Alle Projektinformationen stehen auf dieser Seite.</p></noscript>
       </div>
       <figure class="lite-hero-media">
-        <img src="/images/entrance.webp" srcset="/images/entrance_sm.webp 800w, /images/entrance.webp 1600w" sizes="(max-width: 900px) 100vw, 55vw" width="1600" height="900" fetchpriority="high" decoding="async" alt="Eingang der NEXUS-Ausstellung in der Dämmerung: Sichtbetonfassade mit Wandstrahlern, Eingangsschild und Steg über ein Wasserbecken">
-        <figcaption><span class="media-kind">Rendering in NEXUS</span> Der Eingang der 3D-Ausstellung, Stufe Ultra.</figcaption>
+        <img src="/images/entrance.webp" srcset="/images/entrance_sm.webp 800w, /images/entrance.webp 1600w" sizes="(max-width: 900px) 100vw, 55vw" width="1600" height="900" fetchpriority="high" decoding="async" alt="Blick vom Eingang durch die Halle der NEXUS-Ausstellung: heller Putz, Holzboden, Eichenrahmen um die Raumöffnungen, Deckenbalken mit Pendelleuchten und Pflanzkübel">
+        <figcaption><span class="media-kind">Rendering in NEXUS</span> Blick vom Eingang durch die Halle, Stufe Hoch.</figcaption>
       </figure>
     </header>
     <p class="lite-unknown" id="lite-unknown" role="status" hidden></p>

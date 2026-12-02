@@ -23,10 +23,15 @@ export function contactShadow(w: number, d: number, strength = 0.55): THREE.Mesh
     const c = document.createElement('canvas');
     c.width = c.height = 128;
     const g = c.getContext('2d')!;
-    const grd = g.createRadialGradient(64, 64, 8, 64, 64, 64);
-    grd.addColorStop(0, 'rgba(255,255,255,1)');
-    grd.addColorStop(0.45, 'rgba(255,255,255,0.55)');
-    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    // Deckende Graustufen statt Transparenz: Die alphaMap liest den Grünkanal, und der blieb bei
+    // halbtransparentem Weiss überall hell (harte Kante am Rand des Schattens)
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, 128, 128);
+    const grd = g.createRadialGradient(64, 64, 6, 64, 64, 64);
+    grd.addColorStop(0, 'rgb(255,255,255)');
+    grd.addColorStop(0.4, 'rgb(150,150,150)');
+    grd.addColorStop(0.75, 'rgb(40,40,40)');
+    grd.addColorStop(1, 'rgb(0,0,0)');
     g.fillStyle = grd;
     g.fillRect(0, 0, 128, 128);
     // Versatz: liegt sicher über Estrich und Bodenbelägen, ohne in der Tiefe zu flimmern

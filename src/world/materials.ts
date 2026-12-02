@@ -25,6 +25,23 @@ async function loadBitmap(url: string): Promise<ImageBitmap> {
   return createImageBitmap(await res.blob());
 }
 
+/**
+ * Nimmt einem Scan die grossen Helligkeitswolken: mischt jede Stelle mit der Durchschnittsfarbe.
+ * Der Putz wirkt dadurch ruhig und gleichmässig statt fleckig; die feine Körnung bleibt über die Normalen sichtbar.
+ */
+function calm(img: ImageBitmap, amount: number): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d')!;
+  // Durchschnittsfarbe über eine 1-Pixel-Verkleinerung bestimmen
+  g.drawImage(img, 0, 0, 1, 1);
+  const [r, gr, b] = g.getImageData(0, 0, 1, 1).data;
+  g.drawImage(img, 0, 0);
+  g.fillStyle = `rgba(${r},${gr},${b},${amount})`;
+  g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+
 function toTexture(c: HTMLCanvasElement | ImageBitmap, srgb: boolean, anisotropy: number): THREE.Texture {
   const t = c instanceof HTMLCanvasElement ? new THREE.CanvasTexture(c) : new THREE.Texture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -69,18 +86,21 @@ export async function createMaterials(texSize: number, small: boolean, anisotrop
   const base = `${import.meta.env.BASE_URL}textures/`;
   let source: Materials['source'] = 'scan';
   let wallMap: THREE.Texture, wallRough: THREE.Texture, wallNormal: THREE.Texture;
-  let darkMap: THREE.Texture, darkRough: THREE.Texture;
+  let darkMap: THREE.Texture, darkRough: THREE.Texture, darkNormal: THREE.Texture;
   let floorMap: THREE.Texture, floorRough: THREE.Texture, floorNormal: THREE.Texture;
   try {
     // Wände: heller Putz. Boden: Holz. (Beton und Estrich bleiben nur als Ersatz, falls die Dateien fehlen.)
     const [wc, wr, wn, fc, fr, fn] = await Promise.all(
       ['plaster_color', 'plaster_rough', 'plaster_normal', 'wood_color', 'wood_rough', 'wood_normal'].map((n) => loadBitmap(`${base}${n}_${tag}.webp`))
     );
-    wallMap = toTexture(wc, true, anisotropy);
+    const [oc, or, on] = await Promise.all(['oak_color', 'oak_rough', 'oak_normal'].map((n) => loadBitmap(`${base}${n}_${tag}.webp`)));
+    wallMap = toTexture(calm(wc, 0.72), true, anisotropy);
     wallRough = toTexture(wr, false, anisotropy);
     wallNormal = toTexture(wn, false, anisotropy);
-    darkMap = wallMap;
-    darkRough = wallRough;
+    // Sockel, Schubladen und Regale: Eiche
+    darkMap = toTexture(oc, true, anisotropy);
+    darkRough = toTexture(or, false, anisotropy);
+    darkNormal = toTexture(on, false, anisotropy);
     floorMap = toTexture(fc, true, anisotropy);
     floorRough = toTexture(fr, false, anisotropy);
     floorNormal = toTexture(fn, false, anisotropy);
@@ -94,7 +114,7 @@ export async function createMaterials(texSize: number, small: boolean, anisotrop
     const dark = concreteSet(texSize / 2, 23, 0.34, false);
     const fl = floorSet(texSize, 5);
     wallMap = wall.map; wallRough = wall.roughnessMap; wallNormal = wall.normalMap;
-    darkMap = dark.map; darkRough = dark.roughnessMap;
+    darkMap = dark.map; darkRough = dark.roughnessMap; darkNormal = wall.normalMap;
     floorMap = fl.map; floorRough = fl.roughnessMap; floorNormal = fl.normalMap;
   }
   const brushed = brushedRoughness(texSize / 2, 3);
@@ -107,14 +127,14 @@ export async function createMaterials(texSize: number, small: boolean, anisotrop
   const concrete = new THREE.MeshStandardMaterial({
     map: wallMap, roughnessMap: wallRough, normalMap: wallNormal,
     color: scan ? new THREE.Color(1.42, 1.34, 1.22) : 0xffffff,
-    normalScale: new THREE.Vector2(scan ? 0.7 : 1.1, (scan ? 0.7 : 1.1) * ny), roughness: 1, metalness: 0
+    normalScale: new THREE.Vector2(scan ? 0.45 : 1.1, (scan ? 0.45 : 1.1) * ny), roughness: 1, metalness: 0
   });
-  addMacroVariation(concrete, scan ? 0.08 : 0.22, true);
-  // Sockel und dunkle Bauteile: derselbe Putz in dunklem, warmem Grau
+  addMacroVariation(concrete, scan ? 0.03 : 0.22, true);
+  // Sockel und dunkle Bauteile: dunkel gebeizte Eiche (der Name «concreteDark» stammt aus der ersten Fassung)
   const concreteDark = new THREE.MeshStandardMaterial({
-    map: darkMap, roughnessMap: darkRough, normalMap: wallNormal,
-    color: scan ? new THREE.Color(0.62, 0.57, 0.52) : 0xffffff,
-    normalScale: new THREE.Vector2(0.8, 0.8 * ny), roughness: 0.95, metalness: 0
+    map: darkMap, roughnessMap: darkRough, normalMap: darkNormal,
+    color: scan ? new THREE.Color(0.5, 0.41, 0.34) : 0xffffff,
+    normalScale: new THREE.Vector2(0.8, 0.8 * ny), roughness: scan ? 0.8 : 0.95, metalness: 0, envMapIntensity: 0.9
   });
   addMacroVariation(concreteDark, scan ? 0.06 : 0.12, false);
   const floor = new THREE.MeshStandardMaterial({

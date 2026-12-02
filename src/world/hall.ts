@@ -107,6 +107,11 @@ function floorMark(p: Project, accent: string, mood: string): THREE.CanvasTextur
   c.width = 1024; c.height = 320;
   const g = c.getContext('2d')!;
   g.textBaseline = 'alphabetic';
+  // Dunkle Einlage im Holzboden: darauf bleiben Nummer und Name bei jedem Licht lesbar
+  g.fillStyle = 'rgba(24,21,18,0.86)';
+  g.beginPath();
+  g.roundRect(0, 0, 1024, 320, 14);
+  g.fill();
   g.fillStyle = accent;
   g.font = '300 250px "IBM Plex Sans"';
   g.fillText(p.index, 20, 250);
@@ -114,12 +119,12 @@ function floorMark(p: Project, accent: string, mood: string): THREE.CanvasTextur
   g.fillRect(x, 60, 6, 190);
   g.font = '500 44px "IBM Plex Mono"';
   g.fillText(mood.toUpperCase(), x + 34, 112);
-  g.fillStyle = 'rgba(28,24,20,0.9)';
+  g.fillStyle = 'rgba(243,243,239,0.92)';
   let size = 64;
   g.font = `600 ${size}px "IBM Plex Sans"`;
   while (g.measureText(p.name).width > 1000 - x - 34 && size > 34) { size -= 2; g.font = `600 ${size}px "IBM Plex Sans"`; }
   g.fillText(p.name, x + 34, 190);
-  g.fillStyle = 'rgba(28,24,20,0.62)';
+  g.fillStyle = 'rgba(243,243,239,0.62)';
   g.font = '400 34px "IBM Plex Mono"';
   g.fillText(p.room.toUpperCase(), x + 34, 244);
   const t = new THREE.CanvasTexture(c);
@@ -345,7 +350,34 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
         spots.push({ x: w.side * (cw - 0.42), z: mid + (j - (planters - 1) / 2) * 4, ry: Math.PI / 2, length: 1.3, growth: 1.1 + rnd() * 0.5 });
       }
     });
-    group.add(slats, backs, buildPlanters(spots, 2));
+    // Stirnwand: zwei grosse Kübel flankieren die Gravur
+    for (const sx of [-1, 1]) spots.push({ x: sx * 3.3, z: HALL_END_Z + 0.42, length: 2.4, growth: 1.6 });
+    group.add(slats, backs);
+    // Kübel abschnittsweise bauen: So zeichnet die Grafikkarte nur die Pflanzen im Blickfeld
+    const chunks = new Map<number, PlanterSpot[]>();
+    for (const sp of spots) { const key = Math.floor(sp.z / 21); chunks.set(key, [...(chunks.get(key) ?? []), sp]); }
+    chunks.forEach((list, key) => group.add(buildPlanters(list, 2 + key)));
+
+    // Deckenbalken aus Eiche quer über den Gang, im Raster der Räume
+    const beamGeo = new THREE.BoxGeometry(cw * 2, 0.32, 0.18);
+    const buv = beamGeo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < buv.count; i++) buv.setXY(i, buv.getX(i) * 5, buv.getY(i) * 0.3);
+    const beamZ: number[] = [];
+    for (let z = HALL_START_Z - 1.75; z > HALL_END_Z + 1; z -= 3.5) beamZ.push(z);
+    const beams = new THREE.InstancedMesh(beamGeo, scanMaterial('oak', { color: 0xc9b499, roughness: 0.85, normal: 0.7 }), beamZ.length);
+    beamZ.forEach((z, i) => beams.setMatrixAt(i, m.makeTranslation(0, CEIL_HALL - 0.16, z)));
+    beams.castShadow = true; beams.receiveShadow = true;
+    // Pendelleuchten: warme Glaskugeln an dünnen Stäben, je zwei pro Raumachse
+    const DROP = 2.5;
+    const lampZ: number[] = [];
+    for (let z = HALL_START_Z - 17.5; z > HALL_END_Z + 2; z -= 7) lampZ.push(z);
+    const rods = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.008, 0.008, DROP, 6), mats.blackMetal, lampZ.length * 2);
+    const globes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.84, 0.6).multiplyScalar(2.4) }), lampZ.length * 2);
+    lampZ.forEach((z, i) => [-1, 1].forEach((sx, j) => {
+      rods.setMatrixAt(i * 2 + j, m.makeTranslation(sx * 2.7, CEIL_HALL - 0.3 - DROP / 2, z));
+      globes.setMatrixAt(i * 2 + j, m.makeTranslation(sx * 2.7, CEIL_HALL - 0.3 - DROP - 0.14, z));
+    }));
+    group.add(beams, rods, globes);
   }
   // Stirnwand am Ende mit grosser Gravur
   const endWall = slab(cw * 2 + 1.2, CEIL_HALL, 0.8, mats.concrete);
@@ -546,9 +578,10 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     pool.position.set(0, 0.006, 1.7);
     pool.renderOrder = 3;
     bay.add(pool);
-    const mark = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.375), new THREE.MeshBasicMaterial({ map: floorMark(p, `#${themeColor.clone().multiplyScalar(0.5).getHexString()}`, theme.mood), transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-    mark.rotation.x = -Math.PI / 2;
-    mark.position.set(0, 0.007, 1.5);
+    const mark = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.0), new THREE.MeshBasicMaterial({ map: floorMark(p, themeHex, theme.mood), transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    // Flach auf dem Boden und in Laufrichtung lesbar (vom Eingang her kommend)
+    mark.rotation.set(-Math.PI / 2, 0, side === -1 ? -Math.PI / 2 : Math.PI / 2);
+    mark.position.set(0, 0.007, 2.2);
     mark.renderOrder = 4;
     bay.add(mark);
     sill.position.set(0, 0.02, -0.1);

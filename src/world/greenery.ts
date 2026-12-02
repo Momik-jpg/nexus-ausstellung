@@ -110,7 +110,8 @@ export function buildPlanters(spots: PlanterSpot[], seed = 1): THREE.Group {
       if (!placed[idx].length) return;
       const im = new THREE.InstancedMesh(v.geometry, v.material, placed[idx].length);
       placed[idx].forEach((mat, k) => im.setMatrixAt(k, mat));
-      im.castShadow = im.receiveShadow = true;
+      // Pflanzen werfen keinen Echtzeitschatten: Das spart einen ganzen Durchgang über alle Blätter
+      im.receiveShadow = true;
       group.add(im);
     });
   }).catch((err) => {

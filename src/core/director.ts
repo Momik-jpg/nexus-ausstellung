@@ -43,8 +43,9 @@ export class Director {
     this.controls.enablePan = false;
     this.controls.rotateSpeed = 0.6;
     this.controls.zoomSpeed = 0.7;
-    camera.position.set(-6, 3.4, 34);
-    this.look.set(0, 3.2, -10);
+    // Start im Eingang mit Blick durch die Halle
+    camera.position.set(0, 2.6, 11.5);
+    this.look.set(0, 2.5, -30);
     camera.lookAt(this.look);
   }
 
@@ -126,8 +127,9 @@ export class Director {
     this.parallax.lerp(this.parallaxTarget, 1 - Math.exp(-3 * dt));
     if (this.mode === 'intro') {
       const a = this.reducedMotion ? 0.6 : t * 0.05;
-      this.camera.position.set(-6 + Math.sin(a) * 2.5, 3.4 + Math.sin(a * 0.7) * 0.3, 34 - Math.sin(a * 0.5));
-      this.look.set(this.parallax.x * 3, 3.0 + this.parallax.y, -10);
+      // Ruhiges Schweben im Eingang; der Blick folgt leicht dem Zeiger
+      this.camera.position.set(Math.sin(a) * 0.7, 2.6 + Math.sin(a * 0.7) * 0.15, 11.5 - Math.sin(a * 0.5) * 0.6);
+      this.look.set(this.parallax.x * 3, 2.5 + this.parallax.y, -30);
       this.camera.lookAt(this.look);
       return;
     }
