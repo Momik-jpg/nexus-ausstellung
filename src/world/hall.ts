@@ -8,6 +8,8 @@ import { createDust, createShaftMaterial } from '../shaders/atmosphere';
 import type { TierSettings } from '../core/quality';
 import { dressRoom, type RoomDetails } from './roomkit';
 import { themeFor } from './themes';
+import { scanMaterial } from './scans';
+import { buildPlanters, type PlanterSpot } from './greenery';
 
 export const CORRIDOR_HALF = 5;
 export const BAY_DEPTH = 11;
@@ -286,6 +288,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     side: (i % 2 === 0 ? -1 : 1) as 1 | -1,
     z: -Math.floor(i / 2) * 14 - (i % 2 === 1 ? 7 : 0)
   }));
+  /** Geschlossene Wandstücke des Gangs (zwischen den Öffnungen), für Holzverkleidung und Pflanzen */
+  const piers: { side: 1 | -1; z0: number; z1: number }[] = [];
   for (const side of [-1, 1] as const) {
     const openings = bayZ.filter((b) => b.side === side).map((b) => [b.z - 6, b.z + 6]).sort((a, b) => b[0] - a[0]);
     let cursor = HALL_START_Z;
@@ -298,10 +302,44 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     };
     for (const [lo, hi] of openings) {
       wallPiece(cursor, hi, 0, CEIL_HALL);
+      piers.push({ side, z0: cursor, z1: hi });
       wallPiece(hi, lo, PORTAL_H, CEIL_HALL); // Sturz über der Öffnung
       cursor = lo;
     }
     wallPiece(cursor, HALL_END_Z, 0, CEIL_HALL);
+    piers.push({ side, z0: cursor, z1: HALL_END_Z });
+  }
+  // ---------- Leben im Gang: Eichenlamellen an den Wandstücken, davor Pflanzkübel ----------
+  {
+    const SLAT_W = 0.11, PITCH = 0.2, SLAT_H = 3.3, Y0 = 0.14;
+    const slatGeo = new THREE.BoxGeometry(0.04, SLAT_H, SLAT_W);
+    // Schmaler Ausschnitt der Maserung je Lamelle statt der ganzen Textur
+    const suv = slatGeo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < suv.count; i++) suv.setXY(i, suv.getX(i) * 0.07, suv.getY(i) * 1.5);
+    const spans = piers.map((w) => ({ ...w, len: w.z0 - w.z1 - 0.5 })).filter((w) => w.len > 0.8);
+    const count = spans.reduce((n, w) => n + Math.floor(w.len / PITCH), 0);
+    const slats = new THREE.InstancedMesh(slatGeo, scanMaterial('oak', { roughness: 0.85, normal: 0.7 }), count);
+    const backs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.02, SLAT_H, 1), new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 0.9 }), spans.length);
+    slats.castShadow = true; slats.receiveShadow = true;
+    const m = new THREE.Matrix4(), c = new THREE.Color();
+    const spots: PlanterSpot[] = [];
+    let k = 0, seed = 5;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    spans.forEach((w, i) => {
+      const n = Math.floor(w.len / PITCH), mid = (w.z0 + w.z1) / 2;
+      backs.setMatrixAt(i, m.makeScale(1, 1, n * PITCH).setPosition(w.side * (cw - 0.012), Y0 + SLAT_H / 2, mid));
+      for (let j = 0; j < n; j++) {
+        slats.setMatrixAt(k, m.makeTranslation(w.side * (cw - 0.045), Y0 + SLAT_H / 2, mid + (j - (n - 1) / 2) * PITCH));
+        // Leichte Tonunterschiede von Lamelle zu Lamelle
+        slats.setColorAt(k++, c.setScalar(0.82 + rnd() * 0.3));
+      }
+      // Kübel: einer je kurzem Wandstück, an langen Wänden alle vier Meter
+      const planters = Math.max(1, Math.floor(w.len / 4));
+      for (let j = 0; j < planters; j++) {
+        spots.push({ x: w.side * (cw - 0.42), z: mid + (j - (planters - 1) / 2) * 4, ry: Math.PI / 2, length: 1.3, growth: 1.1 + rnd() * 0.5 });
+      }
+    });
+    group.add(slats, backs, buildPlanters(spots, 2));
   }
   // Stirnwand am Ende mit grosser Gravur
   const endWall = slab(cw * 2 + 1.2, CEIL_HALL, 0.8, mats.concrete);
@@ -538,8 +576,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     geo.rotateY(Math.PI / 4);
     const s = new THREE.Mesh(geo, m);
     s.scale.set(0.9, 1, 13.5 / 1.3);
-    s.position.set(0.9, CEIL_HALL / 2, z);
-    s.rotation.z = 0.18;
+    s.position.set(0, CEIL_HALL / 2, z);
     s.userData.shaft = true;
     s.userData.hallShaft = true;
     group.add(s);
@@ -547,7 +584,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
 
   // ---------- Licht ----------
   const sun = new THREE.DirectionalLight(0xfff0dd, 4.2);
-  sun.position.set(6, 30, 4);
+  sun.position.set(0, 30, 3);
   sun.target.position.set(0, 0, 0);
   sun.castShadow = true;
   sun.shadow.bias = -0.0004;
@@ -556,14 +593,15 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   sc.left = -22; sc.right = 22; sc.top = 22; sc.bottom = -22; sc.near = 1; sc.far = 60;
   group.add(sun, sun.target);
 
-  const hemi = new THREE.HemisphereLight(0xd9d3c8, 0x2a2622, 0.36);
+  const hemi = new THREE.HemisphereLight(0xfff1dc, 0x4a3f34, 0.6);
   group.add(hemi);
 
   // Staub
   let dust = createDust(settings.particles, new THREE.Box3(new THREE.Vector3(-14, 0, HALL_END_Z), new THREE.Vector3(14, 8, HALL_START_Z)));
   group.add(dust);
 
-  const sunOffset = new THREE.Vector3(6, 30, 4);
+  // Sonne fast senkrecht über dem Oberlicht: Das Licht fällt gerade in den Gang
+  const sunOffset = new THREE.Vector3(0, 30, 3);
   // Achsen der Schattenkarte (quer zur Lichtrichtung), für das Einrasten auf Texel
   const shadowRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), sunOffset).normalize();
   const shadowUp = new THREE.Vector3().crossVectors(sunOffset, shadowRight).normalize();
@@ -610,7 +648,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     applyTier(s) {
       sun.castShadow = s.shadows;
       sun.intensity = s.shadows ? 4.2 : 0.9;
-      hemi.intensity = s.shadows ? 0.36 : 0.46;
+      hemi.intensity = s.shadows ? 0.6 : 0.7;
       sun.shadow.mapSize.set(s.shadowMapSize, s.shadowMapSize);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null as unknown as THREE.WebGLRenderTarget; }
       group.traverse((o) => { if (o.userData.shaft) o.visible = o.userData.hallShaft ? s.hallShafts : s.shafts; });

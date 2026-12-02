@@ -9,6 +9,8 @@ import { button, group as controlGroup, row } from '../ui/controls';
 import type { Materials } from './materials';
 
 import { themeFor } from './themes';
+import { scanMaterial } from './scans';
+import { buildPlanters } from './greenery';
 
 export const LIGHT_LEVELS = [
   { label: 'Ausstellung', spot: 1, wash: 1 },
@@ -31,46 +33,6 @@ export interface RoomDetails {
 // ---------- Prozedurale Beläge (keine Scans) ----------
 function rng(seed: number) { let a = seed; return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; }
 
-let woodTex: THREE.CanvasTexture | null = null;
-function wood(anisotropy: number): THREE.CanvasTexture {
-  if (woodTex) return woodTex;
-  const S = 1024, ROWS = 8, H = S / ROWS;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d')!;
-  const r = rng(7);
-  for (let row = 0; row < ROWS; row++) {
-    let x = -r() * 400;
-    while (x < S) {
-      const len = 380 + r() * 360;
-      const tone = 0.86 + r() * 0.2;
-      g.fillStyle = `rgb(${Math.round(176 * tone)},${Math.round(139 * tone)},${Math.round(98 * tone)})`;
-      g.fillRect(x, row * H, len, H);
-      // Maserung: feine, leicht versetzte Längslinien
-      for (let k = 0; k < 26; k++) {
-        const y = row * H + 3 + r() * (H - 6);
-        g.strokeStyle = `rgba(${r() > 0.5 ? '70,48,28' : '225,196,158'},${0.05 + r() * 0.09})`;
-        g.lineWidth = 0.6 + r() * 1.2;
-        g.beginPath();
-        g.moveTo(x, y);
-        g.bezierCurveTo(x + len * 0.3, y + (r() - 0.5) * 5, x + len * 0.7, y + (r() - 0.5) * 5, x + len, y + (r() - 0.5) * 3);
-        g.stroke();
-      }
-      // Stoss- und Längsfuge
-      g.fillStyle = 'rgba(40,26,14,0.55)';
-      g.fillRect(x + len - 1.5, row * H, 1.5, H);
-      x += len;
-    }
-    g.fillStyle = 'rgba(40,26,14,0.5)';
-    g.fillRect(0, row * H, S, 1.5);
-  }
-  woodTex = new THREE.CanvasTexture(c);
-  woodTex.colorSpace = THREE.SRGBColorSpace;
-  woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
-  woodTex.anisotropy = anisotropy;
-  return woodTex;
-}
-
 let carpetTex: THREE.CanvasTexture | null = null;
 function carpet(anisotropy: number): THREE.CanvasTexture {
   if (carpetTex) return carpetTex;
@@ -92,36 +54,6 @@ function carpet(anisotropy: number): THREE.CanvasTexture {
   carpetTex.wrapS = carpetTex.wrapT = THREE.RepeatWrapping;
   carpetTex.anisotropy = anisotropy;
   return carpetTex;
-}
-
-let stoneTex: THREE.CanvasTexture | null = null;
-/** Schieferplatten im Verband, leicht wolkig */
-function stone(anisotropy: number): THREE.CanvasTexture {
-  if (stoneTex) return stoneTex;
-  const S = 1024, N = 4, T = S / N;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d')!;
-  const r = rng(33);
-  for (let row = 0; row < N; row++) for (let col = -1; col < N; col++) {
-    const x = col * T + (row % 2) * T / 2, y = row * T;
-    const tone = Math.round(150 + r() * 46);
-    g.fillStyle = `rgb(${tone},${tone + 2},${tone + 4})`;
-    g.fillRect(x, y, T, T);
-    for (let k = 0; k < 40; k++) {
-      g.fillStyle = `rgba(${r() > 0.5 ? '255,255,255' : '0,0,0'},${0.02 + r() * 0.05})`;
-      const w = 20 + r() * 120;
-      g.fillRect(x + r() * (T - w), y + r() * T, w, 2 + r() * 10);
-    }
-    g.strokeStyle = 'rgba(20,22,24,0.85)';
-    g.lineWidth = 4;
-    g.strokeRect(x + 2, y + 2, T - 4, T - 4);
-  }
-  stoneTex = new THREE.CanvasTexture(c);
-  stoneTex.colorSpace = THREE.SRGBColorSpace;
-  stoneTex.wrapS = stoneTex.wrapT = THREE.RepeatWrapping;
-  stoneTex.anisotropy = anisotropy;
-  return stoneTex;
 }
 
 let arcadeTex: THREE.CanvasTexture | null = null;
@@ -180,6 +112,21 @@ const ROOM_D = 11, ROOM_HALF = 6;
  * Geprüft wird gegen die Hüllquader aller Bauteile des Exponats (Raumkoordinaten).
  */
 function steleSpot(ex: Exhibit): { x: number; z: number } {
+  const free = freeSpots(ex);
+  const dir = new THREE.Vector2(ex.focus.x - ex.view.x, ex.focus.z - ex.view.z);
+  const len = dir.length() || 1;
+  dir.divideScalar(len);
+  const left = new THREE.Vector2(dir.y, -dir.x);
+  for (const side of [1, -1]) for (const off of [1.5, 1.9, 2.3, 2.8]) for (const f of [0.6, 0.7, 0.5, 0.4]) {
+    const x = THREE.MathUtils.clamp(ex.view.x + dir.x * len * f + left.x * off * side, -ROOM_HALF + 1.3, ROOM_HALF - 1.3);
+    const z = THREE.MathUtils.clamp(ex.view.z + dir.y * len * f + left.y * off * side, -ROOM_D + 1.6, -1.7);
+    if (free(x, z, 0.75)) return { x, z };
+  }
+  return { x: -3.3, z: -2.3 };
+}
+
+/** Prüffunktion: Ist um (x, z) ein Quadrat mit halber Kantenlänge r frei von Bauteilen des Exponats? */
+function freeSpots(ex: Exhibit): (x: number, z: number, r: number) => boolean {
   ex.root.updateMatrixWorld(true);
   const inv = ex.root.matrixWorld.clone().invert();
   const boxes: THREE.Box3[] = [];
@@ -192,22 +139,12 @@ function steleSpot(ex: Exhibit): { x: number; z: number } {
     if (bb.max.y - bb.min.y < 0.06 || bb.min.y > 1.7) return;
     boxes.push(bb);
   });
-  const dir = new THREE.Vector2(ex.focus.x - ex.view.x, ex.focus.z - ex.view.z);
-  const len = dir.length() || 1;
-  dir.divideScalar(len);
-  const left = new THREE.Vector2(dir.y, -dir.x);
   const probe = new THREE.Box3();
-  const free = (x: number, z: number) => {
-    probe.min.set(x - 0.75, 0.05, z - 0.75);
-    probe.max.set(x + 0.75, 1.7, z + 0.75);
+  return (x, z, r) => {
+    probe.min.set(x - r, 0.05, z - r);
+    probe.max.set(x + r, 1.7, z + r);
     return !boxes.some((b) => b.intersectsBox(probe));
   };
-  for (const side of [1, -1]) for (const off of [1.5, 1.9, 2.3, 2.8]) for (const f of [0.6, 0.7, 0.5, 0.4]) {
-    const x = THREE.MathUtils.clamp(ex.view.x + dir.x * len * f + left.x * off * side, -ROOM_HALF + 1.3, ROOM_HALF - 1.3);
-    const z = THREE.MathUtils.clamp(ex.view.z + dir.y * len * f + left.y * off * side, -ROOM_D + 1.6, -1.7);
-    if (free(x, z)) return { x, z };
-  }
-  return { x: -3.3, z: -2.3 };
 }
 
 /**
@@ -228,13 +165,14 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
   if (finish !== 'none') {
     const W = ROOM_HALF * 2 - 0.5, D = ROOM_D - 1.3;
     const geo = new THREE.PlaneGeometry(W, D);
-    const tile = { wood: 1.6, carpet: 0.5, stone: 2.4, arcade: 2.2, none: 1 }[finish];
+    const tile = { wood: 2.4, carpet: 0.5, stone: 2.6, arcade: 2.2, none: 1 }[finish];
     const uv = geo.attributes.uv as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (W / tile), uv.getY(i) * (D / tile));
-    const mat = new THREE.MeshStandardMaterial(
-      finish === 'wood' ? { map: wood(anisotropy), color: theme.floor, roughness: 0.55, metalness: 0, envMapIntensity: 0.7 }
-      : finish === 'stone' ? { map: stone(anisotropy), color: theme.floor, roughness: 0.42, metalness: 0, envMapIntensity: 0.9 }
-      : finish === 'arcade' ? { map: arcade(anisotropy), color: theme.floor, roughness: 1, metalness: 0, envMapIntensity: 0.3 }
+    // Holz und Stein sind Scans (Poly Haven, CC0), die Teppiche sind gezeichnet
+    const mat = finish === 'wood' ? scanMaterial('wood', { color: theme.floor, normal: 0.7, env: 0.7 })
+      : finish === 'stone' ? scanMaterial('slate', { color: theme.floor, normal: 1.2, env: 0.9 })
+      : new THREE.MeshStandardMaterial(
+      finish === 'arcade' ? { map: arcade(anisotropy), color: theme.floor, roughness: 1, metalness: 0, envMapIntensity: 0.3 }
       : { map: carpet(anisotropy), color: theme.floor, roughness: 1, metalness: 0, envMapIntensity: 0.3 });
     // Liegt 2 mm über dem Estrich; der Versatz verhindert Flimmern in der Tiefe
     mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -1;
@@ -307,7 +245,7 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
   // ---------- Sitzbank ----------
   if (!dark) {
     const bench = new THREE.Group();
-    const seatMat = new THREE.MeshStandardMaterial({ map: wood(anisotropy), roughness: 0.45, metalness: 0 });
+    const seatMat = scanMaterial('oak', { roughness: 0.8, normal: 0.6 });
     const seat = mesh(box(0.42, 0.06, 1.7), seatMat);
     seat.position.y = 0.45;
     bench.add(seat, contactShadow(0.9, 2.2, 0.5));
@@ -318,6 +256,15 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
     }
     bench.position.set(ROOM_HALF - 0.65, 0, -1.9);
     g.add(bench);
+    // Pflanzen: ein Kübel neben der Bank, ein zweiter in einer freien Ecke
+    const free = freeSpots(ex);
+    const spots = [
+      { x: ROOM_HALF - 0.6, z: -3.6, ry: Math.PI / 2, length: 1.1, growth: 1.15 },
+      { x: -ROOM_HALF + 0.6, z: -ROOM_D + 1.0, ry: Math.PI / 2, length: 1.3, growth: 1.3 },
+      { x: ROOM_HALF - 0.6, z: -ROOM_D + 1.0, ry: Math.PI / 2, length: 1.3, growth: 1.3 },
+      { x: -ROOM_HALF + 0.6, z: -3.6, ry: Math.PI / 2, length: 1.1, growth: 1.15 }
+    ].filter((sp) => free(sp.x, sp.z, 0.75)).slice(0, 2);
+    g.add(buildPlanters(spots, p.index.charCodeAt(1) + 3));
   }
 
   // ---------- Infotafel ----------

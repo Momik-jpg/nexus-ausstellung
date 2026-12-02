@@ -1,5 +1,9 @@
 Texturen: Poly Haven (https://polyhaven.com), Lizenz CC0 1.0 (gemeinfrei)
 - concrete_wall_008  -> wall_color/rough/normal_{hi,lo}.webp
 - concrete_floor_02  -> floor_color/rough/normal_{hi,lo}.webp
-Aus den 2K-JPGs nach WebP umgerechnet (hi 2048 px, lo 1024 px).
+- laminate_floor_02  -> wood_color/rough/normal_{hi,lo}.webp
+- oak_veneer_01      -> oak_color/rough/normal_{hi,lo}.webp
+- slate_floor_03     -> slate_color/rough/normal_{hi,lo}.webp
+- white_plaster_02   -> plaster_color/rough/normal_{hi,lo}.webp (liegt bereit, noch nicht verwendet)
+Aus den 2K-JPGs nach WebP umgerechnet (Beton und Estrich: hi 2048 px, lo 1024 px; übrige: hi 1024 px, lo 512 px).
 Schalungsfugen, Ankerlöcher und Estrichfugen werden zur Laufzeit im Browser darübergelegt.

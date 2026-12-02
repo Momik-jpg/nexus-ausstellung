@@ -7,6 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { configureScans } from './world/scans';
 import { PROJECTS } from './data/projects';
 import { AdaptiveQuality, guessTier, isTouchDevice, pixelRatioFor, settingsFor, type QualityMode, type Tier } from './core/quality';
 import { Director } from './core/director';
@@ -85,7 +86,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.2;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
@@ -94,7 +95,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
-  scene.environmentIntensity = 0.45;
+  scene.environmentIntensity = 0.6;
 
   const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.05, 220);
   const director = new Director(camera, canvas);
@@ -111,6 +112,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   ui.setLoading('Halle wird gebaut');
   await nextFrame();
   const env: ExhibitEnv = { renderer, camera, mats, settings: () => settings, toast: (m) => ui.toast(m) };
+  configureScans(small, Math.min(small ? 4 : 8, renderer.capabilities.getMaxAnisotropy()));
   const hall = buildHall(PROJECTS, mats, settings, Math.min(small ? 4 : 8, renderer.capabilities.getMaxAnisotropy()));
   scene.add(hall.group);
 
