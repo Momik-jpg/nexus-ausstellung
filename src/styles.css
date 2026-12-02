@@ -370,6 +370,11 @@ a:hover { text-decoration-color: var(--signal); }
 .lite-section-title { margin: 0; font-size: 14px; font-weight: 500; font-family: var(--mono); color: var(--ink-3); padding-bottom: var(--s2); border-bottom: 1px solid var(--line-soft); }
 .lite-project.is-featured .lite-name { font-size: clamp(30px, 3.2vw, 44px); }
 .lite-case { display: flex; flex-direction: column; gap: var(--s3); max-width: 720px; }
+/* Drei Ebenen je Projekt: Ansehen, Untersuchen, Belegen */
+.lite-step { display: flex; flex-direction: column; gap: var(--s3); padding-top: var(--s4); border-top: 1px solid var(--line-soft); }
+.lite-step:first-of-type { border-top: 0; padding-top: 0; }
+.lite-step-title { margin: 0; font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--signal); }
+.lite-explore { margin: 0; max-width: 62ch; font-size: 16px; line-height: 1.6; }
 .lite-evidence ul { list-style: none; margin: var(--s2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); }
 .lite-evidence a { font-weight: 500; }
 /* Textlinks in der Projektansicht als ausreichend grosse Tippziele */

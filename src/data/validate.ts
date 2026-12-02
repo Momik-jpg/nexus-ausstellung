@@ -30,7 +30,7 @@ export function validateCatalog(projects: Project[], fileExists?: (relPath: stri
     ids.add(p.id);
     if (!/^\d{2}$/.test(p.index)) errors.push(`${at}: Index muss zweistellig sein`);
     if (!STATUS.includes(p.status)) errors.push(`${at}: unbekannter Status`);
-    for (const k of ['name', 'room', 'category', 'summary', 'demoNote'] as const) {
+    for (const k of ['name', 'room', 'category', 'summary', 'demoNote', 'explore'] as const) {
       if (typeof p[k] !== 'string' || !p[k].trim()) errors.push(`${at}: Feld ${k} fehlt`);
     }
     if (p.repo !== null && !/^[\w.-]+\/[\w.-]+$/.test(p.repo)) errors.push(`${at}: Repository muss owner/name sein`);

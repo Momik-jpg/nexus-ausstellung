@@ -43,6 +43,8 @@ export interface Project {
   stack: string[];
   /** Technologien der NEXUS-Demo (nicht des Originalprojekts) */
   demoTech: string[];
+  /** Was man im 3D-Raum selbst ausprobieren kann (Bedienelemente der NEXUS-Demo) */
+  explore: string;
   summary: string;
   /** owner/repo auf GitHub, falls bekannt */
   repo: string | null;
@@ -56,9 +58,24 @@ export interface Project {
   caseStudy: CaseStudy;
 }
 
-type ProjectInput = Omit<Project, 'demoTech' | 'featured' | 'media' | 'caseStudy'> & Partial<Pick<Project, 'featured' | 'media' | 'caseStudy'>>;
+type ProjectInput = Omit<Project, 'demoTech' | 'explore' | 'featured' | 'media' | 'caseStudy'> & Partial<Pick<Project, 'featured' | 'media' | 'caseStudy'>>;
 
 const EMPTY_CASE: CaseStudy = { task: null, role: null, team: null, decision: null, result: null, limits: null, evidence: [] };
+
+/** Was sich im Raum bedienen lässt. Beschreibt die Bedienelemente der NEXUS-Demo, wie sie im Code stehen. */
+const EXPLORE: Record<string, string> = {
+  umr: 'Animation wählen und pausieren, auf der Zeitleiste springen, Knochen auswählen und zwischen Textur, Drahtgitter und Knochenansicht wechseln.',
+  ferrum: 'Anzahl der Entities wählen und messen: Der Benchmark vergleicht zwei Speicherlayouts auf deinem Gerät.',
+  agentdock: 'Aufgaben einreihen und die Verteilung umschalten; der Scheduler ordnet sie den simulierten Agenten zu.',
+  orbit: 'Das Minispiel starten und mit Links, Rechts und Feuer spielen.',
+  server: 'Dienste ein- und ausschalten; der Planer verteilt sie auf die Serverschränke.',
+  countdown: 'Eine Prüfung mit Datum und Zeit eintragen; die Stele zählt bis dahin herunter.',
+  classroom: 'Sender hinzufügen oder entfernen und die Sendeleistung verstellen; die Anzeige nennt die abgedeckten Plätze.',
+  ml: 'Punkte beider Klassen auf den Tisch setzen, die Merkmale wählen und dem Training zusehen.',
+  cvp: 'Objekt wählen, den Schimmer-Shader ein- und ausschalten und die Drehung verstellen.',
+  befund: 'Text bearbeiten, Version sichern, mit einer Version vergleichen, wiederherstellen, exportieren und importieren.',
+  umbra: 'Die Lampe mit dem Zeiger führen und Helligkeit und Weichheit der Schatten verstellen.'
+};
 
 /** Was die jeweilige NEXUS-Demo technisch nutzt (aus dem Code von NEXUS, nicht aus den Originalprojekten) */
 const DEMO_TECH: Record<string, string[]> = {
@@ -210,6 +227,7 @@ function roomMedia(id: string, room: string): Media[] {
 export const PROJECTS: Project[] = RAW.map((p) => ({
   ...p,
   demoTech: DEMO_TECH[p.id] ?? [],
+  explore: EXPLORE[p.id] ?? '',
   featured: p.featured ?? false,
   media: p.media ?? roomMedia(p.id, p.room),
   caseStudy: p.caseStudy ?? EMPTY_CASE

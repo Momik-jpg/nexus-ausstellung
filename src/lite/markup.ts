@@ -46,17 +46,30 @@ function project(p: Project, total: number): string {
         <p class="lite-code"><span>R${esc(p.index)} / ${String(total).padStart(2, '0')}</span><span class="status status-${p.status}"><span class="status-mark" aria-hidden="true"></span><span>${esc(STATUS_LABEL[p.status])}</span></span></p>
         <h3 class="lite-name" id="t-${esc(p.id)}">${esc(p.name)}</h3>
       </header>
-      ${p.media.map((m) => figure(m)).join('')}
-      <p class="lite-summary">${esc(p.summary)}</p>
-      <dl class="spec">
-        <dt>Bereich</dt><dd>${esc(p.category)}</dd>
-        <dt>Projekt-Stack</dt><dd><ul class="chips">${p.stack.map((s) => `<li class="chip">${esc(s)}</li>`).join('')}</ul></dd>
-        <dt>Demo in NEXUS</dt><dd>${esc(p.demoTech.join(' · '))}</dd>
-        <dt>Raum</dt><dd>${esc(p.room)}</dd>
-      </dl>
-      ${caseStudy(p)}
-      <p class="lite-note"><strong>Was die Demo zeigt:</strong> ${esc(p.demoNote)}</p>
-      <p class="lite-actions">${repo}<button type="button" class="btn lite-open" data-js-only data-room="${esc(p.id)}">Im 3D-Raum ansehen</button></p>
+      <section class="lite-step" aria-labelledby="a-${esc(p.id)}">
+        <h4 class="lite-step-title" id="a-${esc(p.id)}">Ansehen</h4>
+        ${p.media.map((m) => figure(m)).join('')}
+        <p class="lite-summary">${esc(p.summary)}</p>
+        <dl class="spec">
+          <dt>Bereich</dt><dd>${esc(p.category)}</dd>
+          <dt>Projekt-Stack</dt><dd><ul class="chips">${p.stack.map((s) => `<li class="chip">${esc(s)}</li>`).join('')}</ul></dd>
+        </dl>
+      </section>
+      <section class="lite-step" aria-labelledby="u-${esc(p.id)}">
+        <h4 class="lite-step-title" id="u-${esc(p.id)}">Untersuchen</h4>
+        <p class="lite-explore">${esc(p.explore)}</p>
+        <p class="lite-note"><strong>Was die Demo zeigt:</strong> ${esc(p.demoNote)}</p>
+        <dl class="spec">
+          <dt>Demo in NEXUS</dt><dd>${esc(p.demoTech.join(' · '))}</dd>
+          <dt>Raum</dt><dd>${esc(p.room)}</dd>
+        </dl>
+        <p class="lite-actions"><button type="button" class="btn lite-open" data-js-only data-room="${esc(p.id)}">Im 3D-Raum ansehen</button></p>
+      </section>
+      <section class="lite-step" aria-labelledby="b-${esc(p.id)}">
+        <h4 class="lite-step-title" id="b-${esc(p.id)}">Belegen</h4>
+        ${caseStudy(p) || '<p class="lite-hint">Eigener Beitrag, Entscheidung und Ergebnis sind für dieses Projekt noch nicht hinterlegt.</p>'}
+        <p class="lite-actions">${repo}</p>
+      </section>
     </article>`;
 }
 
