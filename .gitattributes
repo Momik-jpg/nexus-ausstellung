@@ -1,0 +1,6 @@
+# Einheitliche Zeilenenden: Der CSP-Hash des Startskripts in index.html hängt von den exakten Bytes ab
+* text=auto eol=lf
+*.webp binary
+*.jpg binary
+*.png binary
+*.bin binary
