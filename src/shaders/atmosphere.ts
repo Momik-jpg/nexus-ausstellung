@@ -85,7 +85,8 @@ export function createDust(count: number, box: THREE.Box3): THREE.Points {
         p.z += cos(uTime * 0.17 + aSeed * 30.0) * 0.25;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = (1.2 + aSeed * 2.4) * uPixel * (10.0 / -mv.z);
+        // Feiner Staub: klein und in der Nähe gedeckelt, sonst wirken einzelne Körner wie weisse Flecken
+        gl_PointSize = min((0.8 + aSeed * 1.3) * uPixel * (10.0 / -mv.z), 5.0 * uPixel);
         vAlpha = (0.25 + 0.75 * aSeed) * smoothstep(0.2, 2.0, -mv.z) * (1.0 - smoothstep(18.0, 40.0, -mv.z));
       }
     `,
@@ -94,7 +95,7 @@ export function createDust(count: number, box: THREE.Box3): THREE.Points {
       void main() {
         float d = length(gl_PointCoord - 0.5);
         float a = smoothstep(0.5, 0.0, d) * vAlpha;
-        gl_FragColor = vec4(vec3(1.0, 0.95, 0.86) * a * 0.55, 1.0);
+        gl_FragColor = vec4(vec3(1.0, 0.95, 0.86) * a * 0.3, 1.0);
       }
     `,
     transparent: true,

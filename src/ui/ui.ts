@@ -203,7 +203,7 @@ export class UI {
       'Gerendert wird mit Three.js auf WebGL 2. WebGPU ist nicht eingebaut: Die eigenen Shader sind in GLSL geschrieben und müssten für den WebGPU-Renderer in TSL neu entstehen.',
       'Rust und WebAssembly sind in dieser Version noch nicht enthalten. Der Ferrum-Benchmark läuft in JavaScript in einem Web Worker.',
       'GitHub-Daten kommen live aus der öffentlichen API, ohne Anmeldung: höchstens 60 Anfragen pro Stunde, 10 Minuten zwischengespeichert. Ein Repository ist nur für UMR hinterlegt.',
-      'Die Lichtschächte sind eine Shader-Näherung, kein echtes volumetrisches Raymarching. Die Bodenspiegelung (ab Stufe Hoch) ist ein planarer Spiegel unter halbtransparentem Estrich.',
+      'Die Lichtschächte sind eine Shader-Näherung, kein echtes volumetrisches Raymarching. Die Bodenspiegelung (nur Stufe Ultra) ist ein planarer Spiegel unter dem halbtransparenten Holzboden.',
       'Agenten, Server-Hardware und Arbeitsdauern sind simuliert. Countdown, Versionstresor, ML-Training, Benchmark und Minispiel rechnen echt, aber nur lokal im Browser.',
       'Putz, Holzboden, Eichenlamellen und Schiefer sind fotogescannte Texturen von Poly Haven (CC0) als WebP, nicht als KTX2. Die Pflanzen sind gescannte 3D-Modelle von Poly Haven (CC0). Teppiche, Halle und Exponate entstehen im Code. Farben und Stimmung der Räume sind Gestaltung für NEXUS.',
       'Ausnahme ist UMR: Geometrie (V07), Textur (V06) und Animationen (V08) werden als Projektdateien aus einem UMR-Arbeitsstand geladen. Sie können vom aktuellen Stand der Mod abweichen.'

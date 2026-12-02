@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://nexus-sigma-beige.vercel.app/sitemap.xml
