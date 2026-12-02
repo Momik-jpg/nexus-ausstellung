@@ -1,6 +1,33 @@
 # Veröffentlichungen
 
-## 2. Dezember 2026 · Befund-Datenerhalt, mobile Bedienung, Modelltext
+## 2. Dezember 2026 (3) · Spiegelung, Schatten, Auflösung bei manueller Stufe
+
+- **Quellstand:** Commit `1d7c260bd9924f0575df0a1df3f0dbbd3d0eddf5` auf `main` (lokales Repository, kein Remote).
+- **Deployment:** `https://nexus-58siq669d-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`, Metadatum `gitCommit` gesetzt.
+- **Rückweg:** vorige Produktion `https://nexus-hubo7dhqa-momik.vercel.app` (Commit `f4da2e5`):
+  `npx vercel@latest rollback nexus-hubo7dhqa-momik.vercel.app --scope momik`. Nicht ausgeführt.
+
+### Geprüft
+
+| Prüfung | Bedingung | Ergebnis |
+|---|---|---|
+| `npm run build` | Node 24, lokal | Typprüfung, 15 Befund-, 4 Katalog- und 3 Qualitätsprüfungen, CSP-Hash, Build bestanden |
+| Arbeit pro Bild | Dev-Server, Halle, 1554 × 873, Zähler im Renderer | Ultra: Spiegel-Renders 3 → 1, Schattendurchläufe 2 → 1, Zeichenaufrufe 2363 → 1368. Hoch: Schatten 2 → 1, Zeichenaufrufe 1110 → 955 |
+| Sichtprüfung | Dev-Server, Ultra | Spiegelung und Schatten sichtbar, keine Konsolenfehler |
+| Auslieferung | Live | Engine-Datei bytegleich mit dem lokalen Build, Header gesetzt |
+
+### Nicht geprüft oder offen
+
+- Bildraten und Bildzeiten: Das Testfenster war gedrosselt (rund 1 Bild pro Sekunde auf allen Stufen). Belegt ist nur die geringere Arbeit pro Bild, keine FPS-Verbesserung.
+- Der neue Stand wurde nicht im Browser auf der Live-Adresse durchgeklickt.
+- Unverändert: Ultra-Pixelbudget (8,3 Mio.), 4096er Schattenkarte, synchroner Raumaufbau.
+
+## 2. Dezember 2026 (2) · UMR-Texte
+
+- **Quellstand:** Commit `f4da2e5cc657c89f40f02baddc67967f804ff24c`. **Deployment:** `https://nexus-hubo7dhqa-momik.vercel.app`.
+- Projektansicht, Bildlegende, Raumtext und README sprechen von einem UMR-Arbeitsstand statt vom «echten Modell aus der Mod». Live im HTML und in der Engine-Datei nachgesehen, nicht im laufenden 3D-Raum.
+
+## 2. Dezember 2026 (1) · Befund-Datenerhalt, mobile Bedienung, Modelltext
 
 - **Quellstand:** Commit `cf9bfeb489fbea26abb01d286df65d62f179f01c` auf `main` (lokales Repository, kein Remote).
 - **Deployment:** `https://nexus-cb2ne0psp-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`, Metadatum `gitCommit` gesetzt.
