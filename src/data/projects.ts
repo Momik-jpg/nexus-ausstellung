@@ -182,10 +182,35 @@ const RAW: ProjectInput[] = [
   }
 ];
 
+/**
+ * Aufnahmen der Räume aus der laufenden 3D-Ausstellung (Stufe Hoch, 2. Dezember 2026).
+ * Sie zeigen die NEXUS-Demo im Raum, nicht das Originalprojekt; so sind sie auch beschriftet.
+ */
+const ROOM_ALT: Record<string, string> = {
+  ferrum: 'Raum Performance Core: flacher Sockel mit einer kupferfarbenen Chipfläche, daneben Pflanzkübel und die Infotafel zu Project Ferrum',
+  agentdock: 'Raum Intelligence Network: fünf hohe Glasstelen im Halbkreis um eine schwarze Säule auf blauem Teppich',
+  orbit: 'Raum Arcade Chamber: grosse Leinwand mit dem Titel Orbit Defender, davor ein Pult mit Steuerknüppel und zwei Spielautomaten in violettem Licht',
+  server: 'Raum Infrastructure Room: drei schwarze Serverschränke auf einem Doppelboden unter einer Kabeltrasse',
+  countdown: 'Raum Time Monolith: dunkle Stele mit der Anzeige «Keine Prüfung», dahinter ein Kalenderraster an der Wand',
+  classroom: 'Raum Signal Field von oben: Schulpulte mit Laptops auf einem Boden mit kreisförmigen Signalwellen um einen Sender in der Mitte',
+  ml: 'Raum Learning Table: Tisch mit blauer Fläche, darauf weisse und orange Punkte und eine kreisförmige Trennlinie',
+  cvp: 'Raum Armory: drei Sockel mit Voxel-Objekten, links ein Schwert, vor einer hellen Wand',
+  befund: 'Raum Version Vault: Eichenschubladen an der Rückwand, davor ein schwarzes Gestell und die Infotafel',
+  umbra: 'Raum Shadow Theatre: drei schwarze Figuren (Baum, Mensch, Torbogen) werfen Schatten auf eine helle Wand, davor eine Lampe'
+};
+function roomMedia(id: string, room: string): Media[] {
+  const alt = ROOM_ALT[id];
+  return alt ? [{
+    kind: 'render', src: `images/room_${id}.webp`, width: 1120, height: 630, alt,
+    caption: `Raum «${room}» in der 3D-Ausstellung. Zu sehen ist die NEXUS-Demo, nicht das Originalprojekt.`,
+    origin: 'Aufnahme aus der NEXUS-3D-Ausstellung, Stufe Hoch', license: null
+  }] : [];
+}
+
 export const PROJECTS: Project[] = RAW.map((p) => ({
   ...p,
   demoTech: DEMO_TECH[p.id] ?? [],
   featured: p.featured ?? false,
-  media: p.media ?? [],
+  media: p.media ?? roomMedia(p.id, p.room),
   caseStudy: p.caseStudy ?? EMPTY_CASE
 }));
