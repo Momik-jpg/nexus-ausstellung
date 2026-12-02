@@ -63,7 +63,7 @@ function project(p: Project, total: number): string {
           <dt>Demo in NEXUS</dt><dd>${esc(p.demoTech.join(' · '))}</dd>
           <dt>Raum</dt><dd>${esc(p.room)}</dd>
         </dl>
-        <p class="lite-actions"><button type="button" class="btn lite-open" data-js-only data-room="${esc(p.id)}">Im 3D-Raum ansehen</button></p>
+        <p class="lite-actions"><button type="button" class="btn lite-open" data-js-only data-room="${esc(p.id)}" aria-label="Im 3D-Raum ansehen: ${esc(p.name)}">Im 3D-Raum ansehen</button></p>
       </section>
       <section class="lite-step" aria-labelledby="b-${esc(p.id)}">
         <h4 class="lite-step-title" id="b-${esc(p.id)}">Belegen</h4>

@@ -376,7 +376,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   const keys = new Set<string>();
   window.addEventListener('keydown', (e) => {
     if (!active) return;
-    const t = e.target as HTMLElement;
+    // Das Ziel ist nicht immer ein Element (z. B. das Fenster selbst): dann wie ein Tastendruck auf der Seite behandeln
+    const t = e.target instanceof Element ? (e.target as HTMLElement) : document.body;
     // Eingabefelder, offene Dialoge und Hinweise haben Vorrang vor der Szenensteuerung
     if (t.closest('input, textarea, select, dialog, .notice') || ui.dialogOpen) return;
     if (director.isFlying && (e.key === 'Escape' || e.key === ' ')) { director.skipFlight(); e.preventDefault(); return; }

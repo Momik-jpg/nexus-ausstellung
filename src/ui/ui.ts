@@ -206,7 +206,7 @@ export class UI {
 
     // ---------- Grenzen und Technik ----------
     this.limits = el('dialog', 'limits');
-    this.limits.setAttribute('aria-label', 'Grenzen und Technik');
+    this.limits.setAttribute('aria-label', 'Einstellungen, Grenzen und Technik');
     const lh = el('h2', '', 'Was hier echt ist und was nicht');
     const items = [
       'Gerendert wird mit Three.js auf WebGL 2. WebGPU ist nicht eingebaut: Die eigenen Shader sind in GLSL geschrieben und müssten für den WebGPU-Renderer in TSL neu entstehen.',
