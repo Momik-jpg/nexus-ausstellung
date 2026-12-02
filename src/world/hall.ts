@@ -313,15 +313,16 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   }
   // ---------- Leben im Gang: Eichenlamellen an den Wandstücken, davor Pflanzkübel ----------
   {
-    const SLAT_W = 0.11, PITCH = 0.2, SLAT_H = 3.3, Y0 = 0.14;
+    // Breite Lamellen mit schmaler Fuge und holzfarbenem Grund: ruhiger als feine Streifen auf Schwarz
+    const SLAT_W = 0.16, PITCH = 0.2, SLAT_H = 3.3, Y0 = 0.14;
     const slatGeo = new THREE.BoxGeometry(0.04, SLAT_H, SLAT_W);
     // Schmaler Ausschnitt der Maserung je Lamelle statt der ganzen Textur
     const suv = slatGeo.attributes.uv as THREE.BufferAttribute;
-    for (let i = 0; i < suv.count; i++) suv.setXY(i, suv.getX(i) * 0.07, suv.getY(i) * 1.5);
+    for (let i = 0; i < suv.count; i++) suv.setXY(i, suv.getX(i) * 0.1, suv.getY(i) * 1.5);
     const spans = piers.map((w) => ({ ...w, len: w.z0 - w.z1 - 0.5 })).filter((w) => w.len > 0.8);
     const count = spans.reduce((n, w) => n + Math.floor(w.len / PITCH), 0);
     const slats = new THREE.InstancedMesh(slatGeo, scanMaterial('oak', { roughness: 0.85, normal: 0.7 }), count);
-    const backs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.02, SLAT_H, 1), new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 0.9 }), spans.length);
+    const backs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.02, SLAT_H, 1), new THREE.MeshStandardMaterial({ color: 0x4a3828, roughness: 0.9 }), spans.length);
     slats.castShadow = true; slats.receiveShadow = true;
     const m = new THREE.Matrix4(), c = new THREE.Color();
     const spots: PlanterSpot[] = [];

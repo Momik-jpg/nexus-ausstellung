@@ -106,14 +106,16 @@ export function createDust(count: number, box: THREE.Box3): THREE.Points {
   return pts;
 }
 
-/** Abschluss-Pass: Filmkorn, Vignette, leichte chromatische Aberration am Rand. */
+/**
+ * Abschluss-Pass: Filmkorn und Vignette.
+ * Die frühere chromatische Aberration ist entfernt: An feinen, kontrastreichen Mustern (Lamellen) erzeugte sie Farbsäume.
+ */
 export const FinalShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uTime: { value: 0 },
     uGrain: { value: 0.05 },
-    uVignette: { value: 0.9 },
-    uAberration: { value: 0.0004 }
+    uVignette: { value: 0.9 }
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -124,18 +126,12 @@ export const FinalShader = {
     uniform float uTime;
     uniform float uGrain;
     uniform float uVignette;
-    uniform float uAberration;
     varying vec2 vUv;
     float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
       vec2 c = vUv - 0.5;
       float r2 = dot(c, c);
-      vec2 off = c * r2 * uAberration * 40.0;
-      vec4 col;
-      col.r = texture2D(tDiffuse, vUv + off).r;
-      col.g = texture2D(tDiffuse, vUv).g;
-      col.b = texture2D(tDiffuse, vUv - off).b;
-      col.a = 1.0;
+      vec4 col = vec4(texture2D(tDiffuse, vUv).rgb, 1.0);
       float vig = smoothstep(0.85, 0.15, r2 * uVignette * 2.2);
       col.rgb *= mix(0.5, 1.0, vig);
       // leichte S-Kurve für mehr Tiefe in den Schatten
