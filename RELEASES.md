@@ -1,5 +1,12 @@
 # Veröffentlichungen
 
+## 2. Dezember 2026 (8) · Farbsäume an den Lamellen
+
+- **Quellstand:** Commit `85b5336d2253b6109105da9b2bf0b7dcfe02b1ad`. **Deployment:** `https://nexus-kfb1x49fh-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
+- **Rückweg:** `npx vercel@latest rollback nexus-e6aij9j7d-momik.vercel.app --scope momik` (Commit `8bc73b4`). Nicht ausgeführt.
+- **Geprüft:** `npm run build` mit 15 + 4 + 4 + 7 Prüfungen; Engine-Datei live bytegleich mit dem lokalen Build und ohne den Farbversatz; im Dev-Server auf Stufe Mittel per Screenshot ohne Farbsäume.
+- **Nicht geprüft:** Live-Seite im Browser, Bewegung, andere Stufen.
+
 ## 2. Dezember 2026 (7) · Putz und Holz, Schärfe, Pflanzenmodelle
 
 - **Quellstand:** Commit `8bc73b44cad7658a013a5d1ef796b4cfb7c29eed`. **Deployment:** `https://nexus-e6aij9j7d-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
