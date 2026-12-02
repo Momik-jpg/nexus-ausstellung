@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { damp, emissive, light, mesh, plinth, box } from './kit';
-import { note, segmented, slider } from '../ui/controls';
+import { button, el, group, note, row, segmented, slider } from '../ui/controls';
 import { loadBedrock, type BedrockRig } from './bedrock';
 
 type Anim = 'idle' | 'walk' | 'attack';
@@ -132,11 +132,12 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   lines.frustumCulled = false;
   bones.add(lines);
   const setSkeleton = (j: THREE.Object3D[], pr: [THREE.Object3D, THREE.Object3D][], jointSize: number) => {
-    jointMeshes.forEach((m) => { bones.remove(m); m.geometry.dispose(); });
+    jointMeshes.forEach((m) => { bones.remove(m); m.geometry.dispose(); (m.material as THREE.Material).dispose(); });
     joints = j;
     pairs = pr;
     jointMeshes = j.map(() => {
-      const m = new THREE.Mesh(new THREE.OctahedronGeometry(jointSize), jointMat);
+      // Eigenes Material je Gelenk, damit sich ein einzelner Knochen hervorheben lässt
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(jointSize), jointMat.clone());
       m.renderOrder = 20;
       bones.add(m);
       return m;
@@ -177,6 +178,11 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
 
   let anim: Anim = 'idle';
   let view: View = 'material';
+  let playBtn: HTMLButtonElement | null = null;
+  let timeline: HTMLInputElement | null = null;
+  let timelineOut: HTMLElement | null = null;
+  let spinCtl: { set: (v: 'on' | 'off') => void } | null = null;
+  let selectedBone = -1;
   let spin = true;
   let speed = 1;
   let phase = 0;
@@ -198,6 +204,8 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       if (real) {
         real.update(dt * speed);
         if (bones.visible) syncBones();
+        // Zeitleiste mitführen, solange das Panel offen ist und die Animation läuft
+        if (active && timeline?.isConnected && !real.paused) syncTimeline();
         return;
       }
       // Grundhaltung zurücksetzen
@@ -242,9 +250,29 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       if (bones.visible) syncBones();
     },
     buildControls(host) {
+      const rigNow = real;
       segmented<Anim>(host, 'Animation', [
         { value: 'idle', label: 'Ruhe' }, { value: 'walk', label: 'Laufen' }, { value: 'attack', label: 'Angriff' }
-      ], anim, (v) => { anim = v; phase = 0; real?.play(animName[v]); });
+      ], anim, (v) => { anim = v; phase = 0; real?.play(animName[v]); syncTimeline(); });
+      // Abspielen, Pause und Zeitleiste: nur mit dem geladenen Modell, der Würfel-Nachbau hat keine Schlüsselbilder
+      if (rigNow) {
+        const r = row(host);
+        playBtn = button(r, '', () => { rigNow.paused = !rigNow.paused; syncTimeline(); });
+        button(r, 'Ansicht zurücksetzen', () => {
+          turntable.rotation.y = 0; spin = false; spinCtl?.set('off');
+          env.resetView();
+        });
+        timeline = slider(host, 'Zeitleiste', 0, 1, 0.005, 0, (v) => { rigNow.paused = true; rigNow.seek(v); syncTimeline(false); }, (v) => `${v.toFixed(2)} s`);
+        timelineOut = timeline.parentElement?.querySelector('output') ?? null;
+        syncTimeline();
+        segmented<'front' | 'side' | 'back'>(host, 'Referenzansicht', [
+          { value: 'front', label: 'Vorne' }, { value: 'side', label: 'Seite' }, { value: 'back', label: 'Hinten' }
+        ], 'front', (v) => {
+          // Der Drehteller stellt das Modell in eine feste Lage; die Kamera bleibt, wo sie ist
+          spin = false; spinCtl?.set('off');
+          turntable.rotation.y = { front: 0, side: Math.PI / 2, back: Math.PI }[v];
+        });
+      }
       segmented<View>(host, 'Ansicht', [
         { value: 'material', label: 'Textur' }, { value: 'wire', label: 'Drahtgitter' }, { value: 'bones', label: 'Knochen' }
       ], view, (v) => {
@@ -252,13 +280,54 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
         for (const m of allMats) { m.wireframe = v === 'wire'; m.transparent = v === 'bones'; m.opacity = v === 'bones' ? 0.35 : 1; m.needsUpdate = true; }
         bones.visible = v === 'bones';
       });
-      segmented<'on' | 'off'>(host, 'Drehteller', [{ value: 'on', label: 'Dreht' }, { value: 'off', label: 'Steht' }], spin ? 'on' : 'off', (v) => { spin = v === 'on'; });
+      spinCtl = segmented<'on' | 'off'>(host, 'Drehteller', [{ value: 'on', label: 'Dreht' }, { value: 'off', label: 'Steht' }], spin ? 'on' : 'off', (v) => { spin = v === 'on'; });
+      if (rigNow) {
+        // Knochenhierarchie aus der Geometriedatei; der gewählte Knochen wird in der Knochenansicht hervorgehoben
+        const g = group(host, 'Knochen');
+        const sel = el('select', 'select');
+        sel.setAttribute('aria-label', 'Knochen auswählen');
+        const depth = (b: { parent: unknown | null }): number => { let d = 0, p = b.parent as { parent: unknown | null } | null; while (p) { d++; p = p.parent as { parent: unknown | null } | null; } return d; };
+        const none = el('option', '', 'Kein Knochen gewählt'); none.value = ''; sel.append(none);
+        rigNow.bones.forEach((b, i) => { const o = el('option', '', `${'\u00a0\u00a0'.repeat(depth(b))}${b.name}`); o.value = String(i); sel.append(o); });
+        const info = el('p', 'tiny', 'Wähle einen Knochen, um ihn in der Ansicht «Knochen» hervorzuheben.');
+        sel.addEventListener('change', () => {
+          selectedBone = sel.value === '' ? -1 : Number(sel.value);
+          highlightBone();
+          const b = selectedBone >= 0 ? rigNow.bones[selectedBone] : null;
+          info.textContent = b
+            ? `${b.name}: Elternknochen ${b.parent ? b.parent.name : 'keiner (Wurzel)'}, ${rigNow.cubesOf(b.name)} Würfel, ${rigNow.bones.filter((x) => x.parent === b).length} Kindknochen.`
+            : 'Wähle einen Knochen, um ihn in der Ansicht «Knochen» hervorzuheben.';
+        });
+        g.append(sel, info);
+      }
       slider(host, 'Tempo', 0.2, 2, 0.05, speed, (v) => { speed = v; }, (v) => `${v.toFixed(2)}×`);
       note(host, real
-        ? `Modell aus einem UMR-Arbeitsstand: ${real.bones.length} Knochen, ${real.cubeCount} Würfel, Animationen aus der GeckoLib-Datei. Gerendert mit einem eigenen Bedrock-Loader für Three.js, grösser als im Spiel; kann vom aktuellen Mod-Stand abweichen.`
+        ? `Modell aus einem UMR-Arbeitsstand: ${real.bones.length} Knochen, ${real.cubeCount} Würfel, ${real.clips.length} Animationen aus der GeckoLib-Datei (gezählt beim Laden). Gerendert mit einem eigenen Bedrock-Loader für Three.js, grösser als im Spiel; kann vom aktuellen Mod-Stand abweichen.`
         : 'Das UMR-Modell lädt noch oder ist nicht verfügbar; zu sehen ist ein Würfel-Nachbau.');
+      if (real) note(host, real.unsupported.length
+        ? `Der Loader stellt nicht alles dar. Übersprungen: ${real.unsupported.join(', ')}.`
+        : 'Loader: Knochen mit Pivots, Würfel mit UV je Fläche, Rotations- und Positionsschlüssel, lineare Interpolation. Diese Dateien enthalten nichts, was er überspringen müsste. Molang-Ausdrücke würde er melden und nie ausführen.');
     }
   };
+  /** Schaltfläche und Zeitleiste an den Zustand des Modells angleichen */
+  function syncTimeline(moveSlider = true) {
+    if (!real) return;
+    const clip = real.current ? real.info(real.current) : null;
+    if (playBtn) { playBtn.textContent = real.paused ? 'Abspielen' : 'Pause'; playBtn.setAttribute('aria-pressed', String(!real.paused)); }
+    if (timeline && clip) {
+      timeline.max = String(clip.length);
+      if (moveSlider) timeline.value = String(real.time);
+      if (timelineOut) timelineOut.textContent = `${real.time.toFixed(2)} von ${clip.length.toFixed(2)} s${clip.loop ? ' · Schleife' : ''}`;
+    }
+  }
+  function highlightBone() {
+    jointMeshes.forEach((m, i) => {
+      const on = i === selectedBone;
+      m.scale.setScalar(on ? 2.4 : 1);
+      const mat = m.material as THREE.MeshBasicMaterial;
+      if (on) mat.color.set(0xffb347).multiplyScalar(2.2); else mat.color.copy(jointMat.color);
+    });
+  }
   function syncBones() {
         turntable.updateMatrixWorld(true);
         joints.forEach((j, i) => {

@@ -1,6 +1,11 @@
 // Lädt Bedrock-/GeckoLib-Geometrie (format_version 1.12) samt Animationen direkt in Three.js.
 // Konventionen wie beim Bedrock-Import von Blockbench: X-Achse gespiegelt, Rotationen X und Y negiert,
 // Euler-Reihenfolge ZYX. 16 Pixel entsprechen einer Einheit.
+//
+// Unterstützt: Knochenhierarchie mit Pivots, Würfel mit eigener Drehung und inflate, UV je Fläche,
+// Animationen mit Rotations- und Positionsschlüsseln als Zahlen, lineare Interpolation.
+// Nicht unterstützt (wird beim Laden gemeldet und übersprungen, niemals ausgeführt): Molang-Ausdrücke,
+// andere Easing-Kurven, Skalierungsspuren, Effekte.
 import * as THREE from 'three';
 
 const S = 1 / 16;
@@ -23,7 +28,19 @@ export interface BedrockRig {
   bones: RigBone[];
   clips: string[];
   cubeCount: number;
+  /** Anzahl Würfel je Knochen (ohne Kinder) */
+  cubesOf(bone: string): number;
+  /** Inhalte der Dateien, die der Loader nicht darstellt (leer = alles unterstützt) */
+  unsupported: string[];
+  /** Laufender Clip */
+  readonly current: string | null;
+  /** Zeit im laufenden Clip in Sekunden */
+  readonly time: number;
+  paused: boolean;
+  info(name: string): { length: number; loop: boolean } | null;
   play(name: string): void;
+  /** Springt im laufenden Clip an eine Stelle (Zeitleiste) */
+  seek(t: number): void;
   update(dt: number): void;
 }
 
@@ -52,14 +69,19 @@ function cubeGeometry(size: Vec3, uv: Record<string, FaceUV> | undefined, tw: nu
 const flipPos = (p: Vec3 | undefined): THREE.Vector3 => new THREE.Vector3(-(p?.[0] ?? 0), p?.[1] ?? 0, p?.[2] ?? 0);
 const flipRot = (r: Vec3 | undefined): THREE.Euler => new THREE.Euler(-(r?.[0] ?? 0) * RAD, -(r?.[1] ?? 0) * RAD, (r?.[2] ?? 0) * RAD, 'ZYX');
 
-function parseKeys(src: unknown, kind: 'rotation' | 'position'): Key[] | undefined {
+export function parseKeys(src: unknown, kind: 'rotation' | 'position', issues: Set<string>): Key[] | undefined {
   if (!src) return undefined;
+  // Zeichenketten in Schlüsseln wären Molang-Ausdrücke: Sie werden nie ausgewertet, nur gemeldet
+  if (typeof src === 'string') { issues.add('Molang-Ausdruck'); return undefined; }
   const conv = (v: Vec3): Vec3 => (kind === 'rotation' ? [-v[0], -v[1], v[2]] : [-v[0], v[1], v[2]]);
   if (Array.isArray(src)) return [{ t: 0, v: conv(src as Vec3) }];
   const keys: Key[] = [];
   for (const [t, k] of Object.entries(src as Record<string, unknown>)) {
     const vec = Array.isArray(k) ? (k as Vec3) : ((k as { vector?: Vec3; post?: Vec3 }).vector ?? (k as { post?: Vec3 }).post);
+    const easing = Array.isArray(k) ? undefined : (k as { easing?: string; lerp_mode?: string }).easing ?? (k as { lerp_mode?: string }).lerp_mode;
+    if (easing && easing !== 'linear') issues.add(`Easing «${String(easing).slice(0, 24)}» (linear dargestellt)`);
     if (vec && vec.every((x) => typeof x === 'number')) keys.push({ t: Number(t), v: conv(vec) });
+    else issues.add('Molang-Ausdruck');
   }
   return keys.sort((a, b) => a.t - b.t);
 }
@@ -137,17 +159,22 @@ export async function loadBedrock(geoUrl: string, textureUrl: string, animUrl: s
   }
 
   const clips = new Map<string, Clip>();
+  const issues = new Set<string>();
+  const cubesByBone = new Map(geo.bones.map((b) => [b.name, b.cubes?.length ?? 0]));
   for (const [full, a] of Object.entries(animFile.animations)) {
     const tracks = new Map<string, Track>();
     for (const [bone, ch] of Object.entries(a.bones ?? {})) {
-      tracks.set(bone, { rotation: parseKeys(ch.rotation, 'rotation'), position: parseKeys(ch.position, 'position') });
+      tracks.set(bone, { rotation: parseKeys(ch.rotation, 'rotation', issues), position: parseKeys(ch.position, 'position', issues) });
+      if (ch.scale !== undefined) issues.add('Skalierungsspur');
     }
     clips.set(full.split('.').pop()!, { length: a.animation_length ?? 1, loop: a.loop === true, tracks });
   }
 
   const bones = [...byName.values()];
   let current: Clip | null = null;
+  let currentName: string | null = null;
   let time = 0;
+  let paused = false;
   const tmp: Vec3 = [0, 0, 0];
   const reset = () => bones.forEach((b) => { b.group.position.copy(b.restPos); b.group.rotation.copy(b.restRot); });
 
@@ -157,14 +184,23 @@ export async function loadBedrock(geoUrl: string, textureUrl: string, animUrl: s
     bones,
     clips: [...clips.keys()],
     cubeCount,
+    cubesOf: (bone) => cubesByBone.get(bone) ?? 0,
+    unsupported: [...issues],
+    get current() { return currentName; },
+    get time() { return current ? Math.min(time % (current.loop ? current.length : current.length + 0.6), current.length) : 0; },
+    get paused() { return paused; },
+    set paused(v: boolean) { paused = v; },
+    info(name) { const c = clips.get(name); return c ? { length: c.length, loop: c.loop } : null; },
     play(name) {
       current = clips.get(name) ?? null;
+      currentName = current ? name : null;
       time = 0;
       reset();
     },
+    seek(t) { if (current) time = THREE.MathUtils.clamp(t, 0, current.length); },
     update(dt) {
       if (!current) return;
-      time += dt;
+      if (!paused) time += dt;
       // Nicht schleifende Clips (Angriff) nach einer kurzen Pause wiederholen, damit die Demo sichtbar bleibt
       const span = current.loop ? current.length : current.length + 0.6;
       const t = time % span;

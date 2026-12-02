@@ -114,7 +114,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
   ui.setLoading('Halle wird gebaut');
   await nextFrame();
-  const env: ExhibitEnv = { renderer, camera, mats, settings: () => settings, toast: (m) => ui.toast(m) };
+  const env: ExhibitEnv = { renderer, camera, mats, settings: () => settings, toast: (m) => ui.toast(m), resetView: () => resetRoomView() };
+  let resetRoomView: () => void = () => undefined;
   configureScans(small, aniso);
   const hall = buildHall(PROJECTS, mats, settings, aniso);
   scene.add(hall.group);
@@ -264,6 +265,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       audio.setRoom(true);
     });
   };
+  // Ausgangsansicht des aktiven Raums wiederherstellen (für «Ansicht zurücksetzen» in den Exponaten)
+  resetRoomView = () => { if (activeIndex >= 0 && director.mode === 'room') director.enterBay(hall.bays[activeIndex]); };
   const leaveRoom = (report = true) => {
     if (activeIndex < 0) return;
     if (director.isFlying) director.skipFlight();

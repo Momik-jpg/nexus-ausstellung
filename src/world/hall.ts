@@ -168,7 +168,7 @@ function washTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
-/** Himmel in der Dämmerung: dunkles Blau oben, warmer, gedämpfter Horizont */
+/** Himmel am späten Nachmittag: klares Blau oben, heller warmer Horizont. Passt zum Tageslicht in der Halle. */
 function createSky(): THREE.Mesh {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -184,9 +184,9 @@ function createSky(): THREE.Mesh {
       varying vec3 vDir;
       void main() {
         float h = clamp(vDir.y, -0.2, 1.0);
-        vec3 zenith = vec3(0.025, 0.032, 0.05);
-        vec3 mid = vec3(0.07, 0.075, 0.09);
-        vec3 horizon = vec3(0.2, 0.15, 0.11);
+        vec3 zenith = vec3(0.26, 0.42, 0.72);
+        vec3 mid = vec3(0.6, 0.72, 0.88);
+        vec3 horizon = vec3(0.98, 0.9, 0.78);
         vec3 c = mix(horizon, mid, smoothstep(0.0, 0.16, h));
         c = mix(c, zenith, smoothstep(0.16, 0.7, h));
         c *= 1.0 - smoothstep(0.0, -0.2, h) * 0.6;
@@ -537,14 +537,14 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     }
     // Lichtschacht unter dem Oberlicht
     if (!p.darkRoom) {
-      const shaftMat = createShaftMaterial(0xfff1dc, 0.1);
+      // Zurückhaltender, senkrechter Lichtschleier unter dem Oberlicht (vorher kräftig und geneigt: wirkte wie harte Dreiecke an der Wand)
+      const shaftMat = createShaftMaterial(0xfff1dc, 0.04);
       shafts.push(shaftMat);
       const geo = new THREE.CylinderGeometry(0.72, 1.0, CEIL_BAY, 4, 1, true);
       geo.rotateY(Math.PI / 4);
       const shaft = new THREE.Mesh(geo, shaftMat);
       shaft.scale.set(slitL / 1.4 * 0.95, 1, slitW / 1.4 * 1.6);
       shaft.position.set(0.0, CEIL_BAY / 2, slitZ + 0.5);
-      shaft.rotation.x = -0.12;
       shaft.renderOrder = 10;
       shaft.userData.shaft = true;
       bay.add(shaft);

@@ -10,6 +10,8 @@ export interface ExhibitEnv {
   settings: () => TierSettings;
   /** Zeigt eine kurze Meldung in der Oberfläche */
   toast: (msg: string) => void;
+  /** Setzt die Kamera im aktiven Raum auf die Ausgangsansicht zurück */
+  resetView: () => void;
 }
 
 export interface BayLight {

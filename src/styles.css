@@ -428,6 +428,22 @@ a:hover { text-decoration-color: var(--signal); }
   .spec { grid-template-columns: 84px 1fr; }
 }
 
+/* ---------- Touch und sichere Ränder, unabhängig von der Fensterbreite ---------- */
+/* Tablets und Hybridgeräte sind breiter als 760 px, werden aber mit dem Finger bedient */
+@media (any-pointer: coarse) {
+  .tool-btn, .select, .seg-btn, .link-btn, .check, .btn, .panel-nav .btn, .rail-item { min-height: 44px; }
+  .tool-btn { min-width: 44px; }
+  .icon-btn { width: 44px; height: 44px; }
+  .range { min-height: 44px; }
+}
+/* Notch und Gestenbereich im Querformat: auch die Desktop-Anordnung hält Abstand */
+@media (min-width: 761px) {
+  .topbar { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+  .rail { left: max(16px, env(safe-area-inset-left)); }
+  .plate { left: max(16px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); }
+  .panel { right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); }
+}
+
 /* ---------- Bewegung ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
