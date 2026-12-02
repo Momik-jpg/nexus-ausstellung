@@ -9,7 +9,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { configureScans } from './world/scans';
 import { PROJECTS } from './data/projects';
-import { AdaptiveQuality, guessTier, isTouchDevice, pixelRatioFor, settingsFor, type QualityMode, type Tier } from './core/quality';
+import { AdaptiveQuality, guessTier, isTouchDevice, msaaFor, pixelRatioFor, settingsFor, type QualityMode, type Tier } from './core/quality';
 import { Director } from './core/director';
 import { Ambience } from './core/audio';
 import { createMaterials } from './world/materials';
@@ -197,8 +197,10 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     bloom.enabled = settings.bloom;
     gtao.enabled = settings.ao;
     aoDirty = true;
-    composer.renderTarget1.samples = settings.msaa;
-    composer.renderTarget2.samples = settings.msaa;
+    // Auf sehr grossen Bildschirmen halbe Kantenglättung, damit der Grafikspeicher reicht
+    const samples = msaaFor(settings, window.innerWidth * window.innerHeight * pixelRatioFor(settings, window.innerWidth, window.innerHeight, 1) ** 2);
+    composer.renderTarget1.samples = samples;
+    composer.renderTarget2.samples = samples;
     composer.renderTarget1.dispose();
     composer.renderTarget2.dispose();
     // Filmkorn zurückhaltend: stärker wirkt es wie Bildrauschen
@@ -377,6 +379,11 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   const focus = new THREE.Vector3();
   let statAcc = 0;
   let viewShift = 0;
+  /** Vergrösserung der Oberfläche auf sehr grossen Bildschirmen (CSS-Variable --zoom) */
+  let uiZoom = 1;
+  const readZoom = () => { uiZoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--zoom')) || 1; };
+  readZoom();
+  window.addEventListener('resize', readZoom);
   let lastNear: number | null = -1;
   const lightScore = hall.bays.map(() => 0);
   const poolBay = pool.map(() => -1);
@@ -396,7 +403,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     director.update(dt, t);
     // Im Raum den Bildmittelpunkt nach links schieben, damit das Objekt nicht hinter dem Panel liegt
     const w = window.innerWidth, h = window.innerHeight;
-    const shiftTarget = activeIndex >= 0 && w > 760 ? Math.min(220, w * 0.16) : 0;
+    const shiftTarget = activeIndex >= 0 && w > 760 ? Math.min(220 * uiZoom, w * 0.16) : 0;
     viewShift = THREE.MathUtils.lerp(viewShift, shiftTarget, 1 - Math.exp(-3 * dt));
     if (Math.abs(viewShift) > 0.5) camera.setViewOffset(w, h, viewShift, 0, w, h);
     else if (camera.view?.enabled) camera.clearViewOffset();

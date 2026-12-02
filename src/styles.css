@@ -45,6 +45,16 @@ p { text-wrap: pretty; }
 @media (max-width: 900px) { #gl { background-image: url('/images/entrance_sm.webp'); } }
 /* Die Overlay-Ebene lässt Zeiger zur Szene durch; nur echte Bedienflächen fangen sie ab */
 #ui { position: fixed; inset: 0; pointer-events: none; }
+/* Sehr grosse Bildschirme ohne Skalierung (z. B. 5000 × 5000 bei 100 %): Oberfläche und Projektansicht wachsen mit,
+   sonst stünde eine 1200 px breite Spalte mit 16-px-Schrift verloren in der Mitte. Die 3D-Szene bleibt unberührt. */
+:root { --zoom: 1; }
+/* Die Höhe zählt mit: Ein 3440 × 1440 breiter Bildschirm hat normale Pixeldichte und bleibt bei 100 % */
+@media (min-width: 2300px) and (min-height: 1700px) { :root { --zoom: 1.25; } }
+@media (min-width: 3000px) and (min-height: 1900px) { :root { --zoom: 1.5; } }
+@media (min-width: 3800px) and (min-height: 2500px) { :root { --zoom: 1.85; } }
+@media (min-width: 4400px) and (min-height: 3000px) { :root { --zoom: 2.2; } }
+@media (min-width: 4900px) and (min-height: 3600px) { :root { --zoom: 2.6; } }
+#ui, .lite { zoom: var(--zoom); }
 
 /* Ansichten: ohne JavaScript nur die 2D-Übersicht, mit JavaScript je nach Wahl */
 html:not(.js) #gl, html:not(.js) #ui, html:not(.js) [data-js-only] { display: none !important; }

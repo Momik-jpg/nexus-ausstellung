@@ -12,6 +12,11 @@ export interface TierSettings {
   maxDpr: number;
   /** Obergrenze für die Zahl der gerenderten Pixel (Breite × Höhe × Pixelfaktor²) */
   pixelBudget: number;
+  /**
+   * Garantierte Mindestschärfe: Der Pixelfaktor sinkt durch das Budget nie unter diesen Wert,
+   * auch auf sehr grossen Bildschirmen (1 = ein gerenderter Pixel je CSS-Pixel).
+   */
+  minRatio: number;
   postprocessing: boolean;
   msaa: number;
   shadows: boolean;
@@ -37,21 +42,28 @@ export const TIER_LABEL: Record<Tier, string> = { low: 'Niedrig', medium: 'Mitte
 export function settingsFor(tier: Tier): TierSettings {
   switch (tier) {
     case 'low':
-      return { tier, maxDpr: 1, pixelBudget: 0.92e6, postprocessing: false, msaa: 0, shadows: false, shadowMapSize: 512, bloom: false, reflections: false, transmission: false, shafts: false, hallShafts: false, exhibitRadius: 24, particles: 0, ao: false, targetFps: 30 };
+      return { tier, maxDpr: 1, pixelBudget: 0.92e6, minRatio: 0.5, postprocessing: false, msaa: 0, shadows: false, shadowMapSize: 512, bloom: false, reflections: false, transmission: false, shafts: false, hallShafts: false, exhibitRadius: 24, particles: 0, ao: false, targetFps: 30 };
     case 'medium':
-      return { tier, maxDpr: 1.25, pixelBudget: 2.3e6, postprocessing: true, msaa: 2, shadows: true, shadowMapSize: 1024, bloom: true, reflections: false, transmission: false, shafts: true, hallShafts: false, exhibitRadius: 28, particles: 400, ao: false, targetFps: 50 };
+      return { tier, maxDpr: 1.25, pixelBudget: 3.7e6, minRatio: 0.7, postprocessing: true, msaa: 2, shadows: true, shadowMapSize: 1024, bloom: true, reflections: false, transmission: false, shafts: true, hallShafts: false, exhibitRadius: 28, particles: 400, ao: false, targetFps: 50 };
     case 'high':
-      return { tier, maxDpr: 1.5, pixelBudget: 5.2e6, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 2048, bloom: true, reflections: false, transmission: true, shafts: true, hallShafts: true, exhibitRadius: 52, particles: 1400, ao: true, targetFps: 50 };
+      return { tier, maxDpr: 1.5, pixelBudget: 8.3e6, minRatio: 0.8, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 2048, bloom: true, reflections: false, transmission: true, shafts: true, hallShafts: true, exhibitRadius: 52, particles: 1400, ao: true, targetFps: 50 };
     case 'ultra':
-      return { tier, maxDpr: 2, pixelBudget: 8.3e6, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 4096, bloom: true, reflections: true, transmission: true, shafts: true, hallShafts: true, exhibitRadius: 52, particles: 2400, ao: true, targetFps: 50 };
+      return { tier, maxDpr: 2, pixelBudget: 14.8e6, minRatio: 0.8, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 4096, bloom: true, reflections: true, transmission: true, shafts: true, hallShafts: true, exhibitRadius: 52, particles: 2400, ao: true, targetFps: 50 };
   }
+}
+
+/** Ab dieser Pixelzahl genügt halbe Kantenglättung: Die Pixel sind dann so fein, dass MSAA 4× nur noch Speicher kostet */
+export const MSAA_RELIEF_PIXELS = 10e6;
+export function msaaFor(s: TierSettings, renderedPixels: number): number {
+  return renderedPixels > MSAA_RELIEF_PIXELS ? Math.min(s.msaa, 2) : s.msaa;
 }
 
 /** Pixelfaktor für den Zeichenpuffer: Gerätefaktor, Stufenobergrenze, Pixelbudget und dynamische Skalierung */
 export function pixelRatioFor(s: TierSettings, w: number, h: number, resScale: number): number {
   const dpr = window.devicePixelRatio || 1;
   const byBudget = Math.sqrt(s.pixelBudget / Math.max(1, w * h));
-  return Math.max(0.5, Math.min(dpr, s.maxDpr, byBudget) * resScale);
+  // Das Budget begrenzt die Last, die Mindestschärfe begrenzt das Budget: nie mehr als der Bildschirm zeigen kann
+  return Math.max(0.5, Math.min(dpr, s.maxDpr, Math.max(byBudget, s.minRatio)) * resScale);
 }
 
 export function isTouchDevice(): boolean {
