@@ -89,13 +89,13 @@ const RAW: ProjectInput[] = [
     stack: ['Java', 'Minecraft Forge', 'GeckoLib'],
     summary: 'Minecraft-Mod, die bestehende Kreaturen mit eigenen Modellen, Animationen, Fähigkeiten und KI-Verhalten überarbeitet.',
     repo: 'AleksZyro/UMR-Useless-mobs-reworked-Mod',
-    demoNote: 'Zu sehen ist das echte Modell aus der Mod (Corrupted Silverfish) mit seinen GeckoLib-Animationen, über einen eigenen Loader in Three.js dargestellt. Beleuchtung und Grösse weichen vom Spiel ab.',
+    demoNote: 'Zu sehen ist der Corrupted Silverfish aus einem UMR-Arbeitsstand: Geometrie, Textur und GeckoLib-Animationen sind Projektdateien, über einen eigenen Loader in Three.js dargestellt. Sie können vom aktuellen Stand der Mod abweichen; Beleuchtung und Grösse weichen vom Spiel ab.',
     featured: true,
     media: [{
       kind: 'render', src: 'images/umr_silverfish.webp', width: 1120, height: 630,
       alt: 'Corrupted Silverfish aus Useless Mobs Reworked: segmentierter grauer Panzer mit pinken Kristallen und violetten Beinen',
-      caption: 'Corrupted Silverfish, das Mod-Modell aus UMR. Gerendert in NEXUS (Three.js), keine Aufnahme aus Minecraft.',
-      origin: 'NEXUS-Rendering des Mod-Modells (Geometrie V07, Textur V06)', license: null
+      caption: 'Corrupted Silverfish aus einem UMR-Arbeitsstand. Gerendert in NEXUS (Three.js), keine Aufnahme aus Minecraft.',
+      origin: 'NEXUS-Rendering der UMR-Projektdateien (Geometrie V07, Textur V06)', license: null
     }],
     caseStudy: { ...EMPTY_CASE, evidence: [{ label: 'Repository auf GitHub', url: 'https://github.com/AleksZyro/UMR-Useless-mobs-reworked-Mod' }] }
   },

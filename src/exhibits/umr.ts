@@ -148,7 +148,7 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   };
   setSkeleton([rig, body, neck, tail, ...legs], [[rig, body], [body, neck], [body, tail], ...legs.map((l) => [body, l] as [THREE.Object3D, THREE.Object3D])], 0.045);
 
-  // ---------- Echtes Modell aus der Mod ----------
+  // ---------- Modell aus einem UMR-Arbeitsstand (Projektdateien) ----------
   // Corrupted Silverfish: Geometrie V07, Textur V06, Animationen V08 (aus dem aktiven UMR-Worktree kopiert)
   let real: BedrockRig | null = null;
   const animName: Record<Anim, string> = { idle: 'idle', walk: 'walk', attack: 'attack' };
@@ -255,8 +255,8 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       segmented<'on' | 'off'>(host, 'Drehteller', [{ value: 'on', label: 'Dreht' }, { value: 'off', label: 'Steht' }], spin ? 'on' : 'off', (v) => { spin = v === 'on'; });
       slider(host, 'Tempo', 0.2, 2, 0.05, speed, (v) => { speed = v; }, (v) => `${v.toFixed(2)}×`);
       note(host, real
-        ? `Echtes Mod-Modell: ${real.bones.length} Knochen, ${real.cubeCount} Würfel, Animationen aus der GeckoLib-Datei. Gerendert mit einem eigenen Bedrock-Loader für Three.js, grösser als im Spiel.`
-        : 'Das Mod-Modell lädt noch oder ist nicht verfügbar; zu sehen ist ein Würfel-Nachbau.');
+        ? `Modell aus einem UMR-Arbeitsstand: ${real.bones.length} Knochen, ${real.cubeCount} Würfel, Animationen aus der GeckoLib-Datei. Gerendert mit einem eigenen Bedrock-Loader für Three.js, grösser als im Spiel; kann vom aktuellen Mod-Stand abweichen.`
+        : 'Das UMR-Modell lädt noch oder ist nicht verfügbar; zu sehen ist ein Würfel-Nachbau.');
     }
   };
   function syncBones() {
