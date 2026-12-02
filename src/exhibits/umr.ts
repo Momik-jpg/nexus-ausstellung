@@ -132,7 +132,9 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   lines.frustumCulled = false;
   bones.add(lines);
   const setSkeleton = (j: THREE.Object3D[], pr: [THREE.Object3D, THREE.Object3D][], jointSize: number) => {
-    jointMeshes.forEach((m) => { bones.remove(m); m.geometry.dispose(); (m.material as THREE.Material).dispose(); });
+    // Die Materialien der alten Gelenke bleiben bestehen: Der Renderer bereitet beim Raumaufbau gerade Shader vor
+    // (compileAsync) und stolpert, wenn eines davon in diesem Moment freigegeben wird.
+    jointMeshes.forEach((m) => { bones.remove(m); m.geometry.dispose(); });
     joints = j;
     pairs = pr;
     jointMeshes = j.map(() => {
