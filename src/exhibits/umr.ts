@@ -185,6 +185,8 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   let timelineOut: HTMLElement | null = null;
   let spinCtl: { set: (v: 'on' | 'off') => void } | null = null;
   let selectedBone = -1;
+  let tinted: THREE.Mesh[] = [];
+  let tintMat: THREE.MeshStandardMaterial | null = null;
   let spin = true;
   let speed = 1;
   let phase = 0;
@@ -291,14 +293,14 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
         const depth = (b: { parent: unknown | null }): number => { let d = 0, p = b.parent as { parent: unknown | null } | null; while (p) { d++; p = p.parent as { parent: unknown | null } | null; } return d; };
         const none = el('option', '', 'Kein Knochen gewählt'); none.value = ''; sel.append(none);
         rigNow.bones.forEach((b, i) => { const o = el('option', '', `${'\u00a0\u00a0'.repeat(depth(b))}${b.name}`); o.value = String(i); sel.append(o); });
-        const info = el('p', 'tiny', 'Wähle einen Knochen, um ihn in der Ansicht «Knochen» hervorzuheben.');
+        const info = el('p', 'tiny', 'Wähle einen Knochen: Seine Würfel leuchten in der Akzentfarbe, in der Ansicht «Knochen» auch sein Gelenk.');
         sel.addEventListener('change', () => {
           selectedBone = sel.value === '' ? -1 : Number(sel.value);
           highlightBone();
           const b = selectedBone >= 0 ? rigNow.bones[selectedBone] : null;
           info.textContent = b
             ? `${b.name}: Elternknochen ${b.parent ? b.parent.name : 'keiner (Wurzel)'}, ${rigNow.cubesOf(b.name)} Würfel, ${rigNow.bones.filter((x) => x.parent === b).length} Kindknochen.`
-            : 'Wähle einen Knochen, um ihn in der Ansicht «Knochen» hervorzuheben.';
+            : 'Wähle einen Knochen: Seine Würfel leuchten in der Akzentfarbe, in der Ansicht «Knochen» auch sein Gelenk.';
         });
         g.append(sel, info);
       }
@@ -322,6 +324,21 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       if (timelineOut) timelineOut.textContent = `${real.time.toFixed(2)} von ${clip.length.toFixed(2)} s${clip.loop ? ' · Schleife' : ''}`;
     }
   }
+  /** Würfel, die direkt zu einem Knochen gehören (ohne die Würfel seiner Kindknochen) */
+  function cubesOfBone(index: number): THREE.Mesh[] {
+    if (!real) return [];
+    const boneGroups = new Set<THREE.Object3D>(real.bones.map((b) => b.group));
+    const out: THREE.Mesh[] = [];
+    const walk = (o: THREE.Object3D) => {
+      for (const c of o.children) {
+        if (boneGroups.has(c)) continue;
+        if ((c as THREE.Mesh).isMesh) out.push(c as THREE.Mesh);
+        else walk(c);
+      }
+    };
+    walk(real.bones[index].group);
+    return out;
+  }
   function highlightBone() {
     jointMeshes.forEach((m, i) => {
       const on = i === selectedBone;
@@ -329,6 +346,21 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       const mat = m.material as THREE.MeshBasicMaterial;
       if (on) mat.color.set(0xffb347).multiplyScalar(2.2); else mat.color.copy(jointMat.color);
     });
+    // Auch die Würfel des Knochens färben: So sieht man in jeder Ansicht, welche Teile des Modells er bewegt
+    if (!real) return;
+    for (const m of tinted) m.material = real.material;
+    tinted = selectedBone >= 0 ? cubesOfBone(selectedBone) : [];
+    if (tinted.length) {
+      if (!tintMat) {
+        tintMat = real.material.clone();
+        tintMat.emissive.set(0xff9f57);
+        tintMat.emissiveIntensity = 0.55;
+        allMats.push(tintMat);
+      }
+      // Ansichtszustand (Drahtgitter, halbtransparent) vom Hauptmaterial übernehmen
+      tintMat.wireframe = real.material.wireframe; tintMat.transparent = real.material.transparent; tintMat.opacity = real.material.opacity;
+      for (const m of tinted) m.material = tintMat;
+    }
   }
   function syncBones() {
         turntable.updateMatrixWorld(true);
