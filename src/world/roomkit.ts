@@ -140,10 +140,18 @@ function freeSpots(ex: Exhibit): (x: number, z: number, r: number) => boolean {
     const m = o as THREE.Mesh;
     if (!m.isMesh || !m.geometry) return;
     if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-    const bb = m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld).applyMatrix4(inv);
-    // Flache Bodenflächen und alles über Kopfhöhe stören nicht
-    if (bb.max.y - bb.min.y < 0.06 || bb.min.y > 1.7) return;
-    boxes.push(bb);
+    const add = (local: THREE.Matrix4 | null) => {
+      const bb = m.geometry.boundingBox!.clone();
+      if (local) bb.applyMatrix4(local);
+      bb.applyMatrix4(m.matrixWorld).applyMatrix4(inv);
+      // Flache Bodenflächen und alles über Kopfhöhe stören nicht
+      if (bb.max.y - bb.min.y < 0.06 || bb.min.y > 1.7) return;
+      boxes.push(bb);
+    };
+    // Instanzierte Bauteile (z. B. die Pulte im Signal Field) stehen an vielen Stellen: jede Instanz einzeln prüfen
+    const im = o as THREE.InstancedMesh;
+    if (im.isInstancedMesh) { const mat = new THREE.Matrix4(); for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, mat); add(mat); } }
+    else add(null);
   });
   const probe = new THREE.Box3();
   return (x, z, r) => {

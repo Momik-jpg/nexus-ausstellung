@@ -194,7 +194,7 @@ const ROOM_ALT: Record<string, string> = {
   countdown: 'Raum Time Monolith: dunkle Stele mit der Anzeige «Keine Prüfung», dahinter ein Kalenderraster an der Wand',
   classroom: 'Raum Signal Field von oben: Schulpulte mit Laptops auf einem Boden mit kreisförmigen Signalwellen um einen Sender in der Mitte',
   ml: 'Raum Learning Table: Tisch mit blauer Fläche, darauf weisse und orange Punkte und eine kreisförmige Trennlinie',
-  cvp: 'Raum Armory: drei Sockel mit Voxel-Objekten, links ein Schwert, vor einer hellen Wand',
+  cvp: 'Raum Armory: drei Sockel mit Voxel-Objekten (Klinge, Rüstung und ein Pokal als Bossbelohnung) vor einer hellen Wand',
   befund: 'Raum Version Vault: Eichenschubladen an der Rückwand, davor ein schwarzes Gestell und die Infotafel',
   umbra: 'Raum Shadow Theatre: drei schwarze Figuren (Baum, Mensch, Torbogen) werfen Schatten auf eine helle Wand, davor eine Lampe'
 };
