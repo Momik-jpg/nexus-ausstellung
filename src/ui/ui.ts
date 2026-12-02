@@ -39,6 +39,8 @@ export interface TechInfo {
   stats: FrameStats;
   pixelRatio: number;
   loadedRooms: number;
+  /** Längster synchroner Raumaufbau seit dem Start */
+  longestBuild: { ms: number; room: string };
   /** Tatsächlicher Zeichenpuffer in Pixeln */
   buffer: [number, number];
   /** Abtastpunkte der Kantenglättung (0 = keine) */
@@ -432,6 +434,7 @@ export class UI {
       ['Begrenzung', `${t.resolution.limit} · adaptiv ${Math.round(t.resolution.adaptive * 100)} % je Achse`],
       ['Kantenglättung', t.samples ? `MSAA ${t.samples}×` : 'keine'],
       ['Geladene Räume', `${t.loadedRooms} von ${PROJECTS.length}`],
+      ['Längster Raumaufbau', t.longestBuild.room ? `${Math.round(t.longestBuild.ms)} ms (${t.longestBuild.room})` : 'noch keiner'],
       ['GPU', t.gpu]
     ];
     this.tech.replaceChildren(...rows.map(([k, v]) => { const d = el('div', 'readout'); d.append(el('dt', '', k), el('dd', '', v)); return d; }));

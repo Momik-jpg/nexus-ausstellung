@@ -216,6 +216,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     // Bloom rechnet ohnehin in halber Auflösung, das genügt auch hier
     bloom.resolution.set(buf.x, buf.y);
     setDustPixelRatio(hall, pixelRatio);
+    hall.resizeMirror();
   };
   window.addEventListener('resize', resize);
 
@@ -241,12 +242,17 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
   // ---------- Räume bei Bedarf bauen ----------
   const building = new Set<number>();
+  let longestBuild = { ms: 0, room: '' };
   const ensureRoom = (i: number): Exhibit => {
     const bay = hall.bays[i];
     if (bay.exhibit) return bay.exhibit;
+    // Der Aufbau läuft im Bild: seine Dauer messen, damit kurze Ruckler beim Näherkommen erklärbar sind
+    const t0 = performance.now();
     const ex = FACTORIES[bay.project.id](bay.project, env);
     ex.setTier?.(settings);
     hall.attach(i, ex, env.toast);
+    const ms = performance.now() - t0;
+    if (ms > longestBuild.ms) longestBuild = { ms, room: bay.project.room };
     // Shader des neuen Raums im Hintergrund vorbereiten, solange er noch ausgeblendet ist
     // compileAsync erfasst nur sichtbare Objekte; bis die Shader fertig sind, bleibt der Raum danach ausgeblendet
     bay.group.visible = true;
@@ -515,7 +521,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       statAcc = 0;
       const buf = renderer.getDrawingBufferSize(bufSize);
       ui.setTech({
-        gpu, tier: quality.tier, mode: quality.mode, stats: quality.stats, pixelRatio, loadedRooms: loadedRooms(),
+        gpu, tier: quality.tier, mode: quality.mode, stats: quality.stats, pixelRatio, loadedRooms: loadedRooms(), longestBuild,
         buffer: [buf.x, buf.y], samples: settings.postprocessing ? composer.renderTarget1.samples : 0,
         resolution: resolutionReport(settings, window.innerWidth, window.innerHeight, buf.x, buf.y, quality.resScale)
       });

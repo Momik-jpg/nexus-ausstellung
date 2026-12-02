@@ -51,6 +51,8 @@ export interface Hall {
   beginFrame(): void;
   /** Während Zusatzpässen (z. B. GTAO-Normalen) die Spiegelung nicht neu berechnen */
   suspendMirror(on: boolean): void;
+  /** Spiegeltextur an die Fenstergrösse anpassen (halbe Auflösung, höchstens 1280 × 720) */
+  resizeMirror(): void;
 }
 
 function engraving(lines: { text: string; font: string; y: number; color: string; tracking?: number }[], w: number, h: number, px: number): THREE.MeshStandardMaterial {
@@ -731,6 +733,12 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     setNear(i) { nearIndex = i; },
     beginFrame() { frameId++; },
     suspendMirror(on) { mirrorSuspended = on; },
+    resizeMirror() {
+      if (!mirror) return;
+      const w = Math.min(1280, Math.round(window.innerWidth * 0.5)), h = Math.min(720, Math.round(window.innerHeight * 0.5));
+      const rt = mirror.getRenderTarget();
+      if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
+    },
     update(dt, t, focus) {
       for (const s of shafts) s.uniforms.uTime.value = t;
       // Ferne Kübel im Gang ausblenden: Sie liegen im Blickfeld, sind aber nur wenige Pixel gross
