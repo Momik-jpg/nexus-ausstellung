@@ -1,5 +1,12 @@
 # Veröffentlichungen
 
+## 2. Dezember 2026 (9) · Türrahmen, 2K-Texturen, Kantenglättung
+
+- **Quellstand:** Commit `7f274ce02c118a468617914c9e02856e7a8af0f9`. **Deployment:** `https://nexus-4zkiuqah5-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
+- **Rückweg:** `npx vercel@latest rollback nexus-kfb1x49fh-momik.vercel.app --scope momik` (Commit `85b5336`). Nicht ausgeführt.
+- **Geprüft:** `npm run build` mit 15 + 4 + 4 + 7 Prüfungen; Engine-Datei live bytegleich mit dem lokalen Build; 2K-Putztextur live abrufbar. Im Dev-Server bei 1600 × 900 auf Hoch: Zeichenpuffer 2400 × 1350, grosse Texturen geladen, Türrahmen im Gang sichtbar.
+- **Nicht geprüft:** Schärfe am Bild in voller Auflösung, Räume von innen, Bildraten, echte Geräte.
+
 ## 2. Dezember 2026 (8) · Farbsäume an den Lamellen
 
 - **Quellstand:** Commit `85b5336d2253b6109105da9b2bf0b7dcfe02b1ad`. **Deployment:** `https://nexus-kfb1x49fh-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
