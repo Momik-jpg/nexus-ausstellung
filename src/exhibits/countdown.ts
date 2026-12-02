@@ -128,7 +128,7 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
     for (const e of [...exams].sort((a, b) => a.at - b.at)) {
       const li = el('li', 'item');
       const past = e.at < Date.now();
-      li.append(el('span', past ? 'muted' : '', `${new Date(e.at).toLocaleDateString('de-CH')} · ${e.name}`));
+      li.append(el('span', past ? 'muted' : '', `${new Date(e.at).toLocaleString('de-CH', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} · ${e.name}`));
       const del = el('button', 'icon-btn', '×');
       del.type = 'button';
       del.setAttribute('aria-label', `${e.name} löschen`);
@@ -160,7 +160,12 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
       const l2 = el('label', 'field-label', 'Datum und Zeit'); l2.htmlFor = dateId;
       const date = el('input', 'field'); date.id = dateId; date.type = 'datetime-local'; date.required = true;
       const submit = el('button', 'btn btn-primary', 'Hinzufügen'); submit.type = 'submit';
-      form.append(l1, name, l2, date, submit);
+      // Eindeutig sagen, in welcher Zeitzone die Eingabe gilt: Gespeichert wird ein absoluter Zeitpunkt
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Ortszeit dieses Geräts';
+      const zoneNote = el('p', 'tiny', `Datum und Zeit gelten in der Zeitzone dieses Geräts (${zone}). Gespeichert wird der genaue Zeitpunkt; auf einem Gerät in einer anderen Zeitzone erscheint er umgerechnet.`);
+      zoneNote.id = 'cd-zone';
+      date.setAttribute('aria-describedby', 'cd-zone');
+      form.append(l1, name, l2, date, zoneNote, submit);
       form.addEventListener('submit', (ev) => {
         ev.preventDefault();
         const at = new Date(date.value).getTime();

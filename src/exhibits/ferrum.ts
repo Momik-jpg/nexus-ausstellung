@@ -198,6 +198,10 @@ export function createFerrum(project: Project, env: ExhibitEnv): Exhibit {
       ]);
       note(host, 'Gemessen wird dieselbe Physik mit zwei Speicherlayouts. Ein Wert über 1 heisst: Die Arrays sind schneller. Je nach Browser-Engine kann es auch umgekehrt ausfallen, und genau solche Messungen sind der Kern von Performance-Arbeit. Es sind keine Ferrum-Ergebnisse.');
     },
-    onLeave() { heatTarget = running ? 1 : 0.15; }
+    onLeave() {
+      heatTarget = running ? 1 : 0.15;
+      // Ruhenden Worker beim Verlassen beenden; eine laufende Messung darf zu Ende rechnen (wenige Sekunden)
+      if (!running && worker) { worker.terminate(); worker = null; }
+    }
   };
 }
