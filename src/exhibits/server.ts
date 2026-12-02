@@ -118,7 +118,7 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
   allocate();
 
   let out: (k: string, v: string) => void = () => {};
-  let acc = 0;
+  let acc = 0, clock = 0;
   const c = new THREE.Color();
 
   return {
@@ -130,13 +130,15 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
     light: light([0, 6.9, -4.8], [0, 0, -7], 0xdde8ff, 160, 0.55),
     update(dt) {
       acc += dt;
-      if (acc < 0.08) return;
+      clock += dt;
+      if (acc < 0.1) return;
       acc = 0;
       for (let i = 0; i < RACKS * UNITS; i++) {
         const s = slots[i];
         for (let k = 0; k < 2; k++) {
           if (!s) { leds.setColorAt(i * 2 + k, off); continue; }
-          const blink = k === 0 ? 1 : Math.random() > 0.5 ? 1.6 : 0.2; // zweite LED zeigt Aktivität
+          // Zweite LED zeigt Aktivität: ruhiges, versetztes Pulsieren statt zufälligem Blitzen
+          const blink = k === 0 ? 1 : 0.75 + 0.45 * Math.sin(clock * (1.1 + (i % 5) * 0.23) + i * 1.7);
           c.copy(s.color).multiplyScalar(2.2 * blink);
           leds.setColorAt(i * 2 + k, c);
         }

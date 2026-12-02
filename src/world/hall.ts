@@ -6,6 +6,7 @@ import type { Materials } from './materials';
 import { fixUV, slab } from './materials';
 import { createDust, createShaftMaterial } from '../shaders/atmosphere';
 import type { TierSettings } from '../core/quality';
+import { dressRoom, type RoomDetails } from './roomkit';
 
 export const CORRIDOR_HALF = 5;
 export const BAY_DEPTH = 11;
@@ -19,6 +20,8 @@ export interface Bay {
   project: Project;
   /** Wird erst bei Annäherung oder Auswahl gebaut */
   exhibit: Exhibit | null;
+  /** Ausstattung und bedienbare Details, entstehen zusammen mit dem Raum */
+  details: RoomDetails | null;
   group: THREE.Group;
   side: 1 | -1;
   z: number;
@@ -37,7 +40,7 @@ export interface Hall {
   update(dt: number, t: number, focus: THREE.Vector3): void;
   applyTier(s: TierSettings): void;
   /** Hängt einen fertig gebauten Raum in seine Nische */
-  attach(index: number, ex: Exhibit): void;
+  attach(index: number, ex: Exhibit, toast: (m: string) => void): void;
   /** Hebt Schild und Lichtschwelle des nächstgelegenen Raums hervor */
   setNear(index: number | null): void;
   /** Neues angezeigtes Bild: die Bodenspiegelung darf wieder einmal aktualisiert werden */
@@ -164,7 +167,8 @@ function entrancePlaque(total: number): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.45, metalness: 0.4 });
 }
 
-export function buildHall(projects: Project[], mats: Materials, settings: TierSettings): Hall {
+export function buildHall(projects: Project[], mats: Materials, settings: TierSettings, anisotropy = 4): Hall {
+  const roomWash = washTexture();
   const threshold = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.82, 0.55).multiplyScalar(1.8) });
   const sillBase = threshold.color.clone();
   const highlights: { sign: THREE.MeshStandardMaterial; sill: THREE.MeshBasicMaterial; level: number }[] = [];
@@ -458,7 +462,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     // Platzhalterwerte, bis der Raum gebaut ist
     const toWorld = (v: THREE.Vector3) => bay.localToWorld(v.clone());
     bays.push({
-      project: p, exhibit: null, group: bay, side, z, hit,
+      project: p, exhibit: null, details: null, group: bay, side, z, hit,
       worldFocus: toWorld(new THREE.Vector3(0, 1.6, -6.5)),
       worldView: toWorld(new THREE.Vector3(0, 2.4, 1.6)),
       worldLight: { pos: toWorld(new THREE.Vector3(0, 6.9, -4)), target: toWorld(new THREE.Vector3(0, 1.5, -6)) },
@@ -492,7 +496,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   sc.left = -22; sc.right = 22; sc.top = 22; sc.bottom = -22; sc.near = 1; sc.far = 60;
   group.add(sun, sun.target);
 
-  const hemi = new THREE.HemisphereLight(0xc9d0da, 0x1e1c1a, 0.22);
+  const hemi = new THREE.HemisphereLight(0xd9d3c8, 0x2a2622, 0.36);
   group.add(hemi);
 
   // Staub
@@ -500,15 +504,19 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   group.add(dust);
 
   const sunOffset = new THREE.Vector3(6, 30, 4);
+  // Achsen der Schattenkarte (quer zur Lichtrichtung), für das Einrasten auf Texel
+  const shadowRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), sunOffset).normalize();
+  const shadowUp = new THREE.Vector3().crossVectors(sunOffset, shadowRight).normalize();
 
   const hall: Hall = {
     group,
     bays,
     sun,
-    attach(index, ex) {
+    attach(index, ex, toast) {
       const b = bays[index];
       b.exhibit = ex;
       b.group.add(ex.root);
+      b.details = dressRoom(b.group, b.project, ex, mats, roomWash, anisotropy, toast);
       b.group.updateMatrixWorld(true);
       const toWorld = (v: THREE.Vector3) => b.group.localToWorld(v.clone());
       b.worldFocus.copy(toWorld(ex.focus));
@@ -532,13 +540,17 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       if (waterNormal) waterNormal.offset.set(t * 0.004, t * 0.0025);
       (dust.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
       // Schattenkamera folgt dem Geschehen, damit die Auflösung dort bleibt
-      sun.target.position.set(focus.x, 0, focus.z);
+      // Schattenkarte nur in ganzen Texeln verschieben: sonst flimmern die Schattenkanten bei jeder Kamerabewegung
+      const texel = (sc.right - sc.left) / sun.shadow.mapSize.x;
+      const u = Math.round(focus.dot(shadowRight) / texel) * texel;
+      const v = Math.round(focus.dot(shadowUp) / texel) * texel;
+      sun.target.position.set(0, 0, 0).addScaledVector(shadowRight, u).addScaledVector(shadowUp, v);
       sun.position.copy(sun.target.position).add(sunOffset);
     },
     applyTier(s) {
       sun.castShadow = s.shadows;
       sun.intensity = s.shadows ? 4.2 : 0.9;
-      hemi.intensity = s.shadows ? 0.22 : 0.34;
+      hemi.intensity = s.shadows ? 0.36 : 0.46;
       sun.shadow.mapSize.set(s.shadowMapSize, s.shadowMapSize);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null as unknown as THREE.WebGLRenderTarget; }
       group.traverse((o) => { if (o.userData.shaft) o.visible = o.userData.hallShaft ? s.hallShafts : s.shafts; });

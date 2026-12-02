@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Bay } from '../world/hall';
 import { HALL_END_Z, HALL_START_Z } from '../world/hall';
+import { confineToBay, flightCurve, flightWaypoints } from './space';
 
 export type Mode = 'intro' | 'tour' | 'flying' | 'room';
 
@@ -12,7 +13,8 @@ const EYE = 1.72;
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 interface Flight {
-  p0: THREE.Vector3; p1: THREE.Vector3; p2: THREE.Vector3;
+  /** Weg der Kamera: führt nur durch Türöffnungen und den Korridor */
+  path: THREE.Curve<THREE.Vector3>;
   t0: THREE.Vector3; t1: THREE.Vector3; t2: THREE.Vector3;
   fov0: number; fov1: number;
   dur: number; time: number;
@@ -73,15 +75,15 @@ export class Director {
 
   setProgress(p: number) { this.progressTarget = THREE.MathUtils.clamp(p, 0, 1); }
 
-  private fly(toPos: THREE.Vector3, toLook: THREE.Vector3, fov: number, via: THREE.Vector3 | null, done: () => void) {
+  private fly(toPos: THREE.Vector3, toLook: THREE.Vector3, fov: number, fromBay: Bay | null, toBay: Bay | null, done: () => void) {
     const p0 = this.camera.position.clone();
     const t0 = this.mode === 'room' ? this.controls.target.clone() : this.look.clone();
-    const dist = p0.distanceTo(toPos);
-    const p1 = via ? via.clone() : p0.clone().lerp(toPos, 0.5).add(new THREE.Vector3(0, Math.min(2.5, dist * 0.12), 0));
+    const path = flightCurve(flightWaypoints(p0, toPos, fromBay, toBay));
+    const dist = path.getLength();
     this.controls.enabled = false;
     this.mode = 'flying';
     this.flight = {
-      p0, p1, p2: toPos.clone(),
+      path,
       t0, t1: t0.clone().lerp(toLook, 0.5), t2: toLook.clone(),
       fov0: this.camera.fov, fov1: fov,
       dur: this.reducedMotion ? 0.01 : THREE.MathUtils.clamp(1.4 + dist * 0.045, 1.6, 3.4),
@@ -94,21 +96,15 @@ export class Director {
     const pos = new THREE.Vector3(), look = new THREE.Vector3();
     this.progress = this.progressTarget = this.activeBay ? this.zToProgress(this.activeBay.z) : 0;
     this.tourPose(this.progress, pos, look);
-    const via = this.activeBay ? new THREE.Vector3(this.activeBay.side * 1.5, 2.4, this.activeBay.z + 1.5) : null;
+    const from = this.activeBay;
     this.activeBay = null;
-    this.fly(pos, look, 52, via, () => { this.mode = 'tour'; this.look.copy(look); onDone?.(); });
+    this.fly(pos, look, 52, from, null, () => { this.mode = 'tour'; this.look.copy(look); onDone?.(); });
   }
 
   enterBay(bay: Bay, onDone?: () => void) {
     const from = this.activeBay;
-    let via: THREE.Vector3 | null = null;
-    if (from && from !== bay) {
-      via = new THREE.Vector3(0, 2.6, (from.z + bay.z) / 2);
-    } else if (!from) {
-      via = new THREE.Vector3(bay.side * 0.6, 2.1, bay.z + 2.5);
-    }
     this.activeBay = bay;
-    this.fly(bay.worldView, bay.worldFocus, 50, via, () => {
+    this.fly(bay.worldView, bay.worldFocus, 50, from, bay, () => {
       this.mode = 'room';
       const c = this.controls;
       c.target.copy(bay.worldFocus);
@@ -141,7 +137,7 @@ export class Director {
       const k = easeInOut(Math.min(1, f.time / f.dur));
       const q = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, out: THREE.Vector3) =>
         out.set(0, 0, 0).addScaledVector(a, (1 - k) * (1 - k)).addScaledVector(b, 2 * (1 - k) * k).addScaledVector(c, k * k);
-      q(f.p0, f.p1, f.p2, this.camera.position);
+      f.path.getPointAt(k, this.camera.position);
       q(f.t0, f.t1, f.t2, this.look);
       this.camera.fov = THREE.MathUtils.lerp(f.fov0, f.fov1, k);
       this.camera.updateProjectionMatrix();
@@ -158,7 +154,11 @@ export class Director {
       this.camera.lookAt(this.look);
       return;
     }
-    if (this.mode === 'room') this.controls.update();
+    if (this.mode === 'room') {
+      this.controls.update();
+      // Die freie Kamera bleibt vor Wänden, Decke und Boden stehen
+      if (this.activeBay && confineToBay(this.activeBay, this.controls.target, this.camera.position)) this.camera.lookAt(this.controls.target);
+    }
   }
 
   /** Punkt, an dem Licht- und Schattenauflösung konzentriert werden */

@@ -84,3 +84,10 @@ npm run preview  # Produktionsbuild mit denselben Sicherheitsheadern wie auf Ver
 - Ressourcen: Nach einer Aufwärmrunde blieben über vier weitere Runden durch alle Räume Geometrien (499), Texturen (40), Shaderprogramme (178) und DOM-Knoten konstant; der JavaScript-Heap schwankte zwischen 24 und 34 MB ohne Anstieg. Gefordert sind zehn Runden; gebaute Räume werden absichtlich nicht freigegeben (höchstens elf).
 - Gemessene Engpässe und was dagegen getan wurde: Das Hochladen von Canvas-Texturen aus einem GPU-Canvas erzeugte regelmässige Ruckler von 50 ms (Orbit, Mittel: p95 50 ms); mit CPU-Canvas (`willReadFrequently`) sank das p95 auf 17 ms. Die Bodenspiegelung halbierte auf Hoch die Bildrate (jetzt nur Ultra), GTAO rechnet in halber Auflösung, das Hochladen der Orbit-Spieltextur kostete rund die Hälfte der Bildrate im Raum (jetzt 75 % Auflösung, kein Mipmapping, seltener neu gezeichnet), die Umbra-Lampe warf ihren Schatten auch ausserhalb des Raums (jetzt nur im Raum), und im Raum werden nur noch der eigene und der gegenüberliegende Raum gezeichnet.
 - Der Ferrum-Benchmark kam in Chromium auf 0,60× (die Objekte waren schneller als die Typed Arrays). Die App zeigt das Ergebnis so an, wie es gemessen wurde.
+
+## Kamera, Licht und Raumausstattung
+
+- **Kamera:** `src/core/space.ts` beschreibt den begehbaren Raum (Korridor, Türöffnungen, Räume). Kamerafahrten führen nur über Wegpunkte in und vor den Türöffnungen; die freie Kamera im Raum wird vor Wänden, Decke, Boden und dem Sturz angehalten. `tests/space.test.mts` prüft alle Raumpaare, Fahrten aus gedrehten Positionen und die Begrenzung.
+- **Ruhiges Licht:** Die Sonnen-Schattenkarte verschiebt sich nur in ganzen Texeln. Die drei Raumspots behalten ihren Raum und blenden aus, bevor sie wechseln. Die Server-LEDs pulsieren langsam statt zufällig, das Schattentheater startet ohne Kerzenflackern.
+- **Raumausstattung** (`src/world/roomkit.ts`): Holz- oder Teppichboden (prozedural), warme Wandfluter, Sitzbank, Infotafel und Lichtschalter. Die Infotafel zeigt nur Katalogtexte (Kurzbeschreibung, Demo-Hinweis, Technik). Beide Details sind auch als Schaltflächen im Panel unter «Im Raum» erreichbar.
+

@@ -118,7 +118,7 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
     root,
     accent: '#a8dcff',
     focus: new THREE.Vector3(0, 0.6, -5.6),
-    view: new THREE.Vector3(0, 6.2, -0.4),
+    view: new THREE.Vector3(0, 6.2, -2.2),
     light: light([0, 6.9, -4.5], [0, 0, -5.6], 0xeaf4ff, 120, 0.7),
     update(_dt, t) {
       field.uniforms.uTime.value = t;

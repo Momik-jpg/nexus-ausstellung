@@ -85,7 +85,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
@@ -94,7 +94,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
-  scene.environmentIntensity = 0.3;
+  scene.environmentIntensity = 0.45;
 
   const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.05, 220);
   const director = new Director(camera, canvas);
@@ -111,7 +111,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   ui.setLoading('Halle wird gebaut');
   await nextFrame();
   const env: ExhibitEnv = { renderer, camera, mats, settings: () => settings, toast: (m) => ui.toast(m) };
-  const hall = buildHall(PROJECTS, mats, settings);
+  const hall = buildHall(PROJECTS, mats, settings, Math.min(small ? 4 : 8, renderer.capabilities.getMaxAnisotropy()));
   scene.add(hall.group);
 
   // Lichtpool: wenige Spots, die den nächstgelegenen gebauten Räumen zugeteilt werden (konstante Shaderkosten)
@@ -213,7 +213,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     if (bay.exhibit) return bay.exhibit;
     const ex = FACTORIES[bay.project.id](bay.project, env);
     ex.setTier?.(settings);
-    hall.attach(i, ex);
+    hall.attach(i, ex, env.toast);
     // Shader des neuen Raums im Hintergrund vorbereiten, solange er noch ausgeblendet ist
     // compileAsync erfasst nur sichtbare Objekte; bis die Shader fertig sind, bleibt der Raum danach ausgeblendet
     bay.group.visible = true;
@@ -245,7 +245,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     ui.setAccent(ex.accent);
     if (report) o.onRoute(bay.project.id);
     director.enterBay(bay, () => {
-      ui.openRoom(i, (host) => ex.buildControls(host));
+      ui.openRoom(i, (host) => { ex.buildControls(host); bay.details?.buildControls(host); });
       ex.onEnter?.();
       audio.setRoom(true);
     });
@@ -254,6 +254,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     if (activeIndex < 0) return;
     if (director.isFlying) director.skipFlight();
     hall.bays[activeIndex].exhibit?.onLeave?.();
+    hall.bays[activeIndex].details?.hover(null);
+    ui.setHover(false);
     activeIndex = -1;
     ui.closeRoom();
     audio.setRoom(false);
@@ -299,7 +301,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     setNdc(e);
     const ex = activeExhibit();
     if (ex) {
-      pointerConsumed = ex.pointer?.(ray, 'down') ?? false;
+      // Infotafel und Lichtschalter haben Vorrang vor der Demo des Raums
+      pointerConsumed = hall.bays[activeIndex].details?.click(ray) || (ex.pointer?.(ray, 'down') ?? false);
       if (pointerConsumed) director.controls.enabled = false;
     } else if (director.mode === 'tour' && e.pointerType !== 'mouse') {
       touchY = e.clientY;
@@ -311,6 +314,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     const ex = activeExhibit();
     if (ex) {
       ex.pointer?.(ray, 'move');
+      ui.setHover(hall.bays[activeIndex].details?.hover(ray) ?? false);
     } else if (director.mode === 'tour') {
       if (touchY !== null) { director.scroll((touchY - e.clientY) * 0.0012); touchY = e.clientY; }
       ui.setHover(!!pickBay());
@@ -369,6 +373,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   let viewShift = 0;
   let lastNear: number | null = -1;
   const lightScore = hall.bays.map(() => 0);
+  const poolBay = pool.map(() => -1);
+  const poolLevel = pool.map(() => 0);
 
   const frame = () => {
     const raw = clock.getDelta();
@@ -404,21 +410,34 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       if (b.exhibit) b.exhibit.root.visible = i === activeIndex || d < settings.exhibitRadius;
       const isActive = i === activeIndex && director.mode === 'room';
       if (b.exhibit && (d < 30 || isActive)) b.exhibit.update(dt, t, isActive);
+      if (b.details && (d < 34 || isActive)) b.details.update(dt);
       lightScore[i] = b.exhibit ? d : Infinity;
     });
 
     // Lichtpool den nächsten gebauten Räumen zuteilen
-    const order = lightScore.map((d, i) => [d, i]).sort((a, b) => a[0] - b[0]).slice(0, POOL);
-    order.forEach(([d, i], k) => {
-      const s = pool[k];
-      const bay = hall.bays[i];
-      if (!bay.exhibit || !Number.isFinite(d)) { s.intensity = 0; return; }
+    // Jeder Raum behält seinen Spot, solange er zu den nächsten gehört. Ein Spot wechselt den Raum nur,
+    // wenn er dunkel ist: Der Rang blendet ihn vorher aus (kein sichtbares Umspringen beim Gehen).
+    const ranked = lightScore.map((d, i) => [d, i]).sort((a, b) => a[0] - b[0]);
+    const cutoff = ranked[POOL] && Number.isFinite(ranked[POOL][0]) ? ranked[POOL][0] : Infinity;
+    const wanted = new Set(ranked.slice(0, POOL).filter(([d]) => Number.isFinite(d)).map(([, i]) => i));
+    poolBay.forEach((b, k) => { if (b >= 0 && !wanted.has(b)) { poolBay[k] = -1; poolLevel[k] = 0; } });
+    wanted.forEach((i) => { if (!poolBay.includes(i)) { const k = poolBay.indexOf(-1); if (k >= 0) { poolBay[k] = i; poolLevel[k] = 0; } } });
+    pool.forEach((s, k) => {
+      const i = poolBay[k];
+      const bay = i >= 0 ? hall.bays[i] : null;
+      if (!bay?.exhibit) { s.intensity = 0; return; }
+      const d = lightScore[i];
       const L = bay.exhibit.light;
       s.position.copy(bay.worldLight.pos);
       s.target.position.copy(bay.worldLight.target);
       s.color.set(L.color);
       s.angle = L.angle;
-      s.intensity = L.intensity * 0.4 * THREE.MathUtils.smoothstep(34 - d, 0, 10);
+      // Ausblenden mit der Entfernung und kurz bevor ein näherer Raum den Spot übernimmt
+      const byRank = Number.isFinite(cutoff) ? THREE.MathUtils.smoothstep(cutoff - d, 0, 4) : 1;
+      const target = THREE.MathUtils.smoothstep(34 - d, 0, 10) * byRank;
+      poolLevel[k] += (target - poolLevel[k]) * (1 - Math.exp(-5 * dt));
+      // Der Lichtschalter im Raum verstellt das Hauptlicht
+      s.intensity = L.intensity * 0.4 * poolLevel[k] * (bay.details?.light ?? 1);
     });
 
     if (started) ui.setProgress(director.progress);

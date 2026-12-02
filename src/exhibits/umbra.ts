@@ -59,7 +59,7 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
   root.add(lamp);
 
   const target = new THREE.Vector3(0, 1.6, -3.0);
-  let flicker = true, power = 1, active = false;
+  let flicker = false, power = 1, active = false;
   let lightLevel = 0;
   let shadowsAllowed = true;
 
@@ -77,14 +77,15 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
       lamp.position.copy(spot.position);
       lamp.lookAt(spot.target.position);
       lamp.rotateY(Math.PI);
-      const fl = flicker ? 0.88 + 0.08 * Math.sin(t * 13.0) + 0.05 * Math.sin(t * 31.7 + 1.3) : 1;
+      // Kerze: langsames, schwaches Schwanken (höchstens ±6 %), kein schnelles Flimmern
+      const fl = flicker ? 0.95 + 0.04 * Math.sin(t * 2.3) + 0.02 * Math.sin(t * 5.1 + 1.3) : 1;
       spot.intensity = 32 * power * fl * lightLevel;
       figures.forEach((f, i) => { f.mesh.rotation.y = Math.sin(t * 0.3 + i) * 0.25; });
     },
     buildControls(host) {
       slider(host, 'Helligkeit', 0.2, 1.6, 0.05, power, (v) => { power = v; }, (v) => `${Math.round(v * 100)} %`);
       slider(host, 'Weichheit', 0, 1, 0.05, 0.35, (v) => { spot.penumbra = v; }, (v) => v.toFixed(2));
-      segmented<'on' | 'off'>(host, 'Flackern', [{ value: 'on', label: 'Kerze' }, { value: 'off', label: 'Ruhig' }], 'on', (v) => { flicker = v === 'on'; });
+      segmented<'on' | 'off'>(host, 'Flackern', [{ value: 'off', label: 'Ruhig' }, { value: 'on', label: 'Kerze' }], 'off', (v) => { flicker = v === 'on'; });
       note(host, 'Bewege den Zeiger durch den Raum: Die Lampe folgt ihm, die Schatten werden jedes Bild neu berechnet. Das ist eine Demo für NEXUS, kein Spiel von Umbra.');
     },
     // Eigener Schattendurchgang nur, wenn man im Raum steht: sonst kostet die Lampe überall in der Halle

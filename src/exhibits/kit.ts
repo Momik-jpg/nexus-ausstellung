@@ -29,7 +29,8 @@ export function contactShadow(w: number, d: number, strength = 0.55): THREE.Mesh
     grd.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = grd;
     g.fillRect(0, 0, 128, 128);
-    contactMat = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 1 });
+    // Versatz: liegt sicher über Estrich und Bodenbelägen, ohne in der Tiefe zu flimmern
+    contactMat = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   }
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), contactMat.clone());
   (m.material as THREE.MeshBasicMaterial).opacity = strength;
