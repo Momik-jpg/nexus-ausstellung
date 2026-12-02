@@ -497,3 +497,32 @@ a:hover { text-decoration-color: var(--signal); }
 html { scroll-behavior: smooth; }
 html.reduce-motion { scroll-behavior: auto; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* ---------- Druck und PDF: die Projektansicht als helle, tintensparende Seite ---------- */
+@media print {
+  /* Alle Flächen und Texte hängen an den Tokens: Es genügt, sie für Papier umzustellen */
+  :root {
+    --bg: #ffffff; --surface: #ffffff; --surface-2: #f4f4f2; --surface-3: #ececea;
+    --ink: #111111; --ink-2: #26262a; --ink-3: #4a4a52; --line: #8a8a92; --line-soft: #cfcfd4;
+    --signal: #8a4b00; --signal-dim: #f6ead9; --signal-ink: #ffffff; --ok: #1f6b45; --zoom: 1;
+  }
+  html, body { background: #ffffff; }
+  /* 3D-Ansicht, Bedienoberfläche und alles, was nur am Bildschirm Sinn ergibt, entfällt */
+  #gl, #ui, .skip-link, .lite-nav, .lite .btn, [data-js-only] { display: none !important; }
+  /* Auch aus der 3D-Ansicht heraus druckt man die Projektübersicht */
+  html.view-3d #lite { display: block !important; }
+  html.view-3d, html.view-3d body { height: auto; overflow: visible; }
+  .lite { max-width: none; padding: 0; }
+  .lite-body { display: block; padding-top: 12px; }
+  .lite-hero { grid-template-columns: 1fr; padding-top: 0; }
+  .lite-hero-media { max-width: 420px; }
+  .lite-figure { max-width: 420px; }
+  .lite-project { break-inside: avoid-page; padding-bottom: 14px; }
+  .lite-step { break-inside: avoid; }
+  h1, h2, h3, h4 { break-after: avoid; }
+  /* Verweise stehen auf Papier ausgeschrieben da */
+  .lite a[href^='http']::after { content: ' (' attr(href) ')'; font-weight: 400; word-break: break-all; }
+  .lite-link, .lite-evidence a { min-height: 0; }
+  @page { margin: 16mm 14mm; }
+}
+
