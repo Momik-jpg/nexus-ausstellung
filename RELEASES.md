@@ -1,5 +1,13 @@
 # Veröffentlichungen
 
+## 2. Dezember 2026 (7) · Putz und Holz, Schärfe, Pflanzenmodelle
+
+- **Quellstand:** Commit `8bc73b44cad7658a013a5d1ef796b4cfb7c29eed`. **Deployment:** `https://nexus-e6aij9j7d-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
+- **Rückweg:** `npx vercel@latest rollback nexus-f2eado6mu-momik.vercel.app --scope momik` (Commit `73eb706`). Nicht ausgeführt.
+- **Geprüft:** `npm run build` mit 15 + 4 + 4 + 7 Prüfungen; Engine-Datei live bytegleich mit dem lokalen Build. Live im Browser (1280 × 720, Stufe Mittel auto): 3D-Start, Putz- und Holztexturen sowie beide Pflanzenmodelle geladen, keine CSP-Verstösse, keine Konsolenfehler.
+- **Bekannt:** Auf Stufe Mittel (ohne Kantenglättung) zeigen die Eichenlamellen aus schrägem Winkel farbige Säume. Das Eingangsbild der Projektansicht zeigt noch die frühere Betonfassade.
+- **Nicht geprüft:** Räume einzeln auf der Live-Adresse, Bildraten, breite Monitore, echte Geräte.
+
 ## 2. Dezember 2026 (6) · Leben in Halle und Räumen
 
 - **Quellstand:** Commit `73eb706fc4b2ae4ec003b6c268ce964116dd49a3`. **Deployment:** `https://nexus-f2eado6mu-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`.
