@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Bay } from '../world/hall';
 import { HALL_END_Z, HALL_START_Z } from '../world/hall';
-import { confineToBay, flightCurve, flightWaypoints } from './space';
+import { confineToBay, flightCurve, flightWaypoints, fovForAspect } from './space';
 
 export type Mode = 'intro' | 'tour' | 'flying' | 'room';
 
@@ -33,9 +33,12 @@ export class Director {
   private parallax = new THREE.Vector2();
   private parallaxTarget = new THREE.Vector2();
   activeBay: Bay | null = null;
+  /** Bildwinkel für breite Fenster; der tatsächliche Winkel der Kamera folgt dem Seitenverhältnis */
+  private baseFov: number;
   reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(readonly camera: THREE.PerspectiveCamera, dom: HTMLElement) {
+    this.baseFov = camera.fov;
     this.controls = new OrbitControls(camera, dom);
     this.controls.enabled = false;
     this.controls.enableDamping = true;
@@ -86,7 +89,7 @@ export class Director {
     this.flight = {
       path,
       t0, t1: t0.clone().lerp(toLook, 0.5), t2: toLook.clone(),
-      fov0: this.camera.fov, fov1: fov,
+      fov0: this.baseFov, fov1: fov,
       dur: this.reducedMotion ? 0.01 : THREE.MathUtils.clamp(1.4 + dist * 0.045, 1.6, 3.4),
       time: 0,
       done
@@ -123,7 +126,14 @@ export class Director {
     });
   }
 
+  /** Kamera-Bildwinkel an Seitenverhältnis und Zielwinkel angleichen */
+  private applyFov() {
+    const fov = fovForAspect(this.baseFov, this.camera.aspect);
+    if (Math.abs(this.camera.fov - fov) > 1e-3) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+  }
+
   update(dt: number, t: number) {
+    this.applyFov();
     this.parallax.lerp(this.parallaxTarget, 1 - Math.exp(-3 * dt));
     if (this.mode === 'intro') {
       const a = this.reducedMotion ? 0.6 : t * 0.05;
@@ -141,8 +151,8 @@ export class Director {
         out.set(0, 0, 0).addScaledVector(a, (1 - k) * (1 - k)).addScaledVector(b, 2 * (1 - k) * k).addScaledVector(c, k * k);
       f.path.getPointAt(k, this.camera.position);
       q(f.t0, f.t1, f.t2, this.look);
-      this.camera.fov = THREE.MathUtils.lerp(f.fov0, f.fov1, k);
-      this.camera.updateProjectionMatrix();
+      this.baseFov = THREE.MathUtils.lerp(f.fov0, f.fov1, k);
+      this.applyFov();
       this.camera.lookAt(this.look);
       if (k >= 1) { this.flight = null; f.done(); }
       return;

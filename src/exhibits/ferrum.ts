@@ -172,8 +172,9 @@ export function createFerrum(project: Project, env: ExhibitEnv): Exhibit {
     project,
     root,
     accent: '#ff9a5c',
-    focus: new THREE.Vector3(0, 1.4, -5.6),
-    view: new THREE.Vector3(-2.2, 3.1, 0.8),
+    // Flacher Blick: So bleibt die Wandziffer auch in sehr breiten Fenstern ganz im Bild
+    focus: new THREE.Vector3(0, 1.9, -5.6),
+    view: new THREE.Vector3(-2.2, 2.4, 0.8),
     light: light([0, 6.9, -4.0], [0, 1.2, -5.6], 0xffe2c8, 200, 0.45),
     update(dt, t) {
       heat = damp(heat, heatTarget, 2.5, dt);

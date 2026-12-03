@@ -118,3 +118,15 @@ export function flightCurve(points: THREE.Vector3[]): THREE.Curve<THREE.Vector3>
   if (points.length === 2) return new THREE.LineCurve3(points[0], points[1]);
   return new THREE.CatmullRomCurve3(points, false, 'centripetal');
 }
+
+/**
+ * Senkrechter Bildwinkel für ein Seitenverhältnis. Three.js hält den senkrechten Winkel fest; in schmalen und hohen
+ * Fenstern wird das Bild dadurch waagrecht so eng, dass Exponat und Wandziffer angeschnitten sind. Unter einem
+ * Seitenverhältnis von 1,3 bleibt darum der waagrechte Winkel erhalten und der senkrechte wächst, höchstens bis 80°.
+ */
+export function fovForAspect(baseFov: number, aspect: number): number {
+  const WIDE = 1.3, MAX = 80;
+  if (!(aspect > 0) || aspect >= WIDE) return baseFov;
+  const half = Math.tan((baseFov * Math.PI) / 360) * WIDE;
+  return Math.min(MAX, (Math.atan(half / aspect) * 360) / Math.PI);
+}

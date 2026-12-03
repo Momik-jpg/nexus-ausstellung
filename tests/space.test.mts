@@ -1,7 +1,7 @@
 // Prüft, dass Kamerafahrten und die freie Kamera keine Wand durchdringen. Ausführen: npm test
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { confineToBay, flightCurve, flightWaypoints, insideBayLocal, insideWorld, SPACE, toLocal, toWorld, type BayPose } from '../src/core/space.ts';
+import { confineToBay, flightCurve, flightWaypoints, insideBayLocal, insideWorld, SPACE, toLocal, toWorld, type BayPose, fovForAspect } from '../src/core/space.ts';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name); };
@@ -70,5 +70,18 @@ t('freie Kamera wird vor Wänden, Decke und Boden angehalten', () => {
   }
   const fine = toWorld(b, new THREE.Vector3(2, 2.4, -3));
   assert.equal(confineToBay(b, target, fine), false);
+});
+t('Bildwinkel: breite Fenster unverändert, schmale behalten den waagrechten Winkel bis höchstens 80°', () => {
+  assert.equal(fovForAspect(50, 16 / 9), 50);
+  assert.equal(fovForAspect(50, 3440 / 1440), 50);
+  assert.equal(fovForAspect(50, 1.3), 50);
+  const horizontal = (fov: number, aspect: number) => 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * aspect);
+  const square = fovForAspect(50, 1);
+  assert.ok(square > 50 && square < 80);
+  assert.ok(Math.abs(horizontal(square, 1) - horizontal(50, 1.3)) < 1e-9, 'waagrechter Winkel bleibt');
+  assert.equal(fovForAspect(50, 9 / 16), 80);
+  let last = 50;
+  for (let a = 1.3; a >= 0.4; a -= 0.01) { const f = fovForAspect(50, a); assert.ok(f >= last - 1e-9 && f - last < 1.5, 'stetig'); last = f; }
+  assert.equal(fovForAspect(50, 0), 50);
 });
 console.log(`${n} Prüfungen bestanden`);

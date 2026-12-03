@@ -33,8 +33,14 @@
   Alle neun Direktlinks im Produktionsbuild geprüft: Ziel eingestellt, Browser-Zurück stellt Lesestelle und Fokus wieder
   her, keine Konsolenmeldungen.
 - **Wandziffern:** hängen 65 cm tiefer; in «Creature Laboratory», «Infrastructure Room» und «Version Vault» ist die
-  Ausgangskamera nachgestellt. In allen elf Räumen ist die Ziffer jetzt ganz im Bild (1440 × 900). Offen: Im
-  «Creature Laboratory» verdeckt eine Glasscheibe einen Teil des Raumnamens unter der Ziffer.
+  Ausgangskamera nachgestellt, später auch in «Performance Core». Die Glasscheiben im «Creature Laboratory» sind
+  3,3 statt 4,2 m hoch und verdecken den Raumnamen nicht mehr.
+- **Fensterformate:** Geprüft bei 1440 × 900 und 3440 × 1440: Ziffer in allen Räumen mit Gravur ganz im Bild
+  (`raeume_alle.jpg`, `raeume_3440x1440.jpg`). In «Time Monolith» und «Armory» steht das Exponat teils davor.
+- **Hochformat:** Unter einem Seitenverhältnis von 1,3 wächst der senkrechte Bildwinkel (höchstens 80°), damit das Bild
+  waagrecht nicht enger wird. Bei 900 × 1600 sind die Exponate wieder ganz zu sehen (`raeume_hochformat_900x1600.jpg`).
+  Offen: Die Ziffern in «Creature Laboratory», «Infrastructure Room» und «Armory» sind dort links angeschnitten, weil das
+  Panel das Bild nach links schiebt.
 
 ### Gemessen
 

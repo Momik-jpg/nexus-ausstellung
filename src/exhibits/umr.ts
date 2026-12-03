@@ -46,13 +46,15 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   ring.rotation.x = Math.PI / 2;
   ring.position.y = 0.065;
   turntable.add(ring);
+  const PANE_H = 3.3;
   for (let i = 0; i < 3; i++) {
-    const pane = mesh(box(2.2, 4.2, 0.04), mats.frostedGlass, false);
-    pane.position.set(-2.6 + i * 2.6, 2.1, -9.4 + Math.abs(i - 1) * 0.5);
+    // 3,3 m hoch: Höhere Scheiben verdeckten den Raumnamen der Wandgravur dahinter
+    const pane = mesh(box(2.2, PANE_H, 0.04), mats.frostedGlass, false);
+    pane.position.set(-2.6 + i * 2.6, PANE_H / 2, -9.4 + Math.abs(i - 1) * 0.5);
     pane.rotation.y = (i - 1) * -0.25;
     root.add(pane);
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.02, 4.2, 0.05), emissive(0xd8fff2, 1.6));
-    edge.position.set(pane.position.x + 1.1 * Math.cos(pane.rotation.y), 2.1, pane.position.z - 1.1 * Math.sin(pane.rotation.y));
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.02, PANE_H, 0.05), emissive(0xd8fff2, 1.6));
+    edge.position.set(pane.position.x + 1.1 * Math.cos(pane.rotation.y), PANE_H / 2, pane.position.z - 1.1 * Math.sin(pane.rotation.y));
     root.add(edge);
   }
   // Werkbank mit Messwerkzeugen
