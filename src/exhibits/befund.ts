@@ -140,6 +140,23 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   const EXAMPLE = ['Beispieltext (kein echter Projektinhalt)', '', 'Ziel: Abgabe bis Freitag', 'Offen: Einleitung kürzen', 'Erledigt: Quellen geprüft'].join('\n');
 
   /** Zeigt, welcher Stand bearbeitet wird, was gesichert ist und wo es liegt; dazu den Vergleich mit der gewählten Version */
+  let pendingPoint: 'example' | 'versions' | null = null;
+  /** Direktlink aus der Projektansicht. Ändert nie gesicherte Versionen und überschreibt keinen ungesicherten Entwurf. */
+  const applyPoint = (key: 'example' | 'versions') => {
+    if (!area) return;
+    // Beim Aufbau hängt das Panel noch nicht im Dokument und fährt danach erst ein: darum verzögert scrollen
+    const reveal = (target: HTMLElement | null) => window.setTimeout(() => target?.scrollIntoView({ block: 'center' }), 400);
+    if (key === 'versions') { reveal(listEl); return; }
+    const cur = versions.find((x) => x.id === selected);
+    const dirty = area.value !== PLACEHOLDER && area.value !== '' && area.value !== (cur?.content ?? '') && area.value !== EXAMPLE;
+    if (dirty) env.toast('Der Entwurf enthält ungesicherte Änderungen und bleibt unverändert.');
+    else {
+      area.value = EXAMPLE;
+      area.dispatchEvent(new Event('input'));
+      env.toast('Beispieltext im Entwurf. Gesichert wird erst mit «Version sichern».');
+    }
+    reveal(diffEl);
+  };
   const updateState = () => {
     if (!area || !stateEl) return;
     const v = versions.find((x) => x.id === selected) ?? null;
@@ -248,9 +265,9 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     project,
     root,
     accent: '#bfe6ff',
-    focus: new THREE.Vector3(0, 1.5, -6.8),
+    focus: new THREE.Vector3(0, 2.05, -6.8),
     // Näher am Gestell: Aus der Türöffnung wirkte das Exponat klein und verloren
-    view: new THREE.Vector3(2.4, 2.2, -0.9),
+    view: new THREE.Vector3(2.4, 1.9, -0.3),
     light: light([0.6, 6.9, -3.8], [0, 1.4, -6.6], 0xf1f6ff, 300, 0.62),
     update(dt) {
       plates.forEach((p, i) => {
@@ -258,6 +275,10 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
         p.out = damp(p.out, on ? 1 : 0, 5, dt);
         p.mesh.position.z = RZ + p.out * 0.9;
       });
+    },
+    showPoint(key) {
+      if (key !== 'example' && key !== 'versions') return;
+      if (area?.isConnected) applyPoint(key); else pendingPoint = key;
     },
     buildControls(host) {
       const g = group(host, 'Projektinhalt');
@@ -342,6 +363,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
           setTimeout(() => URL.revokeObjectURL(url), 1000);
         });
       }
+      if (pendingPoint) { const k = pendingPoint; pendingPoint = null; applyPoint(k); }
       note(host, 'Jede Version bekommt eine SHA-256-Prüfsumme und wird lokal in deinem Browser gespeichert. Die Prüfsumme verschlüsselt nichts und belegt keine Urheberschaft. Befund selbst nutzt Firebase, mit dem diese Demo nicht verbunden ist.');
       sync();
     }

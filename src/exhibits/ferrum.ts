@@ -132,6 +132,9 @@ export function createFerrum(project: Project, env: ExhibitEnv): Exhibit {
   let entityCount = 200000;
   let setOut: (k: string, v: string) => void = () => {};
   let runBtn: HTMLButtonElement | null = null;
+  let countSeg: { set(v: string): void } | null = null;
+  /** Direktlink, der vor dem Aufbau des Panels kam: Anzahl der Entities, mit der gemessen werden soll */
+  let pendingRun = 0;
   let worker: Worker | null = null;
 
   const run = () => {
@@ -186,7 +189,7 @@ export function createFerrum(project: Project, env: ExhibitEnv): Exhibit {
       });
     },
     buildControls(host) {
-      segmented<string>(host, 'Entities', [
+      countSeg = segmented<string>(host, 'Entities', [
         { value: '50000', label: '50k' }, { value: '200000', label: '200k' }, { value: '500000', label: '500k' }
       ], String(entityCount), (v) => { entityCount = Number(v); });
       runBtn = button(host, 'Messen', run, 'primary');
@@ -196,7 +199,14 @@ export function createFerrum(project: Project, env: ExhibitEnv): Exhibit {
         { key: 'factor', label: 'AoS ÷ SoA' },
         { key: 'state', label: 'Status', value: 'bereit' }
       ]);
+      if (pendingRun) { entityCount = pendingRun; pendingRun = 0; countSeg.set(String(entityCount)); run(); }
       note(host, 'Gemessen wird dieselbe Physik mit zwei Speicherlayouts. Ein Wert über 1 heisst: Die Arrays sind schneller. Je nach Browser-Engine kann es auch umgekehrt ausfallen, und genau solche Messungen sind der Kern von Performance-Arbeit. Es sind keine Ferrum-Ergebnisse.');
+    },
+    showPoint(key) {
+      const n = key === 'run50k' ? 50000 : key === 'run500k' ? 500000 : 0;
+      if (!n) return;
+      // Erst messen, wenn die Anzeige steht: Sonst liefe das Ergebnis ins Leere
+      if (runBtn?.isConnected) { entityCount = n; countSeg?.set(String(n)); run(); } else pendingRun = n;
     },
     onLeave() {
       heatTarget = running ? 1 : 0.15;

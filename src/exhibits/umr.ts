@@ -493,7 +493,8 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
     project,
     root,
     accent: '#bff5e4',
-    focus: new THREE.Vector3(0, 1.2, -5.4),
+    // Blickpunkt etwas über dem Modell: So bleibt die Wandziffer ganz im Bild
+    focus: new THREE.Vector3(0, 1.75, -5.4),
     view: new THREE.Vector3(1.4, 2.3, 1.2),
     light: light([2.5, 6.8, -2.0], [0, 0.8, -5.4], 0xfff3e6, 160, 0.42),
     update(dt, _t, active) {

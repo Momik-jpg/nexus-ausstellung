@@ -607,7 +607,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       { text: p.index, font: '300 230px "IBM Plex Sans"', y: 200, color: 'rgba(22,22,22,0.82)' },
       { text: p.room.toUpperCase(), font: '500 38px "IBM Plex Mono"', y: 268, color: 'rgba(28,28,28,0.75)', tracking: 9 }
     ], 6, 1.6, 180));
-    plate.position.set(-2.6, 5.4, -D + 0.01);
+    // Nicht höher: Bei 5,4 m schnitt die Ausgangskamera die Ziffer in mehreren Räumen am oberen Bildrand ab
+    plate.position.set(-2.6, 4.75, -D + 0.01);
     bay.add(plate);
 
     // Schild über der Öffnung und Lichtschwelle am Boden: macht die Räume vom Gang aus lesbar

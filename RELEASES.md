@@ -28,6 +28,13 @@
   matt anthrazit. Aufnahmen: `raeume_alle.jpg`, `raeume_licht_vorher_nachher.jpg`.
 - **Kamera:** Der Raum «Version Vault» öffnet näher am Exponat.
 - Geprüft mit lokalem Chromium (Playwright aus dem npm-Cache, Iris Xe), Dev-Server, 1440 × 900, Stufe Hoch.
+- **Direktlinks für Ferrum und Befund:** Ferrum startet die Messung mit 50'000 oder 500'000 Entities, Befund lädt den
+  Beispieltext in den Entwurf (nie über ungesicherte Änderungen, nie in gesicherte Versionen) oder zeigt die Versionsliste.
+  Alle neun Direktlinks im Produktionsbuild geprüft: Ziel eingestellt, Browser-Zurück stellt Lesestelle und Fokus wieder
+  her, keine Konsolenmeldungen.
+- **Wandziffern:** hängen 65 cm tiefer; in «Creature Laboratory», «Infrastructure Room» und «Version Vault» ist die
+  Ausgangskamera nachgestellt. In allen elf Räumen ist die Ziffer jetzt ganz im Bild (1440 × 900). Offen: Im
+  «Creature Laboratory» verdeckt eine Glasscheibe einen Teil des Raumnamens unter der Ziffer.
 
 ### Gemessen
 

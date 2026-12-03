@@ -125,8 +125,9 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
     project,
     root,
     accent: '#9fc4ff',
-    focus: new THREE.Vector3(0, 1.3, -7),
-    view: new THREE.Vector3(1.6, 1.8, -2.0),
+    // Weiter hinten und waagrechter: So bleibt die Wandziffer ganz im Bild
+    focus: new THREE.Vector3(0, 1.9, -7),
+    view: new THREE.Vector3(1.6, 2.0, 0.4),
     light: light([0, 6.9, -4.8], [0, 0, -7], 0xdde8ff, 160, 0.55),
     update(dt) {
       acc += dt;

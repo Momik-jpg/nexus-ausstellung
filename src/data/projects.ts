@@ -81,7 +81,7 @@ const EXPLORE: Record<string, string> = {
 
 /**
  * Direkt ansteuerbare Stellen. Die Schlüssel müssen zu dem passen, was das Exponat in showPoint() versteht
- * (für UMR: die fünf Schritte der Erklärung im Inspektor).
+ * (UMR: die fünf Schritte der Erklärung im Inspektor; Ferrum: Messung starten; Befund: Entwurf und Versionsliste).
  */
 const POINTS: Record<string, { key: string; label: string }[]> = {
   umr: [
@@ -90,6 +90,14 @@ const POINTS: Record<string, { key: string; label: string }[]> = {
     { key: 'pivot', label: 'Drehpunkt: wie ein Bein sich dreht' },
     { key: 'keys', label: 'Schlüsselbilder: eine Animation Bild für Bild' },
     { key: 'compare', label: 'Vergleich: Pose gegen Ruhelage' }
+  ],
+  ferrum: [
+    { key: 'run50k', label: 'Messung mit 50\u2009000 Entities starten' },
+    { key: 'run500k', label: 'Messung mit 500\u2009000 Entities starten' }
+  ],
+  befund: [
+    { key: 'example', label: 'Beispieltext laden und mit der Version vergleichen' },
+    { key: 'versions', label: 'Gesicherte Versionen zeigen' }
   ]
 };
 
