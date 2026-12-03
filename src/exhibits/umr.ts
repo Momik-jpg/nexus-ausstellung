@@ -34,7 +34,12 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   const turntable = new THREE.Group();
   turntable.position.set(center.x, 0.4, center.z);
   root.add(turntable);
-  const disc = mesh(new THREE.CylinderGeometry(1.75, 1.75, 0.06, 96), mats.metal);
+  // Eigenes, mattes Metall für den Drehteller: Das gebürstete Hallenmetall warf beim Drehen einen Glanz,
+  // der die Scheibe je nach Winkel fast weiss überstrahlte (gemessen: Helligkeit 80 bis 250 von 255).
+  // Die Scheibe liegt genau im Lichtkegel des Raumspots. Darum matt und dunkel (Anthrazit): Helle Flächen
+  // laufen dort ins Weiss, und das helle Modell hebt sich so besser ab.
+  const discMat = new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.55, metalness: 0.1, envMapIntensity: 0.5 });
+  const disc = mesh(new THREE.CylinderGeometry(1.75, 1.75, 0.06, 96), discMat);
   disc.position.y = 0.03;
   turntable.add(disc);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(1.76, 0.008, 6, 128), emissive(0xbff5e4, 2.2));
@@ -197,6 +202,7 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   let phase = 0;
   let headYaw = 0;
   let tour = -1;
+  let pendingPoint = -1;
   const collapsed = new Set<number>();
   const tmp = new THREE.Vector3();
 
@@ -252,6 +258,8 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       setSkeleton(r.bones.map((b) => b.group), r.bones.filter((b) => b.parent).map((b) => [b.parent!.group, b.group] as [THREE.Object3D, THREE.Object3D]), 0.03);
       r.play(anim);
       applyView();
+      // Ein Direktlink kam, bevor das Modell geladen war
+      if (pendingPoint >= 0) { const i = pendingPoint; pendingPoint = -1; setTour(i); }
       // War das Panel schon offen, als das Modell noch lud: jetzt den richtigen Inspektor zeigen
       if (ui?.wrap.isConnected) { const w = ui.wrap; w.replaceChildren(); build(w); }
     })
@@ -358,24 +366,24 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
     }
     return bestAt;
   };
-  const TOUR: { title: string; text: () => string; apply: () => void }[] = [
+  const TOUR: { key: string; title: string; text: () => string; apply: () => void }[] = [
     {
-      title: 'Würfel',
+      key: 'cubes', title: 'Würfel',
       text: () => `Das Modell besteht aus ${real!.cubeCount} Quadern. Jeder hat eine Grösse, eine Lage und für jede seiner sechs Flächen einen Ausschnitt aus der ${real!.textureSize[0]} × ${real!.textureSize[1]} Pixel grossen Textur. Die Explosionsansicht zieht die Teile auseinander: Körpersegmente, Kopf, Zangen und Beine werden als einzelne Baugruppen sichtbar. Der Regler «Explosionsansicht» steht weiter unten.`,
       apply: () => { setCompare('off'); setView('material'); setAnim('idle'); setPaused(true); real!.seek(0); selectBone(-1); setExplode(0.7); }
     },
     {
-      title: 'Knochen',
+      key: 'bones', title: 'Knochen',
       text: () => `Die Quader hängen an ${real!.bones.length} Knochen. Ein Knochen ist nur ein benannter Punkt mit einem Elternknochen; hier erscheint er als Raute. Gewählt ist segment_2 in der Körpermitte: Seine eigenen Quader leuchten kräftig. Alles, was an ihm hängt (hinterer Körper, Schwanz, ein Beinpaar), leuchtet schwach, denn es bewegt sich mit ihm mit.`,
       apply: () => { setCompare('off'); setExplode(0); setAnim('idle'); setPaused(true); real!.seek(0); setView('bones'); selectBone(boneIndex('segment_2')); }
     },
     {
-      title: 'Drehpunkt',
+      key: 'pivot', title: 'Drehpunkt',
       text: () => 'Ein Knochen dreht sich um seinen Drehpunkt (Pivot). Die drei Achsen zeigen ihn am gewählten Oberschenkel leg_1_1: Rot X, Grün Y, Blau Z, wie in der Modelldatei. Zieh an der Zeitleiste: Der Unterschenkel tibia_1_1 geht mit, weil er die Drehung seines Elternknochens erbt und seine eigene obendrauf legt.',
       apply: () => { setCompare('off'); setExplode(0); setView('material'); setAnim('walk'); setPaused(true); real!.seek(0.2); selectBone(boneIndex('leg_1_1')); setSpin(false); }
     },
     {
-      title: 'Schlüsselbilder',
+      key: 'keys', title: 'Schlüsselbilder',
       text: () => {
         const c = real!.info('walk')!;
         const per = Math.round(c.rotationKeys / Math.max(1, c.animated.length));
@@ -384,7 +392,7 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       apply: () => { setCompare('off'); setExplode(0); setView('material'); setAnim('walk'); setPaused(true); real!.seek(0); selectBone(boneIndex('head')); }
     },
     {
-      title: 'Vergleichen',
+      key: 'compare', title: 'Vergleichen',
       text: () => 'Das blaue zweite Modell zeigt die Bindepose: das Modell ohne Animation. Davor steht ein Bild aus «Laufen», gewählt ist das Bein leg_0_1. Wo beide Modelle gleich stehen, verdeckt das Hauptmodell das blaue; sichtbar bleibt es dort, wo die Animation etwas bewegt hat. Die Zeile «Abweichung zum Vergleich» nennt den Unterschied in Grad. Unter «Vergleich» kannst du stattdessen eine gemerkte Pose oder eine zweite Animation einblenden.',
       apply: () => { setExplode(0); setView('material'); setAnim('walk'); setPaused(true); real!.seek(widestFrame(boneIndex('leg_0_1'))); selectBone(boneIndex('leg_0_1')); setCompare('bind'); setSpin(false); }
     }
@@ -550,6 +558,11 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       const wrap = el('div', 'insp-wrap');
       host.append(wrap);
       build(wrap);
+    },
+    showPoint(key) {
+      const i = TOUR.findIndex((s) => s.key === key);
+      if (i < 0) return;
+      if (real) setTour(i); else pendingPoint = i;
     },
     key(e, down) {
       if (!down || !real || e.ctrlKey || e.metaKey || e.altKey) return false;

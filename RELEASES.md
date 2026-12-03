@@ -19,6 +19,16 @@
 - **Verlauf:** Browser-Zurück aus dem Raum führt an dieselbe Lesestelle der Projektansicht; neuer Knopf
   «Zur Projektbeschreibung» im Raumpanel.
 
+### Nachtrag vom selben Tag
+
+- **Direktlinks:** In der Projektansicht führt bei UMR je ein Knopf direkt in einen der fünf Erklärschritte des Inspektors
+  (geprüft: Schritt 3 und 5 werden eingestellt; Browser-Zurück stellt Lesestelle 2320 px und Fokus wieder her).
+- **Licht:** Raum «Signal Field» überstrahlte in der Mitte zu Weiss (additive Fläche auf hellem Holz), der Lerntisch hatte
+  einen hellen Fleck, der Drehteller im UMR-Raum lief im Lichtkegel ins Weiss. Alle drei korrigiert; der Drehteller ist jetzt
+  matt anthrazit. Aufnahmen: `raeume_alle.jpg`, `raeume_licht_vorher_nachher.jpg`.
+- **Kamera:** Der Raum «Version Vault» öffnet näher am Exponat.
+- Geprüft mit lokalem Chromium (Playwright aus dem npm-Cache, Iris Xe), Dev-Server, 1440 × 900, Stufe Hoch.
+
 ### Gemessen
 
 Gerät für alle Zahlen: Intel Iris Xe (ANGLE, Direct3D 11), Chromium 156. Alles kurze Stichproben, keine Dauermessung.
@@ -50,7 +60,6 @@ Gerät für alle Zahlen: Intel Iris Xe (ANGLE, Direct3D 11), Chromium 156. Alles
 - Keine Messung auf der RX 7800 XT bei 3440 × 1440; die Diagnose im Info-Dialog liefert dort kopierbare Werte.
 - Zeitmessung der Grafikkarte fehlt in Firefox und Safari; die Diagnose zeigt dann nur Bildabstände.
 - Touch und Screenreader am Knochenbaum nur über Rollen und Tastaturereignisse geprüft, nicht auf echten Geräten.
-- Der Drehteller im UMR-Raum blendet je nach Drehwinkel fast weiss auf (gebürstetes Metall); war schon vorher so.
 - Raumausstattung blendet am Abschaltabstand weiterhin hart um, jetzt hinter dem Schleier; Reste (26 bis 229 Pixel)
   stammen von Teilen, die aus der Türöffnung ragen.
 

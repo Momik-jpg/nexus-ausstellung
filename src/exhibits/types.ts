@@ -48,4 +48,6 @@ export interface Exhibit {
   pointer?(ray: THREE.Raycaster, type: 'down' | 'move' | 'up'): boolean;
   key?(e: KeyboardEvent, down: boolean): boolean;
   setTier?(s: TierSettings): void;
+  /** Stellt die Demo auf eine benannte Stelle ein (Direktlink aus der Projektansicht); unbekannte Schlüssel ignorieren */
+  showPoint?(key: string): void;
 }

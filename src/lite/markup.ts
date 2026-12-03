@@ -21,6 +21,15 @@ function figure(m: Media, eager = false): string {
 }
 
 /** Fallstudie: nur bestätigte Felder erscheinen; fehlt alles, entfällt der Block */
+/** Knöpfe, die im 3D-Raum direkt eine bestimmte Stelle der Demo zeigen */
+function points(p: Project): string {
+  if (!p.points.length) return '';
+  return `<div class="lite-points" data-js-only>
+          <p class="lite-points-title">Im 3D-Raum direkt zeigen</p>
+          <ul>${p.points.map((pt) => `<li><button type="button" class="link-btn lite-open" data-room="${esc(p.id)}" data-point="${esc(pt.key)}">${esc(pt.label)}</button></li>`).join('')}</ul>
+        </div>`;
+}
+
 function caseStudy(p: Project): string {
   const c = p.caseStudy;
   const rows: [string, string | null][] = [
@@ -58,6 +67,7 @@ function project(p: Project, total: number): string {
       <section class="lite-step" aria-labelledby="u-${esc(p.id)}">
         <h4 class="lite-step-title" id="u-${esc(p.id)}">Untersuchen</h4>
         <p class="lite-explore">${esc(p.explore)}</p>
+        ${points(p)}
         <p class="lite-note"><strong>Was die Demo zeigt:</strong> ${esc(p.demoNote)}</p>
         <dl class="spec">
           <dt>Demo in NEXUS</dt><dd>${esc(p.demoTech.join(' · '))}</dd>

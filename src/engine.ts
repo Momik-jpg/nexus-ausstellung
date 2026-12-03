@@ -90,6 +90,8 @@ export interface Engine {
    * @returns null, wenn schon eine Messung läuft
    */
   diagnose(onStep?: (label: string, index: number, count: number) => void): Promise<DiagnoseResult | null>;
+  /** Stellt die Demo eines Raums auf eine benannte Stelle ein (Direktlink aus der Projektansicht) */
+  showPoint(projectId: string, key: string): void;
 }
 
 /** Wirft, wenn WebGL 2 nicht verfügbar ist */
@@ -636,6 +638,10 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
         comparing = false;
         document.removeEventListener('visibilitychange', onHide);
       }
+    },
+    showPoint(projectId, key) {
+      const i = PROJECTS.findIndex((p) => p.id === projectId);
+      if (i >= 0) ensureRoom(i).showPoint?.(key);
     },
     async diagnose(onStep) {
       if (comparing) return null;

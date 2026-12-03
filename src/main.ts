@@ -12,7 +12,7 @@ type View = 'lite' | '3d';
  * Was ein Eintrag im Browser-Verlauf über die Ansicht weiss. So führt «Zurück» aus dem 3D-Raum wieder in die
  * Projektbeschreibung, an dieselbe Lesestelle und auf den Knopf, der in den Raum geführt hat.
  */
-interface NavState { view: View; y?: number; opener?: string | null }
+interface NavState { view: View; y?: number; opener?: string | null; point?: string | null }
 const navState = (s: unknown): NavState | null => {
   const v = (s as NavState | null)?.view;
   return v === 'lite' || v === '3d' ? (s as NavState) : null;
@@ -87,7 +87,7 @@ function showLite(focusId: string | null = routeId(), persist = true, restore: N
     // Rückkehr über den Browser-Verlauf: dieselbe Lesestelle und der Knopf, der in den Raum geführt hat
     const y = restore.y;
     const opener = restore.opener
-      ? [...lite.querySelectorAll<HTMLButtonElement>('.lite-open')].find((b) => b.dataset.room === restore.opener) ?? null
+      ? [...lite.querySelectorAll<HTMLButtonElement>('.lite-open')].find((b) => b.dataset.room === restore.opener && (b.dataset.point ?? null) === (restore.point ?? null)) ?? null
       : lite3dBtn;
     // Ohne Gleiten: Die Seite soll sofort dort stehen, wo man sie verlassen hat
     const place = () => { window.scrollTo({ top: y, behavior: 'instant' }); opener?.focus({ preventScroll: true }); };
@@ -103,7 +103,7 @@ function showLite(focusId: string | null = routeId(), persist = true, restore: N
   target?.focus({ preventScroll: true });
 }
 
-function show3D(roomId: string | null) {
+function show3D(roomId: string | null, point: string | null = null) {
   if (threeDFailed) return;
   setView('3d');
   window.scrollTo(0, 0);
@@ -113,15 +113,16 @@ function show3D(roomId: string | null) {
     e.setActive(true);
     // Direkt eintreten: das Intro ist hier kein zusätzlicher Pflichtschritt
     e.enter(roomId);
+    if (roomId && point) e.showPoint(roomId, point);
   });
 }
 
 /** Aus der Projektansicht in die 3D-Ausstellung: Der Verlauf merkt sich, wo man gelesen hat */
-function open3DFromLite(roomId: string | null) {
+function open3DFromLite(roomId: string | null, point: string | null = null) {
   if (threeDFailed) return;
-  history.replaceState({ view: 'lite', y: window.scrollY, opener: roomId } satisfies NavState, '');
+  history.replaceState({ view: 'lite', y: window.scrollY, opener: roomId, point } satisfies NavState, '');
   history.pushState({ view: '3d' } satisfies NavState, '', roomId ? `#${roomId}` : undefined);
-  show3D(roomId);
+  show3D(roomId, point);
 }
 
 /** Aus der 3D-Ausstellung zur Beschreibung des aktuellen Projekts; «Zurück» führt wieder in den Raum */
@@ -198,7 +199,7 @@ function loadEngine(): Promise<Engine | null> {
 
 // ---------- 2D-Ansicht verdrahten ----------
 lite3dBtn?.addEventListener('click', () => open3DFromLite(null));
-lite.querySelectorAll<HTMLButtonElement>('.lite-open').forEach((b) => b.addEventListener('click', () => open3DFromLite(b.dataset.room ?? null)));
+lite.querySelectorAll<HTMLButtonElement>('.lite-open').forEach((b) => b.addEventListener('click', () => open3DFromLite(b.dataset.room ?? null, b.dataset.point ?? null)));
 
 // ---------- Browser-Zurück und Direktlinks ----------
 // Der erste Eintrag bekommt die Ansicht, mit der die Seite startet (überlebt auch ein Neuladen)

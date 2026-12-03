@@ -45,6 +45,8 @@ export interface Project {
   demoTech: string[];
   /** Was man im 3D-Raum selbst ausprobieren kann (Bedienelemente der NEXUS-Demo) */
   explore: string;
+  /** Stellen im 3D-Raum, die sich aus der Projektansicht direkt ansteuern lassen (Schlüssel versteht das Exponat) */
+  points: { key: string; label: string }[];
   summary: string;
   /** owner/repo auf GitHub, falls bekannt */
   repo: string | null;
@@ -58,7 +60,7 @@ export interface Project {
   caseStudy: CaseStudy;
 }
 
-type ProjectInput = Omit<Project, 'demoTech' | 'explore' | 'featured' | 'media' | 'caseStudy'> & Partial<Pick<Project, 'featured' | 'media' | 'caseStudy'>>;
+type ProjectInput = Omit<Project, 'demoTech' | 'explore' | 'points' | 'featured' | 'media' | 'caseStudy'> & Partial<Pick<Project, 'featured' | 'media' | 'caseStudy'>>;
 
 const EMPTY_CASE: CaseStudy = { task: null, role: null, team: null, decision: null, result: null, limits: null, evidence: [] };
 
@@ -75,6 +77,20 @@ const EXPLORE: Record<string, string> = {
   cvp: 'Objekt wählen, den Schimmer-Shader ein- und ausschalten und die Drehung verstellen.',
   befund: 'Text bearbeiten, Version sichern, mit einer Version vergleichen, wiederherstellen, exportieren und importieren.',
   umbra: 'Die Lampe mit dem Zeiger führen und Helligkeit und Weichheit der Schatten verstellen.'
+};
+
+/**
+ * Direkt ansteuerbare Stellen. Die Schlüssel müssen zu dem passen, was das Exponat in showPoint() versteht
+ * (für UMR: die fünf Schritte der Erklärung im Inspektor).
+ */
+const POINTS: Record<string, { key: string; label: string }[]> = {
+  umr: [
+    { key: 'cubes', label: 'Würfel: das Modell in seine Teile zerlegt' },
+    { key: 'bones', label: 'Knochen: was an einem Knochen hängt' },
+    { key: 'pivot', label: 'Drehpunkt: wie ein Bein sich dreht' },
+    { key: 'keys', label: 'Schlüsselbilder: eine Animation Bild für Bild' },
+    { key: 'compare', label: 'Vergleich: Pose gegen Ruhelage' }
+  ]
 };
 
 /** Was die jeweilige NEXUS-Demo technisch nutzt (aus dem Code von NEXUS, nicht aus den Originalprojekten) */
@@ -228,6 +244,7 @@ export const PROJECTS: Project[] = RAW.map((p) => ({
   ...p,
   demoTech: DEMO_TECH[p.id] ?? [],
   explore: EXPLORE[p.id] ?? '',
+  points: POINTS[p.id] ?? [],
   featured: p.featured ?? false,
   media: p.media ?? roomMedia(p.id, p.room),
   caseStudy: p.caseStudy ?? EMPTY_CASE

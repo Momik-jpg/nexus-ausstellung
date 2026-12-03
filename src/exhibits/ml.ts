@@ -128,7 +128,7 @@ export function createML(project: Project, env: ExhibitEnv): Exhibit {
     accent: '#ffc08a',
     focus: new THREE.Vector3(0, 0.9, -5.8),
     view: new THREE.Vector3(0, 3.6, -2.0),
-    light: light([0, 6.9, -4.7], [0, 0.9, -5.8], 0xfff4e8, 160, 0.48),
+    light: light([0, 6.9, -4.7], [0, 0.9, -5.8], 0xfff4e8, 90, 0.52),
     update() {
       if (training) for (let i = 0; i < 4; i++) trainStep();
       bmat.uniforms.uW.value.set(w);

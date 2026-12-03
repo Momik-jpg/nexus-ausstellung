@@ -43,7 +43,9 @@ function fieldMaterial(): THREE.ShaderMaterial {
         float good = smoothstep(0.35, 0.6, f);
         vec3 weak = vec3(0.55, 0.35, 0.15);
         vec3 strong = vec3(0.55, 0.85, 1.0);
-        vec3 col = mix(weak, strong, good) * (0.08 + 0.35 * clamp(f, 0.0, 1.5)) + contour * mix(weak, strong, good) * 0.9;
+        // Die Fläche liegt additiv auf hellem Holz: Die Füllung bleibt schwach, sonst überstrahlt die Raummitte zu Weiss.
+        // Die Höhenlinien tragen die Aussage.
+        vec3 col = mix(weak, strong, good) * (0.02 + 0.09 * clamp(f, 0.0, 1.5)) + contour * mix(weak, strong, good) * 0.55;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -119,7 +121,7 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
     accent: '#a8dcff',
     focus: new THREE.Vector3(0, 0.6, -5.6),
     view: new THREE.Vector3(0, 6.2, -2.2),
-    light: light([0, 6.9, -4.5], [0, 0, -5.6], 0xeaf4ff, 120, 0.7),
+    light: light([0, 6.9, -4.5], [0, 0, -5.6], 0xeaf4ff, 52, 0.7),
     update(_dt, t) {
       field.uniforms.uTime.value = t;
       field.uniforms.uCount.value = aps.length;

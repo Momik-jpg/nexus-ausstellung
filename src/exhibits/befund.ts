@@ -249,7 +249,8 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     root,
     accent: '#bfe6ff',
     focus: new THREE.Vector3(0, 1.5, -6.8),
-    view: new THREE.Vector3(2.6, 2.4, 1.8),
+    // Näher am Gestell: Aus der Türöffnung wirkte das Exponat klein und verloren
+    view: new THREE.Vector3(2.4, 2.2, -0.9),
     light: light([0.6, 6.9, -3.8], [0, 1.4, -6.6], 0xf1f6ff, 300, 0.62),
     update(dt) {
       plates.forEach((p, i) => {
