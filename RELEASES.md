@@ -2,7 +2,14 @@
 
 ## 3. Dezember 2026 · (15) Hänger beim Gehen: fester Lichtsatz, Vorab-Aufbau
 
-- **Quellstand:** Commit dieses Eintrags auf `main`. **Deployment:** keines; live ist weiterhin `v2026.12.03` (`34f3cdb`).
+- **Release:** Tag `v2026.12.03.1` auf Commit `e1c5578`.
+- **Deployment:** `https://nexus-9v9ezst60-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`,
+  freigegeben von Andrin am 3. Dezember 2026. Zwei Versuche davor blockierte Vercel («commit author doesn't have access
+  to this team», `nexus-aat4pry4u`, `nexus-qpg0wfch3`); der dritte ging ohne Änderung am Repository durch.
+- **Rückweg:** `npx vercel@latest rollback nexus-dbwrjw2i6-momik.vercel.app --scope momik` (`v2026.12.03`). Nicht ausgeführt.
+- **Live geprüft:** gleicher Asset-Name wie der lokale Build; Gang durch die Halle auf der Live-Adresse (Iris Xe,
+  1440 × 900, je ein Lauf): Niedrig 1'705 Bilder, längstes 113 ms, keines über 200 ms; Hoch 1'576 Bilder, längstes
+  765 ms, zwei über 200 ms. Neun Direktlinks funktionieren, keine Konsolenmeldungen.
 
 ### Ursache
 
