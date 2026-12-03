@@ -2,8 +2,14 @@
 
 ## 3. Dezember 2026 · (14) Inspektor, Durchgangsdiagnose, Übergänge, Verlauf
 
-- **Quellstand:** Commits `8a5a08f`, `ced405f`, `c41d907`, `c9f91a8` und der Dokumentations-Commit dieses Eintrags auf `main`, gepusht nach `github.com/Momik-jpg/nexus`.
-- **Deployment:** keines. Produktion ist weiterhin Commit `70fbb95`.
+- **Release:** Tag `v2026.12.03` auf Commit `34f3cdb` (`Momik-jpg/nexus`, privat).
+- **Quellstand:** Commits `8a5a08f`, `ced405f`, `c41d907`, `c9f91a8`, `2c0dbc6`, `4cd7d36`, `e9208fa`, `34f3cdb` auf `main`.
+- **Deployment:** `https://nexus-dbwrjw2i6-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`,
+  freigegeben von Andrin am 3. Dezember 2026. Als Metadatum `gitCommit` hinterlegt.
+- **Rückweg:** `npx vercel@latest rollback nexus-dn0ifpz0w-momik.vercel.app --scope momik` (Commit `70fbb95`). Nicht ausgeführt.
+- **Live geprüft:** Status «Ready», Startseite 200, Sicherheitsheader gesetzt, dieselben Asset-Namen wie der lokale Build;
+  alle neun Direktlinks samt Browser-Zurück funktionieren auf der Live-Adresse, keine Konsolenmeldungen
+  (lokales Chromium, 1440 × 900, Stufe Mittel).
 - **Aufnahmen:** `docs/aufnahmen/2026-12-03/` (Vorher-Nachher bei 2560 × 1440, Inspektor in allen fünf Erklärschritten).
 
 ### Neu
