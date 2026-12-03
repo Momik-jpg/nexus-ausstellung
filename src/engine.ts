@@ -104,6 +104,9 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   let settings = settingsFor(quality.tier);
   let pixelRatio = 1;
 
+  // Die Fehlerabfrage nach jedem Übersetzen wartet auf den Grafiktreiber; im Betrieb braucht sie niemand
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
+
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); o.onContextLost(); });
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -140,7 +143,21 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
   ui.setLoading('Halle wird gebaut');
   await nextFrame();
-  const env: ExhibitEnv = { renderer, camera, mats, settings: () => settings, toast: (m) => ui.toast(m), resetView: () => resetRoomView() };
+  // Fester Lichtsatz für die Räume (siehe ExhibitEnv.stage): ein Punktlicht und ein Spot mit Schatten.
+  // Sie bestehen von Anfang an, damit sich die Zahl der Lichter und Schatten nie ändert.
+  const stagePoint = new THREE.PointLight(0xffffff, 0, 6, 2);
+  const stageSpot = new THREE.SpotLight(0xffffff, 0, 18, 0.55, 0.35, 1.6);
+  stageSpot.shadow.mapSize.set(1024, 1024);
+  stageSpot.shadow.bias = -0.0006;
+  stageSpot.shadow.camera.near = 0.3;
+  // Die Schattenkarte dieses Spots rechnet nur, wenn sein Raum es anfordert
+  stageSpot.shadow.autoUpdate = false;
+  scene.add(stagePoint, stageSpot, stageSpot.target);
+  const stageOwner = new Map<THREE.Light, THREE.Object3D>();
+  const env: ExhibitEnv = {
+    renderer, camera, mats, settings: () => settings, toast: (m) => ui.toast(m), resetView: () => resetRoomView(),
+    stage: { point: stagePoint, spot: stageSpot, claim: (light, owner) => { stageOwner.set(light, owner); } }
+  };
   let resetRoomView: () => void = () => undefined;
   configureScans(small, aniso);
   const hall = buildHall(PROJECTS, mats, settings, aniso);
@@ -236,6 +253,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   const applyTier = (t: Tier) => {
     settings = settingsFor(t);
     renderer.shadowMap.enabled = settings.shadows;
+    // Schatten des Raumspots hängen nur an der Stufe, nie am Betreten eines Raums
+    stageSpot.castShadow = settings.shadows;
     shadowDirty = true;
     mats.applyTier(settings);
     hall.applyTier(settings);
@@ -255,6 +274,43 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   quality.onSuggestLite = () => o.onSuggestLite();
   applyTier(quality.tier);
 
+  /**
+   * Shader vorab übersetzen, und zwar die Variante, die später gezeichnet wird: Mit Nachbearbeitung geht das Bild
+   * in ein Zwischenziel (linearer Farbraum, kein Tonwert im Material), ohne sie direkt auf die Zeichenfläche.
+   * Ohne diese Angabe übersetzte three.js vorab die falsche Variante und beim ersten Zeichnen blockierend die richtige.
+   */
+  const precompile = (object: THREE.Object3D, targetScene: THREE.Scene | null = null): Promise<unknown> => {
+    renderer.setRenderTarget(settings.postprocessing ? composer.renderTarget1 : null);
+    try { return renderer.compileAsync(object, camera, targetScene); } finally { renderer.setRenderTarget(null); }
+  };
+
+  // Texturen eines neuen Raums vorab hochladen, höchstens eine je Bild. Sonst lädt der Treiber jede Textur in dem
+  // Bild hoch, in dem sie zum ersten Mal sichtbar wird (gemessen auf Hoch: 15 Uploads, zusammen rund 1 s beim Gehen).
+  const textureQueue: THREE.Texture[] = [];
+  const queued = new WeakSet<THREE.Texture>();
+  const queueTextures = (object: THREE.Object3D) => {
+    object.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (!m) return;
+      for (const mat of Array.isArray(m) ? m : [m]) {
+        for (const value of Object.values(mat)) {
+          const t = value as THREE.Texture | null;
+          if (t && t.isTexture && !queued.has(t)) { queued.add(t); textureQueue.push(t); }
+        }
+      }
+    });
+  };
+  const uploadOneTexture = () => {
+    while (textureQueue.length) {
+      const t = textureQueue.shift()!;
+      const img = t.image as { width?: number; complete?: boolean } | null;
+      // Nur fertig geladene Bilder; was noch lädt, lädt three.js später wie bisher hoch
+      if (!img || !img.width || img.complete === false) continue;
+      renderer.initTexture(t);
+      return;
+    }
+  };
+
   // ---------- Räume bei Bedarf bauen ----------
   const building = new Set<number>();
   let longestBuild = { ms: 0, room: '' };
@@ -273,7 +329,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     bay.group.visible = true;
     building.add(i);
     aoDirty = true;
-    renderer.compileAsync(bay.group, camera, scene).catch(() => undefined).finally(() => building.delete(i));
+    queueTextures(bay.group);
+    precompile(bay.group, scene).catch(() => undefined).finally(() => building.delete(i));
     return ex;
   };
   const loadedRooms = () => hall.bays.filter((b) => b.exhibit).length;
@@ -285,7 +342,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
   ui.setLoading('Shader werden vorbereitet');
   await nextFrame();
-  try { await renderer.compileAsync(scene, camera); } catch { renderer.compile(scene, camera); }
+  try { await precompile(scene); } catch { renderer.compile(scene, camera); }
 
   // ---------- Navigation ----------
   let started = false;
@@ -496,6 +553,12 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       lightScore[i] = b.exhibit ? d : Infinity;
     });
 
+    // Lichter des festen Satzes ausschalten, deren Raum gerade nicht gezeichnet wird (sonst schienen sie durch Wände).
+    // Der Raum setzt die Helligkeit in seinem nächsten update() selbst wieder.
+    stageOwner.forEach((owner, light) => {
+      for (let o: THREE.Object3D | null = owner; o; o = o.parent) if (!o.visible) { light.intensity = 0; break; }
+    });
+
     // Lichtpool den nächsten gebauten Räumen zuteilen
     // Jeder Raum behält seinen Spot, solange er zu den nächsten gehört. Ein Spot wechselt den Raum nur,
     // wenn er dunkel ist: Der Rang blendet ihn vorher aus (kein sichtbares Umspringen beim Gehen).
@@ -527,6 +590,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     if (near !== lastNear) { ui.setPassing(started ? near : null); hall.setNear(started ? near : null); lastNear = near; }
 
     finalPass.uniforms.uTime.value = t;
+    uploadOneTexture();
     hall.beginFrame();
     // Zeichenaufrufe und Dreiecke des ganzen Bildes zählen (alle Durchläufe), nicht nur des letzten Render-Aufrufs
     renderer.info.reset();
@@ -552,6 +616,19 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   // ---------- Aktiv / pausiert ----------
   let active = false;
   let wanted = true;
+  // Übrige Räume im Hintergrund bauen, einen nach dem anderen und den nächsten zuerst. Vorher entstand jeder Raum
+  // erst beim Näherkommen, mitten im Gehen (gemessen: einzelne Bilder von 200 bis 400 ms). Jetzt fällt der Aufbau in
+  // die ersten Sekunden nach dem Start; gebaut wird nur, wenn die Ansicht läuft und kein anderer Raum gerade übersetzt.
+  const prebuild = () => {
+    if (hall.bays.every((b) => b.exhibit)) return;
+    if (active && building.size === 0 && textureQueue.length === 0 && !director.isFlying && !comparing) {
+      let next = -1, best = Infinity;
+      hall.bays.forEach((b, i) => { const d = b.worldFocus.distanceTo(camera.position); if (!b.exhibit && d < best) { best = d; next = i; } });
+      if (next >= 0) ensureRoom(next);
+    }
+    window.setTimeout(prebuild, 600);
+  };
+  window.setTimeout(prebuild, 1200);
   const run = (on: boolean) => {
     if (on === active) return;
     active = on;

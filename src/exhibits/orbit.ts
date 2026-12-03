@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { canvasScreen, contactShadow, light, mesh, box } from './kit';
+import { canvasScreen, contactShadow, light, mesh, box, glowPlane } from './kit';
 import { button, note, readouts, row } from '../ui/controls';
 import { readString, write } from '../core/storage';
 
@@ -48,14 +48,11 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   fireBtn.position.set(0.3, 1.14, -5.6);
   root.add(stick, knob, fireBtn);
   // Leuchtfläche der Bildschirmwand: weiches, kühles Licht auf Boden und Pult
-  // Die Tabellen für Flächenlichter sind gross (rund 100 KB) und werden erst mit dem Raum geladen
-  void import('three/addons/lights/RectAreaLightUniformsLib.js').then(({ RectAreaLightUniformsLib }) => {
-    RectAreaLightUniformsLib.init();
-    const glow = new THREE.RectAreaLight(0xb8c8ff, 2.2, sw, sh);
-    glow.position.set(0, 3.0, -10.2);
-    glow.lookAt(0, 2.2, -4);
-    root.add(glow);
-  });
+  // (als additiver Schein am Boden statt als Flächenlicht: siehe ExhibitEnv.stage)
+  const glow = glowPlane(sw, 4.2, 0xb8c8ff, 0.26);
+  glow.rotation.x = -Math.PI / 2;
+  glow.position.set(0, 0.02, -7.9);
+  root.add(glow);
 
   // Zwei Spielautomaten an den Seiten; ihre Bildschirme zeigen dasselbe laufende Spiel
   const cabMat = new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: 0.45, metalness: 0.3 });

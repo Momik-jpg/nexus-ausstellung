@@ -72,9 +72,12 @@ export function createFerrum(project: Project, env: ExhibitEnv): Exhibit {
   die.rotation.x = -Math.PI / 2;
   die.position.set(C.x, 1.435, C.z);
   root.add(die);
-  const heatLight = new THREE.PointLight(0xff7a2e, 0, 6, 2);
-  heatLight.position.set(C.x, 2.0, C.z);
-  root.add(heatLight);
+  // Glutlicht über dem Chip: das Punktlicht des festen Lichtsatzes (Weltkoordinaten)
+  const heatLight = env.stage.point;
+  env.stage.claim(heatLight, root);
+  heatLight.color.set(0xff7a2e);
+  heatLight.distance = 6;
+  heatLight.decay = 2;
 
   // Thread-Bahnen: acht Glasschienen am Boden mit Lichtimpulsen
   const lanes: THREE.Mesh[] = [];
@@ -180,6 +183,8 @@ export function createFerrum(project: Project, env: ExhibitEnv): Exhibit {
       heat = damp(heat, heatTarget, 2.5, dt);
       trace.uniforms.uTime.value = t;
       trace.uniforms.uHeat.value = heat;
+      heatLight.position.set(C.x, 2.0, C.z);
+      root.localToWorld(heatLight.position);
       heatLight.intensity = heat * 6;
       barA.scale.y = damp(barA.scale.y, targetA, 3, dt);
       barB.scale.y = damp(barB.scale.y, targetB, 3, dt);

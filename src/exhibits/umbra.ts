@@ -41,14 +41,14 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
   });
 
   // Lichtquelle
-  const spot = new THREE.SpotLight(0xffd9a8, 0, 18, 0.55, 0.35, 1.6);
-  spot.castShadow = false;
-  spot.shadow.mapSize.set(1024, 1024);
-  spot.shadow.bias = -0.0006;
-  spot.shadow.camera.near = 0.3;
-  spot.position.set(0, 1.6, -3.0);
-  spot.target.position.set(0, 1.8, -10.4);
-  root.add(spot, spot.target);
+  // Der Spot des festen Lichtsatzes: Er hängt in der Szene und rechnet in Weltkoordinaten.
+  // Ob er Schatten wirft, bestimmt allein die Qualitätsstufe (kein Umschalten beim Betreten).
+  const spot = env.stage.spot;
+  env.stage.claim(spot, root);
+  spot.color.set(0xffd9a8);
+  const spotLocal = new THREE.Vector3(0, 1.6, -3.0);
+  const aimLocal = new THREE.Vector3(0, 1.8, -10.4);
+  const aimWorld = new THREE.Vector3();
   const lamp = new THREE.Group();
   const body = mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.26, 24), mats.blackMetal, false);
   body.rotation.x = Math.PI / 2;
@@ -61,7 +61,6 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
   const target = new THREE.Vector3(0, 1.6, -3.0);
   let flicker = false, power = 1, active = false;
   let lightLevel = 0;
-  let shadowsAllowed = true;
 
   return {
     project,
@@ -73,9 +72,14 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
     light: light([0, 6.9, -4], [0, 0, -6], 0xffffff, 8, 0.6),
     update(dt, t) {
       lightLevel = damp(lightLevel, active ? 1 : 0.35, 2, dt);
-      spot.position.lerp(target, 1 - Math.exp(-10 * dt));
-      lamp.position.copy(spot.position);
-      lamp.lookAt(spot.target.position);
+      spotLocal.lerp(target, 1 - Math.exp(-10 * dt));
+      root.localToWorld(aimWorld.copy(aimLocal));
+      root.localToWorld(spot.position.copy(spotLocal));
+      spot.target.position.copy(aimWorld);
+      // Schattenkarte dieses Spots neu anfordern; ob in diesem Bild gerechnet wird, entscheidet die Engine
+      spot.shadow.needsUpdate = true;
+      lamp.position.copy(spotLocal);
+      lamp.lookAt(aimWorld);
       lamp.rotateY(Math.PI);
       // Kerze: langsames, schwaches Schwanken (höchstens ±6 %), kein schnelles Flimmern
       const fl = flicker ? 0.95 + 0.04 * Math.sin(t * 2.3) + 0.02 * Math.sin(t * 5.1 + 1.3) : 1;
@@ -88,10 +92,8 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
       segmented<'on' | 'off'>(host, 'Flackern', [{ value: 'off', label: 'Ruhig' }, { value: 'on', label: 'Kerze' }], 'off', (v) => { flicker = v === 'on'; });
       note(host, 'Bewege den Zeiger durch den Raum: Die Lampe folgt ihm, die Schatten werden jedes Bild neu berechnet. Das ist eine Demo für NEXUS, kein Spiel von Umbra.');
     },
-    // Eigener Schattendurchgang nur, wenn man im Raum steht: sonst kostet die Lampe überall in der Halle
-    setTier(s) { shadowsAllowed = s.shadows; spot.castShadow = shadowsAllowed && active; },
-    onEnter() { active = true; spot.castShadow = shadowsAllowed; },
-    onLeave() { active = false; spot.castShadow = false; },
+    onEnter() { active = true; },
+    onLeave() { active = false; },
     pointer(ray, type) {
       if (type === 'up') return false;
       // Zeiger auf eine senkrechte Ebene vor den Figuren projizieren

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { canvasScreen, contactShadow, damp, emissive, light, mesh, box } from './kit';
+import { canvasScreen, contactShadow, damp, emissive, light, mesh, box, glowPlane } from './kit';
 import { button, el, group, list, note, row } from '../ui/controls';
 import { readString, write } from '../core/storage';
 import { checkVersions, diffLines, diffSummary, fitsExport, LIMITS, rescueRaw, serializeExport, utf8Bytes, type Version } from './befund-store';
@@ -96,13 +96,11 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   }
 
   // Streiflicht von oben auf die Archivwand, damit Fronten und Griffe plastisch werden
-  void import('three/addons/lights/RectAreaLightUniformsLib.js').then(({ RectAreaLightUniformsLib }) => {
-    RectAreaLightUniformsLib.init();
-    const wash = new THREE.RectAreaLight(0xe4ecff, 4, 9.4, 0.35);
-    wash.position.set(-0.6, 4.3, -9.2);
-    wash.lookAt(-0.6, 1.2, -10);
-    root.add(wash);
-  });
+  // (als additiver Schein an der Wand statt als Flächenlicht: siehe ExhibitEnv.stage)
+  // Die helle Oberkante liegt an der Decke, damit kein Rand auf der Wand zu sehen ist
+  const wash = glowPlane(11.5, 5.2, 0xe4ecff, 0.14);
+  wash.position.set(0, 5.0, -10.46);
+  root.add(wash);
   // Bodenplatte unter dem Regal: Schatten und eine schmale Lichtfuge
   const shelfShadow = contactShadow(3.4, 2.6, 0.65);
   shelfShadow.position.set(RX, 0.003, RZ);

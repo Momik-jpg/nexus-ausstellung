@@ -81,6 +81,32 @@ export function emissive(color: THREE.ColorRepresentation, strength: number): TH
   return new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(strength) });
 }
 
+let glowTex: THREE.CanvasTexture | null = null;
+/**
+ * Weicher Lichtschein als additive Fläche, hell an der Oberkante. Ersetzt ein echtes Flächenlicht dort, wo nur
+ * der Schein an Wand oder Boden zählt: kostet einen Zeichenaufruf und ändert die Lichtzahl der Szene nicht.
+ */
+export function glowPlane(w: number, h: number, color: THREE.ColorRepresentation, strength: number): THREE.Mesh {
+  if (!glowTex) {
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 128;
+    const g = c.getContext('2d')!;
+    const img = g.createImageData(64, 128);
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) {
+      const v = (1 - y / 127) ** 2.2, e = Math.sin((x / 63) * Math.PI) ** 1.6;
+      const k = Math.round(255 * v * e), o = (y * 64 + x) * 4;
+      img.data[o] = img.data[o + 1] = img.data[o + 2] = k; img.data[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    glowTex = new THREE.CanvasTexture(c);
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({
+    map: glowTex, color: new THREE.Color(color).multiplyScalar(strength), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+  }));
+  m.renderOrder = 4;
+  return m;
+}
+
 export const damp = (a: number, b: number, lambda: number, dt: number) => THREE.MathUtils.lerp(a, b, 1 - Math.exp(-lambda * dt));
 
 /** Raycast gegen eine lokale Ebene y = h im Koordinatensystem von `space` */

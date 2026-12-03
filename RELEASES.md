@@ -1,5 +1,54 @@
 # Veröffentlichungen
 
+## 3. Dezember 2026 · (15) Hänger beim Gehen: fester Lichtsatz, Vorab-Aufbau
+
+- **Quellstand:** Commit dieses Eintrags auf `main`. **Deployment:** keines; live ist weiterhin `v2026.12.03` (`34f3cdb`).
+
+### Ursache
+
+Auf jeder Stufe, auch auf Niedrig, fror das Bild beim Gehen sekundenlang ein. Die Grafikkarte war nicht ausgelastet
+(Niedrig: rund 5 ms je Bild). Vier Räume brachten eigene Lichter mit (Ferrum, Orbit, Befund, Umbra), zwei davon kamen
+verspätet dazu, und Umbra schaltete beim Betreten die Schatten seines Spots um. Jede Änderung an Zahl oder Schatten der
+Lichter zwingt three.js, die Shader aller beleuchteten Materialien neu zu übersetzen, und zwar blockierend im Bild.
+Zusätzlich übersetzte das Vorab-Übersetzen auf Stufen mit Nachbearbeitung die falsche Variante (Zeichenfläche statt
+Zwischenziel).
+
+### Geändert
+
+- **Fester Lichtsatz:** Ein Punktlicht und ein Spot mit Schatten bestehen von Anfang an in der Szene; Ferrum und Umbra
+  benutzen sie. Die beiden Flächenlichter (Orbit, Befund) sind durch additiven Lichtschein ersetzt. Schatten des Spots
+  hängen nur noch an der Qualitätsstufe.
+- **Vorab-Übersetzen** trifft jetzt die Variante, die gezeichnet wird.
+- **Räume entstehen im Hintergrund** kurz nach dem Start, der nächste zuerst; ihre Texturen werden einzeln je Bild hochgeladen.
+- Die Fehlerabfrage nach dem Übersetzen ist im Produktionsbuild aus.
+
+### Gemessen
+
+Produktionsbuild, lokales Chromium, Intel Iris Xe, 1440 × 900. Einmal mit dem Mausrad durch die ganze Halle (26 s),
+8 s nach dem Laden gestartet. «Alt» ist die Live-Seite `v2026.12.03`, «Neu» der lokale Build. Je ein Lauf.
+
+| Stufe | Stand | Bilder in 26 s | Längstes Bild | Bilder über 200 ms | Blockiert in Grafikaufrufen | Weg geschafft |
+|---|---|---|---|---|---|---|
+| Niedrig | alt | 55 | 13'477 ms | 10 | 32,5 s | 52 % |
+| Niedrig | neu | 1'700 | 62 ms | 0 | 0,01 s | 96 % |
+| Hoch | alt | 60 | 18'775 ms | 6 | 23,7 s | 39 % |
+| Hoch | neu | 1'475 | 541 ms | 3 | 0,13 s | 96 % |
+
+Im Stand war und ist Niedrig bei 60 Bildern pro Sekunde (Skriptzeit je Bild Median 5 bis 6 ms, alt wie neu).
+
+### Geprüft
+
+- `npm run build` (57 Prüfungen), neun Direktlinks im Produktionsbuild, keine Konsolenmeldungen.
+- Sichtvergleich der vier umgebauten Räume bei 1440 × 900: Ferrum und Umbra unverändert bis auf die jetzt richtig
+  ausgerichtete Lampe in Umbra; Orbit und Befund ohne Flächenlicht etwas flacher beleuchtet.
+
+### Offen
+
+- Nur auf einem Gerät und je einmal gemessen; keine Messung auf der RX 7800 XT.
+- Auf Hoch bleiben drei kurze Hänger (bis 0,5 s), vermutlich Raumaufbau und Texturen; nicht einzeln zugeordnet.
+- Ein Stufenwechsel übersetzt weiterhin alle Shader neu.
+- Alle elf Räume liegen jetzt kurz nach dem Start im Speicher (vorher erst nach einem ganzen Rundgang).
+
 ## 3. Dezember 2026 · (14) Inspektor, Durchgangsdiagnose, Übergänge, Verlauf
 
 - **Release:** Tag `v2026.12.03` auf Commit `34f3cdb` (`Momik-jpg/nexus`, privat).

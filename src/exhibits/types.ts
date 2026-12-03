@@ -12,6 +12,18 @@ export interface ExhibitEnv {
   toast: (msg: string) => void;
   /** Setzt die Kamera im aktiven Raum auf die Ausgangsansicht zurück */
   resetView: () => void;
+  /**
+   * Fester Lichtsatz der Szene. Räume legen keine eigenen Lichter an: Jedes Licht, das dazukommt, wegfällt oder
+   * seine Schatten umschaltet, zwingt three.js, die Shader aller beleuchteten Materialien neu zu übersetzen
+   * (gemessen: 82 Programme, rund 54 s Blockade beim Gang durch die Halle). Die Lichter hängen direkt in der Szene
+   * und rechnen in Weltkoordinaten; `claim` meldet, zu welchem Raum ein Licht gehört, damit es ausgeht, wenn der
+   * Raum nicht gezeichnet wird.
+   */
+  stage: {
+    point: THREE.PointLight;
+    spot: THREE.SpotLight;
+    claim(light: THREE.Light, owner: THREE.Object3D): void;
+  };
 }
 
 export interface BayLight {
