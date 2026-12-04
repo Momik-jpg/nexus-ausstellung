@@ -280,8 +280,15 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
    * Ohne diese Angabe übersetzte three.js vorab die falsche Variante und beim ersten Zeichnen blockierend die richtige.
    */
   const precompile = (object: THREE.Object3D, targetScene: THREE.Scene | null = null): Promise<unknown> => {
+    // Auch anfangs unsichtbare Teile übersetzen (Türschleier, Knochenansicht, Vergleichsmodell): Sonst entsteht ihr
+    // Shader blockierend in dem Bild, in dem sie zum ersten Mal erscheinen (gemessen: 40 bis 240 ms).
+    const hidden: THREE.Object3D[] = [];
+    object.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
     renderer.setRenderTarget(settings.postprocessing ? composer.renderTarget1 : null);
-    try { return renderer.compileAsync(object, camera, targetScene); } finally { renderer.setRenderTarget(null); }
+    try { return renderer.compileAsync(object, camera, targetScene); } finally {
+      renderer.setRenderTarget(null);
+      for (const o of hidden) o.visible = false;
+    }
   };
 
   // Texturen eines neuen Raums vorab hochladen, höchstens eine je Bild. Sonst lädt der Treiber jede Textur in dem

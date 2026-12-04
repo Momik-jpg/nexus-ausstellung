@@ -1,5 +1,40 @@
 # Veröffentlichungen
 
+## 4. Dezember 2026 · (16) Resthänger auf Hoch und Ultra
+
+- **Quellstand:** Commit dieses Eintrags auf `main`. **Deployment:** keines; live ist `v2026.12.03.1` (`e1c5578`).
+
+### Zugeordnet und geändert
+
+- **Anfangs unsichtbare Teile** (Türschleier, Knochenansicht, Vergleichsmodell) wurden nicht vorab übersetzt; ihr Shader
+  entstand blockierend beim ersten Erscheinen (40 bis 240 ms). Das Vorab-Übersetzen erfasst sie jetzt.
+- **Bodenspiegelung auf Ultra** rechnet nur noch jedes zweite Bild neu. Im Profil (Dev-Server) lag rund ein Drittel der
+  Rechenzeit je Bild im zweiten Szenendurchgang der Spiegelung. Sichtvergleich der Halle auf Ultra: kein Unterschied erkennbar.
+
+### Gemessen
+
+Produktionsbuild, lokales Chromium, Intel Iris Xe, 1440 × 900, Gang durch die ganze Halle (26 s), 8 s nach dem Laden.
+«Live» ist `v2026.12.03.1`, «Neu» der lokale Build.
+
+| Stufe | Stand | Bilder | Längstes Bild | Bilder über 200 ms | Bilder über 50 ms |
+|---|---|---|---|---|---|
+| Niedrig | neu (1 Lauf) | 1'652 | 185 ms | 0 | 9 |
+| Hoch | live (1 Lauf) | 1'460 | 776 ms | 3 | 12 |
+| Hoch | neu (1 Lauf) | 1'507 | 136 ms | 0 | 14 |
+| Ultra | live (1 Lauf) | 1'331 | 631 ms | 2 | 45 |
+| Ultra | neu (3 Läufe) | 995 / 1'261 / 1'352 | 1'405 / 203 / 203 ms | 13 / 1 / 1 | 74 / 61 / 49 |
+
+Der erste Ultra-Lauf lief direkt nach einem Build auf demselben Rechner und ist ein Ausreisser; er steht trotzdem hier.
+
+### Offen
+
+- Auf Hoch und Ultra entsteht beim Gehen noch ein Shader blockierend (rund 50 bis 110 ms), vermutlich eine Variante für
+  Schatten oder für die Rückseite von Glas; nicht behoben.
+- Texturen, die beim Raumaufbau noch laden, werden weiterhin beim ersten Erscheinen hochgeladen (je rund 20 ms).
+- Ultra liegt auf der Iris Xe im Mittel bei 18 ms je Bild und hat viele Bilder über 50 ms: Die Stufe ist für dieses
+  Gerät zu schwer, das ist kein Hänger.
+- Keine Messung auf der RX 7800 XT.
+
 ## 3. Dezember 2026 · (15) Hänger beim Gehen: fester Lichtsatz, Vorab-Aufbau
 
 - **Release:** Tag `v2026.12.03.1` auf Commit `e1c5578`.

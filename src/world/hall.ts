@@ -296,6 +296,10 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     const update = m.onBeforeRender;
     m.onBeforeRender = function (...args: Parameters<typeof update>) {
       if (mirrorSuspended || mirrorMuted || mirrorFrame === frameId) return;
+      // Nur jedes zweite Bild neu spiegeln. Das Spiegelbild liegt zu 90 % unter dem Boden; ein Bild Verzug fällt
+      // nicht auf, spart aber die halbe Arbeit des zweiten Szenendurchgangs (im Profil rund ein Drittel der
+      // Rechenzeit je Bild auf Ultra).
+      if (mirrorFrame >= 0 && (frameId & 1) === 1) return;
       mirrorFrame = frameId;
       // Im Spiegelbild fehlen Glas und Pflanzen: Unter dem zu 90 % deckenden Boden sind sie nicht zu erkennen,
       // aber jedes Glas löste für das Spiegelbild einen eigenen Vorab-Durchgang der ganzen Szene aus
