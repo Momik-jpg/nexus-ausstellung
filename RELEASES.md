@@ -1,5 +1,24 @@
 # Veröffentlichungen
 
+## 5. Dezember 2026 · (18) Teilstrecke Eingang und UMR: Führung, Transformationskette
+
+- **Release:** Tag `v2026.12.05.1` auf Commit `6760b73`.
+- **Deployment:** `https://nexus-nypcpod5k-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`,
+  freigegeben von Andrin am 5. Dezember 2026. Vercel hat den Commit ohne Blockade angenommen.
+- **Rückweg:** `npx vercel@latest rollback nexus-mrn2chwfe-momik.vercel.app --scope momik` (`v2026.12.05`). Nicht ausgeführt.
+- **Inhalt:** Führung ab dem Eingang durch alle elf Räume (12 s je Raum, jede Eingabe übergibt die Steuerung);
+  Transformationskette im UMR-Inspektor mit sechstem Erklärschritt und Direktlink; das nachträglich geladene UMR-Modell
+  wird im Hintergrund übersetzt (`env.prepare`); segmentierte Schalter als Radiogruppen nach ARIA-Muster; README berichtigt.
+- **Live geprüft** (Iris Xe, 1440 × 900, sichtbares Fenster, Stufe Hoch, je ein Lauf): gleiche Asset-Namen wie der lokale
+  Build. Führung: «Weiter» wechselt den Raum, Tab lässt sie laufen, das Mausrad beendet sie, danach 20 s kein
+  Weiterspringen, ein Verlaufseintrag, Adresse `#ferrum`. Direktlink «Kette»: fünf Glieder von `root` bis `tibia_1_1`,
+  Winkel und Satz wie lokal. Erster Eintritt in den UMR-Raum: längstes Bild 182 ms, kein blockierender Grafikaufruf
+  über 30 ms (vor diesem Release lokal gemessen: 1829 ms, drei Aufrufe zu je rund 0,8 s). Keine Konsolenmeldungen.
+- **Nicht geprüft:** ganze Führung auf der Live-Seite (lokal ein Lauf: 158,7 s, vor der Shader-Korrektur), «Bewegung
+  reduziert», Handy und Hochformat (Lage der Führungsleiste), 3440 × 1440, Screenreader, RX 7800 XT.
+- **Offen aus dem Audit:** Fallstudienfelder aller elf Projekte leer (brauchen Andrins Angaben), keine Browser-Tests im
+  Repository, vier Dateien über 40 KB, keine Wiederherstellung nach Kontextverlust.
+
 ## 5. Dezember 2026 · (17) Messmethode berichtigt, Pflanzen und Räume in der Ladephase
 
 - **Release:** Tag `v2026.12.05` auf Commit `5e5f71c`.
