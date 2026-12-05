@@ -4,12 +4,9 @@ import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, contactShadow, damp, emissive, light, mesh, box, glowPlane } from './kit';
 import { button, el, group, list, note, row } from '../ui/controls';
 import { readString, write } from '../core/storage';
-import { checkVersions, commitRaw, diffLines, diffSummary, fitsExport, LIMITS, rescueRaw, serializeExport, serializeStore, utf8Bytes, verifyHashes, type Checked, type Version } from './befund-store';
+import { checkVersions, diffLines, diffSummary, fitsExport, LIMITS, serializeExport, utf8Bytes, verifyHashes, type Checked, type Version } from './befund-store';
+import { DB_NAME, LEGACY_BACKUP_KEY, LEGACY_KEY, migrateLegacy, openDb, type BefundDb, type Change, type ReadResult, type StoredVersion } from './befund-db';
 
-const KEY = 'nexus.befund.versions';
-const RESCUE_KEY = 'nexus.befund.versions.rescue';
-/** Bestand vor dem letzten Import oder Löschen: ein Schritt zurück */
-const UNDO_KEY = 'nexus.befund.versions.undo';
 const MAX = LIMITS.versions;
 
 async function sha256(text: string): Promise<string> {
@@ -21,37 +18,17 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   const { mats } = env;
   const root = new THREE.Group();
   let versions: Version[] = [];
+  /** Revision des Stands, den diese Seite zeigt. Jede Änderung nennt die Revision, aus der sie vorbereitet wurde. */
+  let revision = 0;
+  let hasUndo = false;
+  /** null: Der Browser stellt keine Datenbank bereit; Versionen gelten dann nur für diese Sitzung */
+  let db: BefundDb | null = null;
+  let sessionUndo: Version[] | null = null;
+  /** Unlesbarer Datensatz in der Datenbank; er bleibt stehen, bis er ausdrücklich ersetzt wird */
+  let damaged: { raw: string; error: string } | null = null;
   let storageNote: string | null = null;
-  /** Beschädigte Ausgangsfassung aus dem Speicher (für den Download) */
-  let damagedRaw: string | null = null;
-  /** Gesetzt, solange die beschädigte Fassung nirgends gesichert ist; Überschreiben braucht dann eine Bestätigung */
-  let unrescued = false;
-  /** Was im Speicher steht, soweit diese Seite es gelesen oder selbst geschrieben hat (für den Abgleich vor dem Schreiben) */
-  let knownRaw: string | null = null;
-  // Gespeicherte Daten mit demselben Validator prüfen wie Importe; Ungültiges zur Rettung aufbewahren statt löschen
-  const loadStore = () => {
-    const raw = readString(KEY);
-    knownRaw = raw;
-    versions = []; damagedRaw = null; unrescued = false; storageNote = null;
-    if (raw === null) return;
-    let parsed: unknown = null;
-    try { parsed = JSON.parse(raw); } catch { /* unten als ungültig behandelt */ }
-    const res = checkVersions(parsed);
-    if (res.ok) {
-      // Die Prüfsumme bleibt vorerst, wie sie gespeichert ist; verifyLoaded() rechnet nach und vergleicht
-      versions = res.versions.map((v, i) => ({ id: res.ids[i] ?? crypto.randomUUID(), at: v.at, content: v.content, hash: res.hashes[i] ?? '' }));
-      return;
-    }
-    damagedRaw = raw;
-    const r = rescueRaw(raw, RESCUE_KEY, readString, write);
-    if (r.status === 'failed') {
-      unrescued = true;
-      storageNote = `Gespeicherte Versionen waren ungültig (${res.error}). Eine Sicherungskopie im Browser war nicht möglich. Die Originaldaten bleiben unverändert, bis du sie herunterlädst oder beim Speichern ausdrücklich überschreibst.`;
-    } else {
-      storageNote = `Gespeicherte Versionen waren ungültig (${res.error}). Eine unveränderte Kopie ${r.status === 'saved' ? 'wurde' : 'liegt bereits'} unter «${r.key}» im Browser gesichert.`;
-    }
-  };
-  loadStore();
+  /** Daten, die nicht übernommen wurden und sich herunterladen lassen (unlesbarer Datensatz, alter Speicher) */
+  let downloads: { label: string; name: string; raw: string }[] = [];
 
   // Archivregal: Stahlrahmen mit Glasschubladen
   const RX = 0, RZ = -6.6;
@@ -127,15 +104,17 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     plaque.tex.needsUpdate = true;
   };
 
-  let selected: string | null = versions.at(-1)?.id ?? null;
+  let selected: string | null = null;
   let area: HTMLTextAreaElement | null = null;
   let listEl: HTMLOListElement | null = null;
   let warnEl: HTMLElement | null = null;
+  let undoBtn: HTMLButtonElement | null = null;
+  let notesEl: HTMLElement | null = null;
   let stateEl: HTMLElement | null = null;
   let diffEl: HTMLElement | null = null;
   let diffHead: HTMLElement | null = null;
   /** null = noch nichts gesichert, true = dauerhaft im Browser, false = nur in dieser Sitzung */
-  let durable: boolean | null = versions.length ? true : null;
+  let durable: boolean | null = null;
   const PLACEHOLDER = 'Projektnotizen …';
   /** Beispieltext, klar als Beispiel gekennzeichnet; wird nur in das Bearbeitungsfeld gelegt, nie automatisch gesichert */
   const EXAMPLE = ['Beispieltext (kein echter Projektinhalt)', '', 'Ziel: Abgabe bis Freitag', 'Offen: Einleitung kürzen', 'Erledigt: Quellen geprüft'].join('\n');
@@ -189,60 +168,158 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     });
   };
 
-  // Speicheroperationen dieser Seite laufen nacheinander; über Tabs hinweg sperrt Web Locks, wo der Browser es anbietet.
-  // Ohne Sperre schützt der Abgleich in commitRaw: Er lässt nur ein sehr kurzes Fenster zwischen Lesen und Schreiben.
+  // ---------- Speicher ----------
+  // Bestand, Revision und Rückholbestand liegen in einem Datensatz in IndexedDB (befund-db.ts). Jede Änderung ist eine
+  // Transaktion, die nur schreibt, wenn die Datenbank noch die Revision hat, aus der die Änderung vorbereitet wurde.
+  // Operationen dieser Seite laufen zusätzlich nacheinander, damit sich zwei Klicks nicht überholen.
   let queue: Promise<unknown> = Promise.resolve();
   const serial = <T>(fn: () => Promise<T>): Promise<T> => { const p = queue.then(fn, fn); queue = p.catch(() => undefined); return p; };
-  const locked = <T>(fn: () => T): Promise<T> => (navigator.locks ? navigator.locks.request(KEY, () => fn()) as Promise<T> : Promise.resolve(fn()));
+  const CONFLICT = 'In einem anderen Tab wurden die Versionen geändert. Nichts wurde überschrieben; hier steht jetzt der gespeicherte Stand. Dein Entwurf ist unverändert.';
+  let channel: BroadcastChannel | null = null;
+  try { channel = new BroadcastChannel(DB_NAME); } catch { /* ältere Browser: Abgleich beim Zurückkehren in den Tab */ }
 
-  /** Ein anderer Tab hat gespeichert: dessen Stand übernehmen, nichts überschreiben. Der Entwurf im Textfeld bleibt. */
-  const adoptForeign = () => {
-    loadStore();
-    selected = versions.at(-1)?.id ?? null;
+  /** Einen gelesenen Stand anzeigen. Der Entwurf im Textfeld bleibt, ausser es stand noch nichts Eigenes darin. */
+  const adopt = (r: ReadResult) => {
+    const untouched = !!area && (area.value === PLACEHOLDER || area.value === (versions.find((v) => v.id === selected)?.content ?? PLACEHOLDER));
+    if (r.kind === 'damaged') {
+      damaged = { raw: r.raw, error: r.error };
+      versions = []; hasUndo = false; revision = 0;
+    } else {
+      damaged = null;
+      revision = r.state.revision;
+      hasUndo = r.state.undo !== null;
+      versions = r.state.versions.map((v) => ({ ...v }));
+    }
+    if (!versions.some((v) => v.id === selected)) selected = versions.at(-1)?.id ?? null;
     durable = versions.length ? true : null;
+    if (area && untouched) { area.value = versions.find((v) => v.id === selected)?.content ?? PLACEHOLDER; }
     sync();
     void verifyLoaded();
-    env.toast('In einem anderen Tab wurden die Versionen geändert. Nichts wurde überschrieben; hier steht jetzt der gespeicherte Stand. Dein Entwurf ist unverändert.');
   };
-  window.addEventListener('storage', (e) => { if ((e.key === KEY || e.key === null) && readString(KEY) !== knownRaw) adoptForeign(); });
+  /** Hat ein anderer Tab geschrieben? Dann dessen Stand zeigen. */
+  const refresh = () => serial(async () => {
+    if (!db) return;
+    let r: ReadResult;
+    try { r = await db.read(); } catch { return; }
+    const changed = r.kind === 'damaged' ? damaged?.raw !== r.raw : damaged !== null || r.state.revision !== revision;
+    if (!changed) return;
+    adopt(r);
+    env.toast(CONFLICT);
+  });
+  channel?.addEventListener('message', () => { void refresh(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh(); });
 
   /**
-   * @returns true gespeichert, false nur für diese Sitzung, null abgebrochen (beschädigte Daten nicht überschreiben),
-   * 'conflict' ein anderer Tab war schneller (dessen Stand ist jetzt geladen, nichts wurde geschrieben)
+   * Führt eine Änderung aus. `base` ist die Revision, aus der sie vorbereitet wurde; der Aufrufer liest sie, BEVOR er
+   * rechnet oder wartet. So schreibt ein inzwischen veralteter Bestand nie über einen neueren.
+   * @returns 'saved' dauerhaft, 'session' nur für diese Sitzung (keine Datenbank), 'conflict' oder 'failed' (nichts geändert)
    */
-  const persist = async (next: Version[]): Promise<boolean | null | 'conflict'> => {
-    if (unrescued) {
-      if (!confirm('Die beschädigten Originaldaten sind noch nirgends gesichert und gehen beim Speichern verloren. Lade sie zuerst über «Beschädigte Daten herunterladen» herunter. Trotzdem überschreiben?')) return null;
-      unrescued = false;
+  const persist = async (base: number, change: Change): Promise<'saved' | 'session' | 'conflict' | 'failed'> => {
+    if (!db) {
+      if (base !== revision) { env.toast(CONFLICT); return 'conflict'; }
+      if (change.type === 'restore-undo') {
+        if (!sessionUndo) return 'failed';
+        [versions, sessionUndo] = [sessionUndo, versions.length ? versions : null];
+      } else {
+        if (change.undo === 'capture' && versions.length) sessionUndo = versions;
+        versions = change.versions.map((v) => ({ ...v }));
+      }
+      revision++;
+      hasUndo = sessionUndo !== null;
+      return 'session';
     }
-    const raw = serializeStore(next);
-    const res = await locked(() => commitRaw(KEY, knownRaw, raw, readString, write));
-    if (res === 'conflict') { adoptForeign(); return 'conflict'; }
-    if (res === 'saved') knownRaw = raw;
-    return res === 'saved';
+    let overwrite = false;
+    if (damaged) {
+      if (!confirm(`Der gespeicherte Datensatz ist nicht lesbar (${damaged.error}). Beim Sichern wird er in der Datenbank unter einem eigenen Schlüssel aufbewahrt und durch den neuen Bestand ersetzt. Fortfahren?`)) return 'failed';
+      overwrite = true;
+    }
+    const r = await db.commit(base, change, overwrite);
+    if (r.status === 'saved') {
+      damaged = null;
+      revision = r.state.revision;
+      hasUndo = r.state.undo !== null;
+      versions = r.state.versions.map((v) => ({ ...v }));
+      channel?.postMessage(revision);
+      return 'saved';
+    }
+    if (r.status === 'conflict') {
+      // Bei einem unlesbaren Datensatz ohne Auftrag zum Ersetzen meldet die Datenbank ebenfalls «conflict»
+      adopt(r.current);
+      env.toast(CONFLICT);
+      return 'conflict';
+    }
+    env.toast(`Nicht gespeichert (${r.error}). Der gespeicherte Bestand ist unverändert.`);
+    return 'failed';
   };
-  /** Bestand vor einem Import oder dem Löschen aufbewahren (ein Schritt zurück) */
-  const keepUndo = () => { if (versions.length) write(UNDO_KEY, serializeStore(versions)); if (undoBtn) undoBtn.hidden = readString(UNDO_KEY) === null; };
-  let undoBtn: HTMLButtonElement | null = null;
 
   /** Geprüfte Daten zu Versionen machen: Prüfsummen nachrechnen und mit denen aus den Daten vergleichen */
   const build = async (res: Extract<Checked, { ok: true }>) => {
     const actual = await Promise.all(res.versions.map((v) => sha256(v.content)));
-    const { mismatched } = verifyHashes(res.hashes, actual);
-    return { mismatched, actual, list: res.versions.map((v, i): Version => ({ id: res.ids[i] ?? crypto.randomUUID(), at: v.at, content: v.content, hash: actual[i] })) };
+    // Nur das alte Format ohne Hülle darf Versionen ohne Prüfsumme enthalten
+    const { mismatched, missing } = verifyHashes(res.hashes, actual, !res.legacy);
+    return { mismatched, missing, list: res.versions.map((v, i): Version => ({ id: crypto.randomUUID(), at: v.at, hash: actual[i], content: v.content })) };
   };
   /**
-   * Geladene Versionen nachrechnen. Fehlt eine Prüfsumme (alte Daten), wird sie ergänzt. Passt sie nicht zum Inhalt,
-   * bleibt sie stehen und die Version wird markiert: Der Befund soll sichtbar bleiben, nicht still repariert werden.
+   * Gezeigte Versionen nachrechnen. Passt die gespeicherte Prüfsumme nicht zum Inhalt oder fehlt sie, bleibt sie
+   * stehen, wie sie ist, und die Version wird markiert: Der Befund soll sichtbar bleiben, nicht still repariert werden.
    */
   const verifyLoaded = async () => {
     const list = versions;
     const actual = await Promise.all(list.map((v) => sha256(v.content)));
-    const { mismatched } = verifyHashes(list.map((v) => v.hash || null), actual);
-    list.forEach((v, i) => { if (mismatched.includes(i)) v.tampered = true; else v.hash = actual[i]; });
+    const { mismatched } = verifyHashes(list.map((v) => v.hash || null), actual, true);
+    list.forEach((v, i) => { v.tampered = mismatched.includes(i); });
     if (list === versions) sync();
   };
-  void verifyLoaded();
+
+  /** Öffnet die Datenbank, übernimmt einmalig den Bestand aus dem früheren Speicher und zeigt den Stand */
+  const init = async () => {
+    const legacy = { read: readString, write: (k: string, v: string) => write(k, v), remove: (k: string) => { try { localStorage.removeItem(k); return true; } catch { return false; } } };
+    try {
+      db = await openDb(indexedDB);
+    } catch {
+      db = null;
+      storageNote = 'Dieser Browser stellt hier keine Datenbank bereit (zum Beispiel im privaten Fenster). Versionen gelten deshalb nur für diese Sitzung.';
+      // Bestand aus dem früheren Speicher wenigstens anzeigen; er bleibt dort unverändert liegen
+      const raw = readString(LEGACY_KEY);
+      let parsed: unknown = null;
+      try { parsed = raw === null ? null : JSON.parse(raw); } catch { /* unten als ungültig behandelt */ }
+      const res = raw === null ? null : checkVersions(parsed);
+      if (res?.ok) versions = res.versions.map((v, i) => ({ id: res.ids[i] ?? crypto.randomUUID(), at: v.at, hash: res.hashes[i] ?? '', content: v.content }));
+      selected = versions.at(-1)?.id ?? null;
+      durable = versions.length ? false : null;
+      sync();
+      void verifyLoaded();
+      return;
+    }
+    const m = await migrateLegacy(db, legacy, sha256, () => crypto.randomUUID());
+    if (m.status === 'migrated') storageNote = `Die ${m.count} Versionen aus dem früheren Speicher dieser Seite wurden in die Datenbank übernommen. Eine unveränderte Kopie liegt im Browser unter «${LEGACY_BACKUP_KEY}».`;
+    else if (m.status === 'migrated-kept-legacy') storageNote = `Die ${m.count} Versionen aus dem früheren Speicher wurden in die Datenbank übernommen. Die alten Daten bleiben zusätzlich an ihrem Platz, weil sich keine Kopie anlegen liess.`;
+    else if (m.status === 'damaged') { storageNote = `Im früheren Speicher dieser Seite liegen ungültige Versionen (${m.error}). Sie wurden nicht übernommen und bleiben dort unverändert.`; downloads.push({ label: 'Daten aus dem früheren Speicher herunterladen', name: 'nexus-befund-alter-speicher.txt', raw: m.raw }); }
+    else if (m.status === 'left') { storageNote = 'Im früheren Speicher dieser Seite liegen noch Versionen. Die Datenbank hat bereits einen eigenen Bestand; die alten Daten wurden deshalb nicht gemischt und bleiben unverändert.'; downloads.push({ label: 'Daten aus dem früheren Speicher herunterladen', name: 'nexus-befund-alter-speicher.json', raw: m.raw }); }
+    else if (m.status === 'failed') storageNote = `Die Versionen aus dem früheren Speicher liessen sich nicht übernehmen (${m.error}). Sie bleiben dort unverändert.`;
+    adopt(await db.read());
+  };
+  /** Erst wenn der Speicher gelesen ist, dürfen Änderungen laufen: Alles hängt sich hinter init() in die Reihe */
+  void serial(init).catch((e) => { console.warn('Befund-Speicher nicht lesbar', e); storageNote = 'Der Speicher liess sich nicht lesen. Versionen gelten nur für diese Sitzung.'; db = null; sync(); });
+
+  const stored = (v: Version): StoredVersion => ({ id: v.id, at: v.at, hash: v.hash, content: v.content });
+  const download = (raw: string, name: string, type: string) => {
+    const url = URL.createObjectURL(new Blob([raw], { type }));
+    const a = el('a'); a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  /** Hinweise zum Speicher und Daten, die nicht übernommen wurden */
+  const renderNotes = () => {
+    if (!notesEl) return;
+    notesEl.replaceChildren();
+    if (damaged) {
+      const raw = damaged.raw;
+      note(notesEl, `Der gespeicherte Datensatz ist nicht lesbar (${damaged.error}). Er bleibt unverändert in der Datenbank, bis du einen neuen Bestand sicherst; dann wird er dort aufbewahrt.`);
+      button(row(notesEl), 'Unlesbaren Datensatz herunterladen', () => download(raw, 'nexus-befund-unlesbar.json', 'application/json'));
+    }
+    if (storageNote) note(notesEl, storageNote);
+    for (const d of downloads) button(row(notesEl), d.label, () => download(d.raw, d.name, 'text/plain'));
+  };
   const sync = () => {
     plates.forEach((p, i) => {
       p.mesh.visible = i < versions.length;
@@ -251,10 +328,12 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     });
     drawPlaque(versions.find((v) => v.id === selected) ?? null);
     updateState();
+    if (undoBtn) undoBtn.hidden = !hasUndo;
+    renderNotes();
     if (warnEl) {
       const bad = versions.filter((v) => v.tampered).length;
       warnEl.hidden = bad === 0;
-      warnEl.textContent = bad ? `Bei ${bad} von ${versions.length} Versionen passt die gespeicherte Prüfsumme nicht zum Inhalt. Der Speicher wurde ausserhalb dieser Seite verändert oder ist beschädigt. Der Inhalt steht hier so, wie er gespeichert ist.` : '';
+      warnEl.textContent = bad ? `Bei ${bad} von ${versions.length} Versionen fehlt die gespeicherte Prüfsumme oder sie passt nicht zum Inhalt. Der Speicher wurde ausserhalb dieser Seite verändert oder ist beschädigt. Der Inhalt steht hier so, wie er gespeichert ist.` : '';
     }
     if (!listEl) return;
     listEl.replaceChildren();
@@ -266,7 +345,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
       const idx = versions.indexOf(v) + 1;
       const li = el('li', 'item' + (v.id === selected ? ' is-active' : ''));
       const info = el('span', '', `v${idx} · ${new Date(v.at).toLocaleTimeString('de-CH')} · ${v.hash.slice(0, 8)} · ${v.content.length} Zeichen`);
-      if (v.tampered) { const w = el('strong', 'item-warn', ' · Prüfsumme passt nicht zum Inhalt'); info.append(w); }
+      if (v.tampered) { const w = el('strong', 'item-warn', v.hash ? ' · Prüfsumme passt nicht zum Inhalt' : ' · Prüfsumme fehlt'); info.append(w); }
       const compare = el('button', 'link-btn', 'Vergleichen');
       compare.type = 'button';
       compare.setAttribute('aria-label', `Entwurf mit Version ${idx} vergleichen`);
@@ -292,28 +371,89 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   };
   sync();
 
+  const savedText = (r: 'saved' | 'session', what: string) => (r === 'saved' ? `${what} (lokal in diesem Browser)` : `${what}, aber nur für diese Sitzung: Der Browser stellt hier keine Datenbank bereit.`);
   const saveVersion = async () => {
+    // Ausgangsstand festhalten, bevor gerechnet wird
+    const base = revision, from = versions;
     const content = area?.value ?? '';
     if (utf8Bytes(content) > LIMITS.contentBytes) { env.toast(`Zu gross: höchstens ${LIMITS.contentBytes / 1024} KiB pro Version.`); return; }
     const hash = await sha256(content);
-    if (versions.at(-1)?.hash === hash) { env.toast('Keine Änderung seit der letzten Version'); return; }
-    const next: Version[] = [...versions, { id: crypto.randomUUID(), at: Date.now(), hash, content }];
-    if (next.length > MAX) {
-      // Die älteste Version nie still entfernen
+    if (from.at(-1)?.hash === hash) { env.toast('Keine Änderung seit der letzten Version'); return; }
+    const added: Version = { id: crypto.randomUUID(), at: Date.now(), hash, content };
+    const next: Version[] = [...from, added];
+    const drop = next.length > MAX;
+    if (drop) {
+      // Die älteste Version fällt nie still weg: Rückfrage, und der bisherige Bestand bleibt in derselben Transaktion als Rückholbestand erhalten
       const old = next[0];
-      if (!confirm(`Es sind schon ${MAX} Versionen gesichert. Für die neue wird die älteste entfernt (v1 vom ${new Date(old.at).toLocaleString('de-CH')}, ${old.content.length} Zeichen). Exportiere vorher, wenn du sie behalten willst. Älteste entfernen und sichern?`)) return;
+      if (!confirm(`Es sind schon ${MAX} Versionen gesichert. Für die neue wird die älteste entfernt (v1 vom ${new Date(old.at).toLocaleString('de-CH')}, ${old.content.length} Zeichen). Der bisherige Bestand lässt sich danach einmal über «Vorigen Bestand zurückholen» wiederherstellen. Älteste entfernen und sichern?`)) return;
       next.shift();
     }
     // Jeder Bestand muss als Export wieder importierbar bleiben
     if (!fitsExport(next)) { env.toast('Nicht gesichert: Der Gesamtbestand würde das Export-Limit von 1 MiB überschreiten.'); return; }
-    const stored = await persist(next);
-    if (stored === 'conflict') return;
-    if (stored === null) { env.toast('Nicht gesichert. Bestehende Daten bleiben unverändert.'); return; }
-    durable = stored;
-    versions = next;
-    selected = versions.at(-1)!.id;
-    env.toast(stored ? 'Version gesichert (lokal in diesem Browser)' : 'Nur für diese Sitzung gesichert: Der Browser erlaubt keinen dauerhaften Speicher.');
+    const r = await persist(base, { type: 'replace', versions: next.map(stored), undo: drop ? 'capture' : 'keep', reason: 'limit' });
+    if (r === 'conflict' || r === 'failed') return;
+    durable = r === 'saved';
+    selected = added.id;
+    env.toast(savedText(r, 'Version gesichert'));
     sync();
+    void verifyLoaded();
+  };
+  const clearAll = async () => {
+    const base = revision, count = versions.length;
+    if (!count) { env.toast('Es sind keine Versionen gesichert.'); return; }
+    if (!confirm(`Alle ${count} gesicherten Versionen löschen? Der Bestand lässt sich danach einmal über «Vorigen Bestand zurückholen» wiederherstellen.`)) return;
+    const r = await persist(base, { type: 'replace', versions: [], undo: 'capture', reason: 'clear' });
+    if (r === 'conflict' || r === 'failed') return;
+    selected = null; durable = null;
+    env.toast(`${count} Versionen gelöscht.`);
+    sync();
+  };
+  const importFile = async (f: File) => {
+    const base = revision, before = versions.length;
+    // Grösse prüfen, bevor die Datei gelesen wird
+    if (f.size > LIMITS.fileBytes) { env.toast(`Datei zu gross (${(f.size / 1024 / 1024).toFixed(1)} MiB); erlaubt ist höchstens 1 MiB. Bestehende Versionen bleiben unverändert.`); return; }
+    let parsed: unknown;
+    try { parsed = JSON.parse(await f.text()); } catch { env.toast('Die Datei ist kein gültiges JSON. Bestehende Versionen bleiben unverändert.'); return; }
+    const res = checkVersions(parsed);
+    if (!res.ok) { env.toast(`${res.error} Bestehende Versionen bleiben unverändert.`); return; }
+    // Erst den vollständigen neuen Bestand vorbereiten und die Prüfsummen der Datei gegen den Inhalt prüfen
+    const { list: next, mismatched, missing } = await build(res);
+    if (mismatched.length) {
+      const which = mismatched.map((k) => k + 1).join(', ');
+      if (!confirm(`Bei ${mismatched.length} von ${next.length} Versionen fehlt die Prüfsumme oder sie passt nicht zum Inhalt (Version ${which}). Die Datei wurde nach dem Export verändert oder ist beschädigt. Trotzdem importieren? Die Prüfsummen werden dann aus dem jetzigen Inhalt neu berechnet.`)) {
+        env.toast('Nicht importiert: Inhalt und Prüfsumme passen nicht zusammen. Bestehende Versionen bleiben unverändert.');
+        return;
+      }
+    } else if (missing.length) {
+      if (!confirm(`Diese Datei ist im alten Format ohne Prüfsummen (${missing.length} von ${next.length} Versionen). Ob sie seit dem Export verändert wurde, lässt sich nicht prüfen. Trotzdem importieren?`)) {
+        env.toast('Nicht importiert. Bestehende Versionen bleiben unverändert.');
+        return;
+      }
+    }
+    // Der übernommene Bestand muss als eigener Export wieder importierbar sein (Prüfsummen und Hülle machen ihn grösser)
+    if (!fitsExport(next)) { env.toast('Nicht importiert: Mit Prüfsummen würde der Bestand das Export-Limit von 1 MiB überschreiten. Bestehende Versionen bleiben unverändert.'); return; }
+    if (before && !confirm(`Der Import ersetzt deine ${before} gesicherten Versionen durch ${next.length} aus der Datei. Der bisherige Bestand lässt sich danach einmal über «Vorigen Bestand zurückholen» wiederherstellen. Fortfahren?`)) return;
+    // Ersetzen und Aufbewahren des bisherigen Bestands geschehen in einer Transaktion
+    const r = await persist(base, { type: 'replace', versions: next.map(stored), undo: 'capture', reason: 'import' });
+    if (r === 'conflict' || r === 'failed') return;
+    durable = versions.length ? r === 'saved' : null;
+    selected = versions.at(-1)?.id ?? null;
+    if (area) { area.value = versions.at(-1)?.content ?? ''; area.dispatchEvent(new Event('input')); }
+    env.toast(savedText(r, `${versions.length} Versionen importiert`));
+    sync();
+    void verifyLoaded();
+  };
+  const restoreUndo = async () => {
+    const base = revision;
+    if (!hasUndo) { env.toast('Es gibt keinen aufbewahrten Bestand.'); return; }
+    if (versions.length && !confirm(`Den Bestand von vor der letzten Ersetzung zurückholen? Der jetzige Bestand (${versions.length} Versionen) wird dafür aufbewahrt und lässt sich genauso zurückholen.`)) return;
+    const r = await persist(base, { type: 'restore-undo' });
+    if (r === 'conflict' || r === 'failed') return;
+    durable = versions.length ? r === 'saved' : null;
+    selected = versions.at(-1)?.id ?? null;
+    env.toast(`${versions.length} Versionen zurückgeholt.`);
+    sync();
+    void verifyLoaded();
   };
 
   return {
@@ -356,16 +496,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
         area!.dispatchEvent(new Event('input'));
         env.toast('Beispieltext im Entwurf. Gesichert wird erst mit «Version sichern».');
       });
-      button(r, 'Alle löschen', () => void serial(async () => {
-        if (!versions.length) { env.toast('Es sind keine Versionen gesichert.'); return; }
-        if (!confirm(`Alle ${versions.length} lokal gespeicherten Versionen löschen? Der Bestand lässt sich danach einmal über «Vorigen Bestand zurückholen» wiederherstellen.`)) return;
-        const before = versions;
-        const stored = await persist([]);
-        if (stored === 'conflict' || stored === null) return;
-        versions = before; keepUndo();
-        if (!stored) env.toast('Löschen konnte nicht gespeichert werden; nach dem Neuladen sind die Versionen wieder da.');
-        versions = []; selected = null; durable = null; sync();
-      }));
+      button(r, 'Alle löschen', () => { void serial(clearAll); });
       const size = el('p', 'tiny');
       const updateSize = () => { size.textContent = `${(utf8Bytes(area!.value) / 1024).toFixed(1)} von ${LIMITS.contentBytes / 1024} KiB · höchstens ${MAX} Versionen`; };
       area.addEventListener('input', updateSize);
@@ -379,65 +510,11 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       });
       const file = el('input'); file.type = 'file'; file.accept = 'application/json,.json'; file.hidden = true;
-      file.addEventListener('change', () => void serial(async () => {
-        const f = file.files?.[0];
-        file.value = '';
-        if (!f) return;
-        // Grösse prüfen, bevor die Datei gelesen wird
-        if (f.size > LIMITS.fileBytes) { env.toast(`Datei zu gross (${(f.size / 1024 / 1024).toFixed(1)} MiB); erlaubt ist höchstens 1 MiB. Bestehende Versionen bleiben unverändert.`); return; }
-        let parsed: unknown;
-        try { parsed = JSON.parse(await f.text()); } catch { env.toast('Die Datei ist kein gültiges JSON. Bestehende Versionen bleiben unverändert.'); return; }
-        const res = checkVersions(parsed);
-        if (!res.ok) { env.toast(`${res.error} Bestehende Versionen bleiben unverändert.`); return; }
-        // Erst den vollständigen neuen Bestand vorbereiten und die Prüfsummen der Datei gegen den Inhalt prüfen
-        const { list: next, mismatched } = await build(res);
-        if (mismatched.length) {
-          const which = mismatched.map((k) => k + 1).join(', ');
-          if (!confirm(`Bei ${mismatched.length} von ${next.length} Versionen passt der Inhalt nicht zur Prüfsumme in der Datei (Version ${which}). Die Datei wurde nach dem Export verändert oder ist beschädigt. Trotzdem importieren? Die Prüfsummen werden dann aus dem jetzigen Inhalt neu berechnet.`)) {
-            env.toast('Nicht importiert: Inhalt und Prüfsumme passen nicht zusammen. Bestehende Versionen bleiben unverändert.');
-            return;
-          }
-        }
-        // Der übernommene Bestand muss als eigener Export wieder importierbar sein (Prüfsummen und Hülle machen ihn grösser)
-        if (!fitsExport(next)) { env.toast('Nicht importiert: Mit Prüfsummen würde der Bestand das Export-Limit von 1 MiB überschreiten. Bestehende Versionen bleiben unverändert.'); return; }
-        // Ein Import ersetzt den Bestand: nie ohne Rückfrage, und der alte Bestand bleibt einen Schritt lang erhalten
-        if (versions.length && !confirm(`Der Import ersetzt deine ${versions.length} gesicherten Versionen durch ${next.length} aus der Datei. Der bisherige Bestand lässt sich danach einmal über «Vorigen Bestand zurückholen» wiederherstellen. Fortfahren?`)) return;
-        const before = versions;
-        const stored = await persist(next);
-        if (stored === 'conflict') return;
-        if (stored === null) { env.toast('Nicht importiert. Bestehende Daten bleiben unverändert.'); return; }
-        versions = before; keepUndo();
-        durable = next.length ? stored : null;
-        versions = next;
-        selected = versions.at(-1)?.id ?? null;
-        if (area) { area.value = versions.at(-1)?.content ?? ''; area.dispatchEvent(new Event('input')); }
-        sync();
-        env.toast(stored ? `${versions.length} Versionen importiert` : `${versions.length} Versionen nur für diese Sitzung übernommen: dauerhaftes Speichern ist hier nicht möglich.`);
-      }));
+      file.addEventListener('change', () => { const f = file.files?.[0]; file.value = ''; if (f) void serial(() => importFile(f)); });
       button(io, 'Importieren', () => file.click());
       io.append(file);
-      undoBtn = button(row(host), 'Vorigen Bestand zurückholen', () => void serial(async () => {
-        const raw = readString(UNDO_KEY);
-        let parsed: unknown = null;
-        try { parsed = raw === null ? null : JSON.parse(raw); } catch { /* unten gemeldet */ }
-        const res = checkVersions(parsed);
-        if (raw === null || !res.ok) { env.toast('Der aufbewahrte Bestand ist nicht lesbar. Nichts wurde verändert.'); return; }
-        if (versions.length && !confirm(`Den Bestand von vor dem letzten Import oder Löschen zurückholen (${res.versions.length} Versionen)? Der jetzige Bestand (${versions.length} Versionen) wird dafür aufbewahrt und lässt sich genauso zurückholen.`)) return;
-        const { list: next, mismatched } = await build(res);
-        // Abweichungen nicht still reparieren: gespeicherte Prüfsumme behalten und markieren
-        for (const k of mismatched) { next[k].hash = res.hashes[k] ?? ''; next[k].tampered = true; }
-        const before = versions;
-        const stored = await persist(next);
-        if (stored === 'conflict' || stored === null) return;
-        if (before.length) write(UNDO_KEY, serializeStore(before)); else { try { localStorage.removeItem(UNDO_KEY); } catch { /* ohne Speicher gibt es nichts zu entfernen */ } }
-        undoBtn!.hidden = readString(UNDO_KEY) === null;
-        durable = next.length ? stored : null;
-        versions = next;
-        selected = versions.at(-1)?.id ?? null;
-        sync();
-        env.toast(`${next.length} Versionen zurückgeholt.`);
-      }));
-      undoBtn.hidden = readString(UNDO_KEY) === null;
+      undoBtn = button(row(host), 'Vorigen Bestand zurückholen', () => { void serial(restoreUndo); });
+      undoBtn.hidden = !hasUndo;
       const cg = group(host, 'Vergleich');
       diffHead = cg.querySelector('.ctl-label');
       diffEl = el('div', 'diff');
@@ -449,15 +526,8 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
       warnEl.hidden = true;
       vg.append(warnEl);
       listEl = list(host, 'ctl-items');
-      if (storageNote) note(host, storageNote);
-      if (damagedRaw !== null) {
-        const raw = damagedRaw;
-        button(row(host), 'Beschädigte Daten herunterladen', () => {
-          const url = URL.createObjectURL(new Blob([raw], { type: 'text/plain' }));
-          const a = el('a'); a.href = url; a.download = 'nexus-befund-beschaedigt.txt'; a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-        });
-      }
+      notesEl = el('div', 'ctl-notes');
+      host.append(notesEl);
       if (pendingPoint) { const k = pendingPoint; pendingPoint = null; applyPoint(k); }
       note(host, 'Jede Version bekommt eine SHA-256-Prüfsumme und wird lokal in deinem Browser gespeichert. Die Prüfsumme verschlüsselt nichts und belegt keine Urheberschaft. Befund selbst nutzt Firebase, mit dem diese Demo nicht verbunden ist.');
       sync();

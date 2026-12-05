@@ -1,7 +1,7 @@
 // Prüft die Datengrenzen des Versionstresors. Ausführen: npm test
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { checkVersions, commitRaw, diffLines, diffSummary, fitsExport, HASH_RE, LIMITS, rescueRaw, RESCUE_SLOTS, serializeExport, serializeStore, utf8Bytes, verifyHashes } from '../src/exhibits/befund-store.ts';
+import { checkVersions, diffLines, diffSummary, fitsExport, LIMITS, serializeExport, utf8Bytes, verifyHashes } from '../src/exhibits/befund-store.ts';
 
 const now = Date.UTC(2026, 11, 1);
 const v = (content: string, at = now - 1000) => ({ id: 'x', at, hash: 'h', content });
@@ -72,32 +72,6 @@ t('erlaubter Import im alten Format, dessen Export zu gross würde, wird vor der
   // Ein normaler voller Bestand bleibt erlaubt
   assert.equal(fitsExport(next.map((x) => ({ ...x, content: 'kurz' }))), true);
 });
-const mem = (init: Record<string, string> = {}, failWrites = false) => {
-  const m = new Map(Object.entries(init));
-  return { m, read: (k: string) => m.get(k) ?? null, write: (k: string, v: string) => { if (failWrites) return false; m.set(k, v); return true; } };
-};
-t('Rettung schreibt in einen freien Platz und meldet ihn', () => {
-  const s = mem();
-  assert.deepEqual(rescueRaw('kaputt', 'r', s.read, s.write), { status: 'saved', key: 'r' });
-  assert.equal(s.m.get('r'), 'kaputt');
-});
-t('vorhandene ältere Rettung wird nicht überschrieben', () => {
-  const s = mem({ r: 'alt' });
-  assert.deepEqual(rescueRaw('neu', 'r', s.read, s.write), { status: 'saved', key: 'r.1' });
-  assert.equal(s.m.get('r'), 'alt');
-  assert.equal(s.m.get('r.1'), 'neu');
-});
-t('identische Rettung wird erkannt statt doppelt gespeichert', () => {
-  const s = mem({ r: 'alt', 'r.1': 'neu' });
-  assert.deepEqual(rescueRaw('neu', 'r', s.read, s.write), { status: 'already', key: 'r.1' });
-});
-t('fehlgeschlagenes Schreiben oder volle Plätze melden einen Fehler', () => {
-  assert.deepEqual(rescueRaw('x', 'r', mem({}, true).read, mem({}, true).write), { status: 'failed' });
-  const full: Record<string, string> = {};
-  for (let i = 0; i < RESCUE_SLOTS; i++) full[i ? `r.${i}` : 'r'] = `alt${i}`;
-  const s = mem(full);
-  assert.deepEqual(rescueRaw('x', 'r', s.read, s.write), { status: 'failed' });
-});
 t('Zeilenvergleich zeigt genau die geänderten Zeilen', () => {
   const d = diffLines('eins\nzwei\ndrei', 'eins\nzwei geändert\ndrei\nvier');
   assert.deepEqual(d, [
@@ -155,45 +129,6 @@ t('Kennungen: nur brauchbare und keine doppelten werden übernommen', () => {
   assert.equal(r.ok, true);
   if (r.ok) assert.deepEqual(r.ids, ['k1', null, null, null]);
 });
-t('Speicherformat enthält nur bekannte Felder und wird wieder angenommen', () => {
-  const raw = serializeStore([{ ...real('x'), tampered: true }]);
-  assert.deepEqual(Object.keys(JSON.parse(raw)[0]), ['id', 'at', 'hash', 'content']);
-  const r = checkVersions(JSON.parse(raw), now);
-  assert.equal(r.ok, true);
-  if (r.ok) { assert.equal(r.ids[0], 'a1'); assert.match(r.hashes[0]!, HASH_RE); }
-});
-
-// ---------- Zwei Tabs: Der spätere Schreiber darf den früheren nicht still überschreiben ----------
-t('Schreiben gelingt, wenn der Speicher unverändert ist, und wird zurückgelesen', () => {
-  const s = mem({ k: 'alt' });
-  assert.equal(commitRaw('k', 'alt', 'neu', s.read, s.write), 'saved');
-  assert.equal(s.m.get('k'), 'neu');
-  const empty = mem();
-  assert.equal(commitRaw('k', null, 'erste', empty.read, empty.write), 'saved');
-});
-t('zwei Tabs mit demselben Ausgangsstand: Der zweite bekommt einen Konflikt, der erste Stand bleibt', () => {
-  const s = mem({ k: '[]' });
-  const tabA = '[]', tabB = '[]';
-  assert.equal(commitRaw('k', tabA, '["A"]', s.read, s.write), 'saved');
-  assert.equal(commitRaw('k', tabB, '["B"]', s.read, s.write), 'conflict');
-  assert.equal(s.m.get('k'), '["A"]');
-});
-t('anderer Tab hat gelöscht oder neu angelegt: ebenfalls Konflikt', () => {
-  const gone = mem();
-  assert.equal(commitRaw('k', '["alt"]', '["neu"]', gone.read, gone.write), 'conflict');
-  const created = mem({ k: '["fremd"]' });
-  assert.equal(commitRaw('k', null, '["neu"]', created.read, created.write), 'conflict');
-  assert.equal(created.m.get('k'), '["fremd"]');
-});
-t('Speicher voll oder gesperrt: gescheitert, nichts verändert', () => {
-  const s = mem({ k: 'alt' }, true);
-  assert.equal(commitRaw('k', 'alt', 'neu', s.read, s.write), 'failed');
-  assert.equal(s.m.get('k'), 'alt');
-  // Schreiben meldet Erfolg, aber der Wert steht nicht da (z. B. abgeschnitten)
-  const lying = { read: () => 'alt' as string | null, write: () => true };
-  assert.equal(commitRaw('k', 'alt', 'neu', lying.read, lying.write), 'failed');
-});
-
 // ---------- Fuzzing: Beliebige Eingaben dürfen nie einen Fehler werfen oder die Grenzen umgehen ----------
 t('Fuzzing: 20 000 zufällige Eingaben, kein Fehler, Grenzen eingehalten', () => {
   let seed = 0x9e3779b9;
@@ -240,7 +175,7 @@ t('Fuzzing: 20 000 zufällige Eingaben, kein Fehler, Grenzen eingehalten', () =>
     assert.equal(new Set(known).size, known.length);
     // Angenommenes übersteht Speichern und erneutes Lesen unverändert
     const stored = r.versions.map((x, k) => ({ id: r.ids[k] ?? `n${k}`, at: x.at, hash: sha(x.content), content: x.content }));
-    const again = checkVersions(JSON.parse(serializeStore(stored)), now);
+    const again = checkVersions(JSON.parse(JSON.stringify(stored)), now);
     assert.equal(again.ok, true);
     if (again.ok) assert.deepEqual(again.versions, r.versions);
   }
