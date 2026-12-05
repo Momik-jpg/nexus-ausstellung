@@ -1,5 +1,51 @@
 # Veröffentlichungen
 
+## 5. Dezember 2026 · (19) Ascension, Etappe 1: Datenintegrität im Befund-Speicher, Budgets, Scans
+
+- **Stand:** Branch `ascension-1`, **nicht deployt**. Live bleibt `v2026.12.05.1`.
+- **Anlass:** adversariales Audit des Befund-Speichers (`src/exhibits/befund.ts`, `befund-store.ts`).
+
+### Bestätigte Fehler und Korrekturen
+
+| Nr. | Schwere | Fehler vorher | Jetzt | Regressionstest |
+|---|---|---|---|---|
+| 1 | hoch | Prüfsummen wurden nie verglichen. Beim Laden galt jede 64-stellige Hex-Angabe als gültig, beim Import wurde die Prüfsumme der Datei verworfen und still neu berechnet. Ein veränderter Inhalt fiel nirgends auf. | Laden: Prüfsumme wird nachgerechnet; passt sie nicht, bleibt sie stehen und die Version ist markiert. Import: Abweichungen werden mit Versionsnummer genannt und brauchen eine Bestätigung. | `verifyHashes` (4 Prüfungen), Browser: Speicher und Importdatei verändert |
+| 2 | hoch | Zwei Tabs: Der später sichernde Tab überschrieb den Bestand des anderen (verlorene Version). | Schreiben nur, wenn der Speicher noch dem zuletzt bekannten Stand entspricht (`commitRaw`, mit Zurücklesen); sonst wird der fremde Stand geladen und nichts überschrieben. Dazu `storage`-Ereignis und Web Locks, wo vorhanden. | `commitRaw` (4 Prüfungen), Browser: zwei Tabs, einmal mit unterdrücktem Ereignis |
+| 3 | mittel | Import ersetzte alle Versionen ohne Rückfrage und ohne Rückweg. | Rückfrage mit Anzahl; der vorige Bestand bleibt einen Schritt lang erhalten («Vorigen Bestand zurückholen»), auch nach «Alle löschen». | Browser |
+| 4 | mittel | Die 17. Version entfernte still die älteste. | Rückfrage mit Datum und Länge der betroffenen Version. | Browser |
+| 5 | niedrig | Eine beliebig lange Zeichenkette im Feld `hash` wäre mitgespeichert worden. | Angaben über 128 Zeichen gelten als unpassend und werden nicht übernommen. | Fuzzing |
+
+- **Fuzzing:** 20 000 zufällige Eingaben gegen `checkVersions` (auch über JSON, mit `__proto__`, überlangen Feldern,
+  ungültigen Zeiten, einzelnen Surrogaten): kein Fehler, Grenzen eingehalten, Angenommenes übersteht Speichern und
+  Lesen unverändert. 3000 zufällige Textpaare gegen den Zeilenvergleich. Fester Startwert, also wiederholbar.
+- **Im Browser geprüft** (Produktionsbuild, sichtbares Fenster, Iris Xe, Stufe Niedrig, ein Lauf): zwei Tabs sichern
+  nacheinander, beide Versionen bleiben; Tab mit veraltetem Stand und unterdrücktem Ereignis schreibt nicht;
+  veränderter Speicher zeigt «Bei 1 von 3 Versionen …»; veränderte Importdatei wird nach Ablehnen nicht übernommen und
+  nach Annehmen mit neuer Prüfsumme; Rückholen stellt die drei Versionen samt Markierung wieder her; 17. Version nach
+  Ablehnen unverändert 16, nach Annehmen ohne «Stand 1». Keine Konsolenmeldungen.
+
+### Sicherheit und Bauprüfung
+
+- **Abhängigkeiten:** `npm audit`: 0 bekannte Schwachstellen (5. Dezember 2026).
+- **Secrets:** `gitleaks` über alle 75 Commits: keine Funde. Im Arbeitsordner eine Fundstelle: `.env.local` mit einem
+  Vercel-OIDC-Token. Die Datei ist von Git ignoriert, nicht im Verlauf und wird live nicht ausgeliefert (404).
+- **HTML-Einschleusung:** im Quelltext kein `innerHTML`, `insertAdjacentHTML`, `outerHTML`, `document.write`, `eval`,
+  `new Function`.
+- **Neu:** `npm run audit` (Abhängigkeiten und Secrets). Läuft lokal; eine automatische Ausführung bei jedem Push gibt
+  es noch nicht.
+- **Bundle-Budgets** (`tests/bundle-budget.mjs`, Teil von `npm run build`): Einstieg 19,4 von 22 KB, Stile 7,4 von 8,5,
+  3D-Engine 234,7 von 262, Worker 0,5 von 1,5, HTML 6,7 von 7,5 (gzip). Jede neue Skript- oder Stildatei ohne Budget
+  bricht den Build ab. Vites Warnwert ist von 1200 auf 900 KB gesenkt und gilt nur noch für den einen bekannten 3D-Chunk.
+
+### Nicht geprüft oder offen
+
+- Zwei gleichzeitig schreibende Tabs im selben Augenblick: Ohne Web Locks bleibt ein sehr kurzes Fenster zwischen
+  Lesen und Schreiben; nicht nachgestellt.
+- Voller oder gesperrter Speicher im echten Browser (nur als Logiktest), Firefox, Safari, Handy.
+- Die übrigen Speicher (Countdown, Orbit-Rekord, Einstellungen) sind nicht geprüft.
+- Alle weiteren Phasen von «Ascension»: Browser-Tests im Repository, Zerlegung der grossen Dateien, Lifecycle-Verträge,
+  Technologiegraph, Gestaltung, die übrigen Räume, Kontextverlust, Messungen mit kaltem Cache, echte Geräte.
+
 ## 5. Dezember 2026 · (18) Teilstrecke Eingang und UMR: Führung, Transformationskette
 
 - **Release:** Tag `v2026.12.05.1` auf Commit `6760b73`.

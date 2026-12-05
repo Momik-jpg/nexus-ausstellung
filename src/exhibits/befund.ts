@@ -4,10 +4,12 @@ import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, contactShadow, damp, emissive, light, mesh, box, glowPlane } from './kit';
 import { button, el, group, list, note, row } from '../ui/controls';
 import { readString, write } from '../core/storage';
-import { checkVersions, diffLines, diffSummary, fitsExport, LIMITS, rescueRaw, serializeExport, utf8Bytes, type Version } from './befund-store';
+import { checkVersions, commitRaw, diffLines, diffSummary, fitsExport, LIMITS, rescueRaw, serializeExport, serializeStore, utf8Bytes, verifyHashes, type Checked, type Version } from './befund-store';
 
 const KEY = 'nexus.befund.versions';
 const RESCUE_KEY = 'nexus.befund.versions.rescue';
+/** Bestand vor dem letzten Import oder Löschen: ein Schritt zurück */
+const UNDO_KEY = 'nexus.befund.versions.undo';
 const MAX = LIMITS.versions;
 
 async function sha256(text: string): Promise<string> {
@@ -24,32 +26,32 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   let damagedRaw: string | null = null;
   /** Gesetzt, solange die beschädigte Fassung nirgends gesichert ist; Überschreiben braucht dann eine Bestätigung */
   let unrescued = false;
+  /** Was im Speicher steht, soweit diese Seite es gelesen oder selbst geschrieben hat (für den Abgleich vor dem Schreiben) */
+  let knownRaw: string | null = null;
   // Gespeicherte Daten mit demselben Validator prüfen wie Importe; Ungültiges zur Rettung aufbewahren statt löschen
-  {
+  const loadStore = () => {
     const raw = readString(KEY);
-    if (raw !== null) {
-      let parsed: unknown = null;
-      try { parsed = JSON.parse(raw); } catch { /* unten als ungültig behandelt */ }
-      const res = checkVersions(parsed);
-      if (res.ok) {
-        const stored = Array.isArray(parsed) ? (parsed as Partial<Version>[]) : [];
-        versions = res.versions.map((v, i) => ({
-          id: typeof stored[i]?.id === 'string' ? (stored[i].id as string) : crypto.randomUUID(),
-          at: v.at, content: v.content,
-          hash: typeof stored[i]?.hash === 'string' && /^[0-9a-f]{64}$/.test(stored[i].hash as string) ? (stored[i].hash as string) : ''
-        }));
-      } else {
-        damagedRaw = raw;
-        const r = rescueRaw(raw, RESCUE_KEY, readString, write);
-        if (r.status === 'failed') {
-          unrescued = true;
-          storageNote = `Gespeicherte Versionen waren ungültig (${res.error}). Eine Sicherungskopie im Browser war nicht möglich. Die Originaldaten bleiben unverändert, bis du sie herunterlädst oder beim Speichern ausdrücklich überschreibst.`;
-        } else {
-          storageNote = `Gespeicherte Versionen waren ungültig (${res.error}). Eine unveränderte Kopie ${r.status === 'saved' ? 'wurde' : 'liegt bereits'} unter «${r.key}» im Browser gesichert.`;
-        }
-      }
+    knownRaw = raw;
+    versions = []; damagedRaw = null; unrescued = false; storageNote = null;
+    if (raw === null) return;
+    let parsed: unknown = null;
+    try { parsed = JSON.parse(raw); } catch { /* unten als ungültig behandelt */ }
+    const res = checkVersions(parsed);
+    if (res.ok) {
+      // Die Prüfsumme bleibt vorerst, wie sie gespeichert ist; verifyLoaded() rechnet nach und vergleicht
+      versions = res.versions.map((v, i) => ({ id: res.ids[i] ?? crypto.randomUUID(), at: v.at, content: v.content, hash: res.hashes[i] ?? '' }));
+      return;
     }
-  }
+    damagedRaw = raw;
+    const r = rescueRaw(raw, RESCUE_KEY, readString, write);
+    if (r.status === 'failed') {
+      unrescued = true;
+      storageNote = `Gespeicherte Versionen waren ungültig (${res.error}). Eine Sicherungskopie im Browser war nicht möglich. Die Originaldaten bleiben unverändert, bis du sie herunterlädst oder beim Speichern ausdrücklich überschreibst.`;
+    } else {
+      storageNote = `Gespeicherte Versionen waren ungültig (${res.error}). Eine unveränderte Kopie ${r.status === 'saved' ? 'wurde' : 'liegt bereits'} unter «${r.key}» im Browser gesichert.`;
+    }
+  };
+  loadStore();
 
   // Archivregal: Stahlrahmen mit Glasschubladen
   const RX = 0, RZ = -6.6;
@@ -128,6 +130,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   let selected: string | null = versions.at(-1)?.id ?? null;
   let area: HTMLTextAreaElement | null = null;
   let listEl: HTMLOListElement | null = null;
+  let warnEl: HTMLElement | null = null;
   let stateEl: HTMLElement | null = null;
   let diffEl: HTMLElement | null = null;
   let diffHead: HTMLElement | null = null;
@@ -186,18 +189,60 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     });
   };
 
+  // Speicheroperationen dieser Seite laufen nacheinander; über Tabs hinweg sperrt Web Locks, wo der Browser es anbietet.
+  // Ohne Sperre schützt der Abgleich in commitRaw: Er lässt nur ein sehr kurzes Fenster zwischen Lesen und Schreiben.
+  let queue: Promise<unknown> = Promise.resolve();
+  const serial = <T>(fn: () => Promise<T>): Promise<T> => { const p = queue.then(fn, fn); queue = p.catch(() => undefined); return p; };
+  const locked = <T>(fn: () => T): Promise<T> => (navigator.locks ? navigator.locks.request(KEY, () => fn()) as Promise<T> : Promise.resolve(fn()));
+
+  /** Ein anderer Tab hat gespeichert: dessen Stand übernehmen, nichts überschreiben. Der Entwurf im Textfeld bleibt. */
+  const adoptForeign = () => {
+    loadStore();
+    selected = versions.at(-1)?.id ?? null;
+    durable = versions.length ? true : null;
+    sync();
+    void verifyLoaded();
+    env.toast('In einem anderen Tab wurden die Versionen geändert. Nichts wurde überschrieben; hier steht jetzt der gespeicherte Stand. Dein Entwurf ist unverändert.');
+  };
+  window.addEventListener('storage', (e) => { if ((e.key === KEY || e.key === null) && readString(KEY) !== knownRaw) adoptForeign(); });
+
   /**
-   * @returns true gespeichert, false nur für diese Sitzung, null abgebrochen (beschädigte Daten nicht überschreiben)
+   * @returns true gespeichert, false nur für diese Sitzung, null abgebrochen (beschädigte Daten nicht überschreiben),
+   * 'conflict' ein anderer Tab war schneller (dessen Stand ist jetzt geladen, nichts wurde geschrieben)
    */
-  const persist = (next: Version[]): boolean | null => {
+  const persist = async (next: Version[]): Promise<boolean | null | 'conflict'> => {
     if (unrescued) {
       if (!confirm('Die beschädigten Originaldaten sind noch nirgends gesichert und gehen beim Speichern verloren. Lade sie zuerst über «Beschädigte Daten herunterladen» herunter. Trotzdem überschreiben?')) return null;
       unrescued = false;
     }
-    return write(KEY, next);
+    const raw = serializeStore(next);
+    const res = await locked(() => commitRaw(KEY, knownRaw, raw, readString, write));
+    if (res === 'conflict') { adoptForeign(); return 'conflict'; }
+    if (res === 'saved') knownRaw = raw;
+    return res === 'saved';
   };
-  // Fehlende Prüfsummen (alte Daten) nachrechnen
-  void Promise.all(versions.map(async (v) => { if (!v.hash) v.hash = await sha256(v.content); })).then(() => sync());
+  /** Bestand vor einem Import oder dem Löschen aufbewahren (ein Schritt zurück) */
+  const keepUndo = () => { if (versions.length) write(UNDO_KEY, serializeStore(versions)); if (undoBtn) undoBtn.hidden = readString(UNDO_KEY) === null; };
+  let undoBtn: HTMLButtonElement | null = null;
+
+  /** Geprüfte Daten zu Versionen machen: Prüfsummen nachrechnen und mit denen aus den Daten vergleichen */
+  const build = async (res: Extract<Checked, { ok: true }>) => {
+    const actual = await Promise.all(res.versions.map((v) => sha256(v.content)));
+    const { mismatched } = verifyHashes(res.hashes, actual);
+    return { mismatched, actual, list: res.versions.map((v, i): Version => ({ id: res.ids[i] ?? crypto.randomUUID(), at: v.at, content: v.content, hash: actual[i] })) };
+  };
+  /**
+   * Geladene Versionen nachrechnen. Fehlt eine Prüfsumme (alte Daten), wird sie ergänzt. Passt sie nicht zum Inhalt,
+   * bleibt sie stehen und die Version wird markiert: Der Befund soll sichtbar bleiben, nicht still repariert werden.
+   */
+  const verifyLoaded = async () => {
+    const list = versions;
+    const actual = await Promise.all(list.map((v) => sha256(v.content)));
+    const { mismatched } = verifyHashes(list.map((v) => v.hash || null), actual);
+    list.forEach((v, i) => { if (mismatched.includes(i)) v.tampered = true; else v.hash = actual[i]; });
+    if (list === versions) sync();
+  };
+  void verifyLoaded();
   const sync = () => {
     plates.forEach((p, i) => {
       p.mesh.visible = i < versions.length;
@@ -206,6 +251,11 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     });
     drawPlaque(versions.find((v) => v.id === selected) ?? null);
     updateState();
+    if (warnEl) {
+      const bad = versions.filter((v) => v.tampered).length;
+      warnEl.hidden = bad === 0;
+      warnEl.textContent = bad ? `Bei ${bad} von ${versions.length} Versionen passt die gespeicherte Prüfsumme nicht zum Inhalt. Der Speicher wurde ausserhalb dieser Seite verändert oder ist beschädigt. Der Inhalt steht hier so, wie er gespeichert ist.` : '';
+    }
     if (!listEl) return;
     listEl.replaceChildren();
     if (!versions.length) {
@@ -216,6 +266,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
       const idx = versions.indexOf(v) + 1;
       const li = el('li', 'item' + (v.id === selected ? ' is-active' : ''));
       const info = el('span', '', `v${idx} · ${new Date(v.at).toLocaleTimeString('de-CH')} · ${v.hash.slice(0, 8)} · ${v.content.length} Zeichen`);
+      if (v.tampered) { const w = el('strong', 'item-warn', ' · Prüfsumme passt nicht zum Inhalt'); info.append(w); }
       const compare = el('button', 'link-btn', 'Vergleichen');
       compare.type = 'button';
       compare.setAttribute('aria-label', `Entwurf mit Version ${idx} vergleichen`);
@@ -246,11 +297,17 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     if (utf8Bytes(content) > LIMITS.contentBytes) { env.toast(`Zu gross: höchstens ${LIMITS.contentBytes / 1024} KiB pro Version.`); return; }
     const hash = await sha256(content);
     if (versions.at(-1)?.hash === hash) { env.toast('Keine Änderung seit der letzten Version'); return; }
-    const next = [...versions, { id: crypto.randomUUID(), at: Date.now(), hash, content }];
-    if (next.length > MAX) next.shift();
+    const next: Version[] = [...versions, { id: crypto.randomUUID(), at: Date.now(), hash, content }];
+    if (next.length > MAX) {
+      // Die älteste Version nie still entfernen
+      const old = next[0];
+      if (!confirm(`Es sind schon ${MAX} Versionen gesichert. Für die neue wird die älteste entfernt (v1 vom ${new Date(old.at).toLocaleString('de-CH')}, ${old.content.length} Zeichen). Exportiere vorher, wenn du sie behalten willst. Älteste entfernen und sichern?`)) return;
+      next.shift();
+    }
     // Jeder Bestand muss als Export wieder importierbar bleiben
     if (!fitsExport(next)) { env.toast('Nicht gesichert: Der Gesamtbestand würde das Export-Limit von 1 MiB überschreiten.'); return; }
-    const stored = persist(next);
+    const stored = await persist(next);
+    if (stored === 'conflict') return;
     if (stored === null) { env.toast('Nicht gesichert. Bestehende Daten bleiben unverändert.'); return; }
     durable = stored;
     versions = next;
@@ -289,7 +346,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
       g.append(area, stateEl);
       area.addEventListener('input', updateState);
       const r = row(host);
-      button(r, 'Version sichern', () => { void saveVersion(); }, 'primary');
+      button(r, 'Version sichern', () => { void serial(saveVersion); }, 'primary');
       button(r, 'Beispieltext laden', () => {
         // Das Beispiel landet nur im Entwurf; gesicherte Versionen und eigene Texte bleiben unberührt
         const cur = versions.find((x) => x.id === selected);
@@ -299,13 +356,16 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
         area!.dispatchEvent(new Event('input'));
         env.toast('Beispieltext im Entwurf. Gesichert wird erst mit «Version sichern».');
       });
-      button(r, 'Alle löschen', () => {
-        if (!confirm('Alle lokal gespeicherten Versionen löschen? Das kann nicht rückgängig gemacht werden.')) return;
-        const stored = persist([]);
-        if (stored === null) return;
+      button(r, 'Alle löschen', () => void serial(async () => {
+        if (!versions.length) { env.toast('Es sind keine Versionen gesichert.'); return; }
+        if (!confirm(`Alle ${versions.length} lokal gespeicherten Versionen löschen? Der Bestand lässt sich danach einmal über «Vorigen Bestand zurückholen» wiederherstellen.`)) return;
+        const before = versions;
+        const stored = await persist([]);
+        if (stored === 'conflict' || stored === null) return;
+        versions = before; keepUndo();
         if (!stored) env.toast('Löschen konnte nicht gespeichert werden; nach dem Neuladen sind die Versionen wieder da.');
         versions = []; selected = null; durable = null; sync();
-      });
+      }));
       const size = el('p', 'tiny');
       const updateSize = () => { size.textContent = `${(utf8Bytes(area!.value) / 1024).toFixed(1)} von ${LIMITS.contentBytes / 1024} KiB · höchstens ${MAX} Versionen`; };
       area.addEventListener('input', updateSize);
@@ -319,7 +379,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       });
       const file = el('input'); file.type = 'file'; file.accept = 'application/json,.json'; file.hidden = true;
-      file.addEventListener('change', async () => {
+      file.addEventListener('change', () => void serial(async () => {
         const f = file.files?.[0];
         file.value = '';
         if (!f) return;
@@ -329,28 +389,65 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
         try { parsed = JSON.parse(await f.text()); } catch { env.toast('Die Datei ist kein gültiges JSON. Bestehende Versionen bleiben unverändert.'); return; }
         const res = checkVersions(parsed);
         if (!res.ok) { env.toast(`${res.error} Bestehende Versionen bleiben unverändert.`); return; }
-        // Erst den vollständigen neuen Bestand vorbereiten; Prüfsummen neu berechnen, statt der Datei zu glauben
-        const next: Version[] = [];
-        for (const v of res.versions) next.push({ id: crypto.randomUUID(), at: v.at, content: v.content, hash: await sha256(v.content) });
+        // Erst den vollständigen neuen Bestand vorbereiten und die Prüfsummen der Datei gegen den Inhalt prüfen
+        const { list: next, mismatched } = await build(res);
+        if (mismatched.length) {
+          const which = mismatched.map((k) => k + 1).join(', ');
+          if (!confirm(`Bei ${mismatched.length} von ${next.length} Versionen passt der Inhalt nicht zur Prüfsumme in der Datei (Version ${which}). Die Datei wurde nach dem Export verändert oder ist beschädigt. Trotzdem importieren? Die Prüfsummen werden dann aus dem jetzigen Inhalt neu berechnet.`)) {
+            env.toast('Nicht importiert: Inhalt und Prüfsumme passen nicht zusammen. Bestehende Versionen bleiben unverändert.');
+            return;
+          }
+        }
         // Der übernommene Bestand muss als eigener Export wieder importierbar sein (Prüfsummen und Hülle machen ihn grösser)
         if (!fitsExport(next)) { env.toast('Nicht importiert: Mit Prüfsummen würde der Bestand das Export-Limit von 1 MiB überschreiten. Bestehende Versionen bleiben unverändert.'); return; }
-        const stored = persist(next);
+        // Ein Import ersetzt den Bestand: nie ohne Rückfrage, und der alte Bestand bleibt einen Schritt lang erhalten
+        if (versions.length && !confirm(`Der Import ersetzt deine ${versions.length} gesicherten Versionen durch ${next.length} aus der Datei. Der bisherige Bestand lässt sich danach einmal über «Vorigen Bestand zurückholen» wiederherstellen. Fortfahren?`)) return;
+        const before = versions;
+        const stored = await persist(next);
+        if (stored === 'conflict') return;
         if (stored === null) { env.toast('Nicht importiert. Bestehende Daten bleiben unverändert.'); return; }
+        versions = before; keepUndo();
         durable = next.length ? stored : null;
         versions = next;
         selected = versions.at(-1)?.id ?? null;
         if (area) { area.value = versions.at(-1)?.content ?? ''; area.dispatchEvent(new Event('input')); }
         sync();
         env.toast(stored ? `${versions.length} Versionen importiert` : `${versions.length} Versionen nur für diese Sitzung übernommen: dauerhaftes Speichern ist hier nicht möglich.`);
-      });
+      }));
       button(io, 'Importieren', () => file.click());
       io.append(file);
+      undoBtn = button(row(host), 'Vorigen Bestand zurückholen', () => void serial(async () => {
+        const raw = readString(UNDO_KEY);
+        let parsed: unknown = null;
+        try { parsed = raw === null ? null : JSON.parse(raw); } catch { /* unten gemeldet */ }
+        const res = checkVersions(parsed);
+        if (raw === null || !res.ok) { env.toast('Der aufbewahrte Bestand ist nicht lesbar. Nichts wurde verändert.'); return; }
+        if (versions.length && !confirm(`Den Bestand von vor dem letzten Import oder Löschen zurückholen (${res.versions.length} Versionen)? Der jetzige Bestand (${versions.length} Versionen) wird dafür aufbewahrt und lässt sich genauso zurückholen.`)) return;
+        const { list: next, mismatched } = await build(res);
+        // Abweichungen nicht still reparieren: gespeicherte Prüfsumme behalten und markieren
+        for (const k of mismatched) { next[k].hash = res.hashes[k] ?? ''; next[k].tampered = true; }
+        const before = versions;
+        const stored = await persist(next);
+        if (stored === 'conflict' || stored === null) return;
+        if (before.length) write(UNDO_KEY, serializeStore(before)); else { try { localStorage.removeItem(UNDO_KEY); } catch { /* ohne Speicher gibt es nichts zu entfernen */ } }
+        undoBtn!.hidden = readString(UNDO_KEY) === null;
+        durable = next.length ? stored : null;
+        versions = next;
+        selected = versions.at(-1)?.id ?? null;
+        sync();
+        env.toast(`${next.length} Versionen zurückgeholt.`);
+      }));
+      undoBtn.hidden = readString(UNDO_KEY) === null;
       const cg = group(host, 'Vergleich');
       diffHead = cg.querySelector('.ctl-label');
       diffEl = el('div', 'diff');
       diffEl.setAttribute('aria-label', 'Unterschiede zwischen gewählter Version und Entwurf');
       cg.append(diffEl);
-      group(host, 'Gesicherte Versionen');
+      const vg = group(host, 'Gesicherte Versionen');
+      warnEl = el('p', 'ctl-warn');
+      warnEl.setAttribute('role', 'status');
+      warnEl.hidden = true;
+      vg.append(warnEl);
       listEl = list(host, 'ctl-items');
       if (storageNote) note(host, storageNote);
       if (damagedRaw !== null) {

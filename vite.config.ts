@@ -59,6 +59,8 @@ export default defineConfig({
   preview: { port: 5182, strictPort: true, headers: security.headers },
   build: {
     target: 'es2022',
-    chunkSizeWarningLimit: 1200
+    // Der 3D-Chunk enthält Three.js und ist absichtlich gross; sein hartes Budget (gzip) prüft tests/bundle-budget.mjs.
+    // Dieser Wert schaltet nur Vites allgemeine Warnung für genau diese eine bekannte Datei stumm.
+    chunkSizeWarningLimit: 900
   }
 });

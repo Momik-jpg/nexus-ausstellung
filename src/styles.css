@@ -600,3 +600,8 @@ html.reduce-motion { scroll-behavior: auto; }
 @media (min-width: 761px) { #ui.in-room .guide { left: calc((100% - 440px) / 2); } }
 @media (any-pointer: coarse) { .guide .btn { min-height: 44px; } }
 .reduce-motion .guide-fill { transition: none !important; transform: scaleX(1) !important; opacity: 0.5; }
+
+/* Befund: Hinweis auf Versionen, deren Prüfsumme nicht zum Inhalt passt */
+.ctl-warn { margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--signal); border-radius: var(--r); font-size: 13px; line-height: 1.5; color: var(--ink); background: var(--signal-dim); }
+.ctl-warn[hidden] { display: none; }
+.item-warn { color: var(--signal); font-weight: 600; }

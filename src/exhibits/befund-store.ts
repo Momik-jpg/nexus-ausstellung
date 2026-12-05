@@ -1,7 +1,14 @@
 // Datengrenzen des Versionstresors (Befund-Demo). Reine Funktionen ohne DOM, damit sie testbar sind.
 // Derselbe Validator gilt für gespeicherte und importierte Daten.
 
-export interface Version { id: string; at: number; hash: string; content: string }
+export interface Version {
+  id: string; at: number; hash: string; content: string;
+  /** Die gespeicherte Prüfsumme passt nicht zum Inhalt: Er wurde ausserhalb der App verändert oder ist beschädigt */
+  tampered?: boolean;
+}
+
+/** SHA-256 als 64 Hex-Zeichen in Kleinbuchstaben */
+export const HASH_RE = /^[0-9a-f]{64}$/;
 
 export const LIMITS = {
   /** Grösste Importdatei; wird vor dem Einlesen geprüft */
@@ -38,7 +45,15 @@ export function serializeExport(versions: Version[], now = new Date()): string {
   return JSON.stringify(file, null, 2);
 }
 
-export type Checked = { ok: true; versions: { at: number; content: string }[] } | { ok: false; error: string };
+export type Checked =
+  | {
+    ok: true; versions: { at: number; content: string }[];
+    /** Prüfsummen, wie sie in den Daten stehen (ungeprüft); null, wo keine Zeichenkette steht */
+    hashes: (string | null)[];
+    /** Kennungen aus den Daten; null, wo keine brauchbare steht */
+    ids: (string | null)[];
+  }
+  | { ok: false; error: string };
 
 /**
  * Prüft beliebige Daten (aus Datei oder Speicher) und übernimmt nur bekannte Felder in neue Objekte.
@@ -59,6 +74,7 @@ export function checkVersions(data: unknown, now = Date.now()): Checked {
   if (!Array.isArray(list)) return { ok: false, error: 'Die Datei enthält keine Versionsliste.' };
   if (list.length > LIMITS.versions) return { ok: false, error: `Zu viele Versionen (${list.length}); erlaubt sind höchstens ${LIMITS.versions}.` };
   const out: { at: number; content: string }[] = [];
+  const hashes: (string | null)[] = [], ids: (string | null)[] = [];
   for (let i = 0; i < list.length; i++) {
     const v = list[i] as Record<string, unknown> | null;
     if (!v || typeof v !== 'object') return { ok: false, error: `Version ${i + 1} ist kein Objekt.` };
@@ -67,13 +83,54 @@ export function checkVersions(data: unknown, now = Date.now()): Checked {
     if (typeof content !== 'string') return { ok: false, error: `Version ${i + 1} hat keinen Textinhalt.` };
     if (utf8Bytes(content) > LIMITS.contentBytes) return { ok: false, error: `Version ${i + 1} ist grösser als ${LIMITS.contentBytes / 1024} KiB.` };
     out.push({ at, content });
+    // Überlange Angaben sind keine Prüfsumme: als unpassend merken, aber nicht mitschleppen
+    hashes.push(typeof v.hash === 'string' ? (v.hash.length <= 128 ? v.hash : '?') : null);
+    ids.push(typeof v.id === 'string' && /^[0-9a-zA-Z-]{1,64}$/.test(v.id) && !ids.includes(v.id) ? v.id : null);
   }
-  return { ok: true, versions: out };
+  return { ok: true, versions: out, hashes, ids };
 }
 
 /** Ob dieser Bestand als Exportdatei unter dem eigenen Importlimit bleibt. Vor jeder Übernahme prüfen, nicht erst beim Export. */
 export function fitsExport(versions: Version[], now = new Date()): boolean {
   return utf8Bytes(serializeExport(versions, now)) <= LIMITS.fileBytes;
+}
+
+/**
+ * Vergleicht die Prüfsummen aus den Daten mit den nachgerechneten.
+ * `mismatched`: Eine Prüfsumme steht da, passt aber nicht zum Inhalt (auch: ist keine gültige SHA-256-Angabe).
+ * `missing`: Es steht keine da (alte Daten); das ist kein Hinweis auf eine Veränderung.
+ */
+export function verifyHashes(claimed: readonly (string | null)[], actual: readonly string[]): { mismatched: number[]; missing: number[] } {
+  const mismatched: number[] = [], missing: number[] = [];
+  actual.forEach((h, i) => {
+    const c = claimed[i] ?? null;
+    if (c === null || c === '') missing.push(i);
+    else if (c.toLowerCase() !== h) mismatched.push(i);
+  });
+  return { mismatched, missing };
+}
+
+/** So liegt der Bestand im Browser-Speicher: nur bekannte Felder, in fester Reihenfolge */
+export function serializeStore(versions: readonly Version[]): string {
+  return JSON.stringify(versions.map((v) => ({ id: v.id, at: v.at, hash: v.hash, content: v.content })));
+}
+
+export type CommitResult = 'saved' | 'conflict' | 'failed';
+/**
+ * Schreibt nur, wenn im Speicher noch steht, was diese Seite zuletzt gelesen oder geschrieben hat.
+ * Sonst hat ein anderer Tab inzwischen gespeichert: `conflict`, und nichts wird überschrieben.
+ * Das Schreiben wird durch Zurücklesen geprüft.
+ */
+export function commitRaw(
+  key: string,
+  expected: string | null,
+  next: string,
+  read: (key: string) => string | null,
+  write: (key: string, value: string) => boolean
+): CommitResult {
+  if (read(key) !== expected) return 'conflict';
+  if (!write(key, next)) return 'failed';
+  return read(key) === next ? 'saved' : 'failed';
 }
 
 export type RescueResult = { status: 'saved' | 'already'; key: string } | { status: 'failed' };
