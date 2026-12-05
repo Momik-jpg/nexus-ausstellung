@@ -2,9 +2,15 @@
 
 ## 5. Dezember 2026 · (17) Messmethode berichtigt, Pflanzen und Räume in der Ladephase
 
-- **Quellstand:** Commit dieses Eintrags auf `main`.
-- **Deployment vom 4. Dezember:** `https://nexus-jdvtg6cxd-momik.vercel.app` (Commit `22a0446`, Eintrag 16) ist live unter
-  `https://nexus-sigma-beige.vercel.app`. Der Stand dieses Eintrags ist **nicht** deployt.
+- **Release:** Tag `v2026.12.05` auf Commit `5e5f71c`.
+- **Deployment:** `https://nexus-mrn2chwfe-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`,
+  freigegeben von Andrin am 5. Dezember 2026. Zwei Versuche davor blockierte Vercel (`TEAM_ACCESS_REQUIRED`: Commit-Autor
+  ohne Zugriff aufs Team; `nexus-obz4jg3ye`, `nexus-oj15vjvn4`). Nachdem Andrin die Autor-E-Mail im Vercel-Konto ergänzt
+  hatte, ging derselbe Commit durch.
+- **Rückweg:** `npx vercel@latest rollback nexus-jdvtg6cxd-momik.vercel.app --scope momik` (Commit `22a0446`). Nicht ausgeführt.
+- **Live geprüft** (Iris Xe, 1440 × 900, sichtbares Fenster, sofort losgegangen, je ein Lauf): gleicher Asset-Name wie
+  der lokale Build; Niedrig längstes Bild 85 ms, Hoch 189 ms, Ultra 199 ms, auf keiner Stufe ein Bild über 200 ms;
+  Ladezeit 6,4 / 7,6 / 8,5 s. Neun Direktlinks funktionieren, keine Konsolenmeldungen.
 
 ### Messmethode berichtigt
 
