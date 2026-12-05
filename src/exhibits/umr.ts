@@ -4,6 +4,7 @@ import type { Exhibit, ExhibitEnv } from './types';
 import { damp, emissive, light, mesh, plinth, box } from './kit';
 import { button, el, note, readouts, row, segmented, slider } from '../ui/controls';
 import { buildRig, loadBedrock, type BedrockRig } from './bedrock';
+import { chainOf, chainRotation, chainVerdict } from './chain';
 
 function pixelTexture(seed: number, palette: string[]): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -205,6 +206,11 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   let headYaw = 0;
   let tour = -1;
   let pendingPoint = -1;
+  // Transformationskette des gewählten Knochens: Weg von der Wurzel, Ruhedrehungen und Elternknochen aller Knochen
+  let chain: number[] = [];
+  let chainJoints = new Set<THREE.Object3D>();
+  let restQ: THREE.Quaternion[] = [];
+  let parentOf: number[] = [];
   const collapsed = new Set<number>();
   const tmp = new THREE.Vector3();
 
@@ -212,6 +218,8 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   loadBedrock(`${modelDir}silverfish_v07.geo.json`, `${modelDir}silverfish_v06.png`, `${modelDir}silverfish_v08.animation.json`)
     .then((r) => {
       real = r;
+      restQ = r.bones.map((b) => new THREE.Quaternion().setFromEuler(b.restRot));
+      parentOf = r.bones.map((b) => b.parent?.index ?? -1);
       // Auf den Drehteller einpassen: im Spiel knapp einen Block lang, hier vergrössert
       const holder = new THREE.Group();
       holder.add(r.root);
@@ -220,8 +228,9 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       const k = 2.3 / Math.max(size.x, size.z);
       holder.scale.setScalar(k);
       holder.position.y = 0.065 - bb.min.y * k;
+      // Erst einblenden, wenn die Shader des Modells übersetzt sind; so lange bleibt der Würfel-Nachbau stehen
+      holder.visible = false;
       turntable.add(holder);
-      rig.visible = false;
 
       // Jede Darstellung hat ihr eigenes Material. Ein Wechsel der Ansicht oder der Auswahl weist nur zu
       // und erzeugt weder Materialien noch Shader.
@@ -255,7 +264,9 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       for (const m of [looks.solid, looks.xray, jointMat]) { const w = new THREE.Mesh(dot, m); w.receiveShadow = true; warm.add(w); }
       warm.add(new THREE.LineSegments(dot, boneMat));
       warm.position.y = -0.2;
+      warm.visible = false;
       turntable.add(warm);
+      void Promise.all([env.prepare(holder), env.prepare(warm)]).then(() => { holder.visible = true; warm.visible = true; rig.visible = false; });
 
       setSkeleton(r.bones.map((b) => b.group), r.bones.filter((b) => b.parent).map((b) => [b.parent!.group, b.group] as [THREE.Object3D, THREE.Object3D]), 0.03);
       r.play(anim);
@@ -274,6 +285,7 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
     animSeg?: { set(v: Anim): void }; viewSeg?: { set(v: View): void }; spinSeg?: { set(v: 'on' | 'off'): void };
     explode?: HTMLInputElement; compareSel?: HTMLSelectElement; compareNote?: HTMLElement;
     rows?: HTMLElement[]; boneTitle?: HTMLElement; bone?: (key: string, value: string) => void;
+    chainList?: HTMLOListElement; chainVals?: HTMLElement[]; chainSum?: HTMLElement;
     tourTitle?: HTMLElement; tourText?: HTMLElement; tourPrev?: HTMLButtonElement; tourNext?: HTMLButtonElement;
   }
   let ui: Ui | null = null;
@@ -323,6 +335,8 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   }
   function selectBone(i: number) {
     selectedBone = i;
+    chain = real && i >= 0 ? chainOf(parentOf, i) : [];
+    chainJoints = new Set(chain.map((k) => real!.bones[k].group));
     axes.removeFromParent();
     axes.visible = i >= 0;
     if (real && i >= 0) {
@@ -330,7 +344,7 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       // Den Weg zum Knochen im Baum aufklappen
       for (let p = real.bones[i].parent; p; p = p.parent) collapsed.delete(p.index);
     }
-    applyView(); refreshTree(); refreshBone(); refreshMarks();
+    applyView(); refreshTree(); refreshBone(); refreshMarks(); refreshChain();
   }
   function setCompare(c: Compare) {
     if (!real || !ghost) return;
@@ -385,6 +399,11 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       apply: () => { setCompare('off'); setExplode(0); setView('material'); setAnim('walk'); setPaused(true); real!.seek(0.2); selectBone(boneIndex('leg_1_1')); setSpin(false); }
     },
     {
+      key: 'chain', title: 'Kette',
+      text: () => 'Wo ein Knochen im Modell steht, ergibt sich aus der Kette seiner Vorfahren: Die Drehungen werden von der Wurzel her der Reihe nach angewendet. Gewählt ist der Unterschenkel tibia_1_1 in einem Bild aus «Laufen»; die orange Linie zeigt seinen Weg von der Wurzel. Unter «Transformationskette» steht, um wie viel Grad jeder Knochen auf diesem Weg gerade von seiner Ruhelage abweicht und was daraus für den Unterschenkel folgt: wie viel er erbt und was seine eigene Drehung daran ändert.',
+      apply: () => { setCompare('off'); setExplode(0); setAnim('walk'); setPaused(true); real!.seek(widestFrame(boneIndex('leg_1_1'))); setView('bones'); selectBone(boneIndex('tibia_1_1')); setSpin(false); }
+    },
+    {
       key: 'keys', title: 'Schlüsselbilder',
       text: () => {
         const c = real!.info('walk')!;
@@ -409,8 +428,8 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
     const u = live();
     if (!u?.tourTitle || !real) return;
     const on = tour >= 0;
-    u.tourTitle.textContent = on ? `Schritt ${tour + 1} von ${TOUR.length}: ${TOUR[tour].title}` : 'In fünf Schritten durch das Modell';
-    u.tourText!.textContent = on ? TOUR[tour].text() : 'Würfel, Knochen, Drehpunkt, Schlüsselbilder, Vergleich: Jeder Schritt stellt den Inspektor so ein, dass du siehst, wovon der Text spricht. Du kannst jederzeit selbst weiterdrehen.';
+    u.tourTitle.textContent = on ? `Schritt ${tour + 1} von ${TOUR.length}: ${TOUR[tour].title}` : 'In sechs Schritten durch das Modell';
+    u.tourText!.textContent = on ? TOUR[tour].text() : 'Würfel, Knochen, Drehpunkt, Kette, Schlüsselbilder, Vergleich: Jeder Schritt stellt den Inspektor so ein, dass du siehst, wovon der Text spricht. Du kannst jederzeit selbst weiterdrehen.';
     u.tourPrev!.hidden = !on;
     u.tourPrev!.disabled = tour <= 0;
     u.tourNext!.textContent = !on ? 'Erklärung starten' : tour === TOUR.length - 1 ? 'Beenden' : 'Weiter';
@@ -489,6 +508,39 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
     u.bone('pos', vec(p.position, 2));
     if (ghost && compare !== 'off') { const g = ghost.pose(selectedBone); u.bone('diff', vec(p.rotation.map((v, i) => v - g.rotation[i]))); }
     else u.bone('diff', 'kein Vergleich');
+    refreshChainLive();
+  }
+  /** Glieder der Kette neu aufbauen (nach einer Auswahl) */
+  function refreshChain() {
+    const u = live();
+    if (!real || !u?.chainList) return;
+    u.chainVals = [];
+    u.chainList.replaceChildren(...chain.map((i, n) => {
+      const li = el('li', 'chain-row');
+      li.style.setProperty('--n', String(n));
+      const name = el('button', 'link-btn chain-name', real!.bones[i].name);
+      name.type = 'button';
+      if (n === chain.length - 1) name.setAttribute('aria-current', 'true');
+      else name.addEventListener('click', () => { selectBone(i); live()?.chainList?.querySelector<HTMLElement>('[aria-current]')?.focus(); });
+      const val = el('span', 'chain-val');
+      li.append(name, val);
+      u.chainVals!.push(val);
+      return li;
+    }));
+    u.chainList.hidden = !chain.length;
+    refreshChainLive();
+  }
+  /** Winkel der Kette für das aktuelle Bild */
+  function refreshChainLive() {
+    const u = live();
+    if (!real || !u?.chainSum || !u.chainVals) return;
+    if (!chain.length) { u.chainSum.textContent = 'Wähle einen Knochen: Dann steht hier sein Weg von der Wurzel und um wie viel Grad jeder Knochen auf diesem Weg gerade von seiner Ruhelage abweicht.'; return; }
+    const r = chainRotation(chain.map((i) => ({ rest: restQ[i], now: real!.bones[i].group.quaternion })));
+    r.own.forEach((a, n) => { const v = u.chainVals![n]; if (v) v.textContent = `${a.toFixed(1)}°`; });
+    const name = real.bones[selectedBone].name;
+    u.chainSum.textContent = chain.length === 1
+      ? `${name} ist eine Wurzel: Er hat keinen Elternknochen und erbt nichts. Er steht ${r.total.toFixed(1)}° anders als in der Bindepose.`
+      : `${name} steht ${r.total.toFixed(1)}° anders im Modell als in der Bindepose. Bliebe er selbst in Ruhe, wären es ${r.inherited.toFixed(1)}°: So viel erbt er von den ${chain.length - 1} Knochen über ihm. ${chainVerdict(r.total, r.inherited, r.own[r.own.length - 1])}`;
   }
 
   const exhibit: Exhibit = {
@@ -740,6 +792,13 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
     ]);
     bi.append(el('p', 'tiny', 'Drehpunkt und Ruhedrehung stehen so in der Geometriedatei. «Jetzt» ist, was die Animation in diesem Bild dazugibt.'));
 
+    // --- Transformationskette
+    const ch = section(wrap, 'Transformationskette', 'Wurzel zuerst');
+    u.chainList = el('ol', 'chain');
+    u.chainList.setAttribute('aria-label', 'Knochen von der Wurzel bis zum gewählten Knochen, mit dem Winkel zur eigenen Ruhelage');
+    u.chainSum = el('p', 'tiny');
+    ch.append(u.chainList, u.chainSum, el('p', 'tiny', 'Je Knochen: Winkel zwischen seiner Ruhedrehung und seiner Drehung in diesem Bild. Die Winkel lassen sich nicht einfach zusammenzählen, weil die Achsen verschieden sind; die Angabe darüber ist aus den Drehungen selbst gerechnet.'));
+
     // --- Modell
     const mi = section(wrap, 'Modell', 'beim Laden gezählt');
     const levels = Math.max(...r.bones.map((b) => b.depth)) + 1;
@@ -767,7 +826,7 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
 
     building = true;
     setCompare(compare);
-    refreshTour(); refreshTree(); refreshBone(); refreshMarks(); syncTimeline();
+    refreshTour(); refreshTree(); refreshBone(); refreshMarks(); refreshChain(); syncTimeline();
     building = false;
   }
 
@@ -788,7 +847,8 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       b.getWorldPosition(va); turntable.worldToLocal(va);
       arr.set([tmp.x, tmp.y, tmp.z, va.x, va.y, va.z], i * 6);
       // Verbindungen des gewählten Knochens zu Eltern und Kindern in der Akzentfarbe
-      if (chosen && (a === chosen || b === chosen)) { sel.set([tmp.x, tmp.y, tmp.z, va.x, va.y, va.z], n * 6); n++; }
+      // und der ganze Weg von der Wurzel bis zu ihm
+      if (chosen && (a === chosen || chainJoints.has(b))) { sel.set([tmp.x, tmp.y, tmp.z, va.x, va.y, va.z], n * 6); n++; }
     });
     lineGeo.attributes.position.needsUpdate = true;
     selGeo.attributes.position.needsUpdate = true;

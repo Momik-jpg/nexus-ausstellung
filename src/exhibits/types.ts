@@ -13,6 +13,12 @@ export interface ExhibitEnv {
   /** Setzt die Kamera im aktiven Raum auf die Ausgangsansicht zurück */
   resetView: () => void;
   /**
+   * Übersetzt die Shader eines nachträglich geladenen Teils im Hintergrund und reiht seine Texturen zum Hochladen ein.
+   * Das Teil erst danach einblenden: Sonst übersetzt der Treiber blockierend in dem Bild, in dem es zum ersten Mal erscheint
+   * (gemessen am UMR-Modell auf Stufe Hoch: drei Programme zu je rund 0,8 s).
+   */
+  prepare: (object: THREE.Object3D) => Promise<void>;
+  /**
    * Fester Lichtsatz der Szene. Räume legen keine eigenen Lichter an: Jedes Licht, das dazukommt, wegfällt oder
    * seine Schatten umschaltet, zwingt three.js, die Shader aller beleuchteten Materialien neu zu übersetzen
    * (gemessen: 82 Programme, rund 54 s Blockade beim Gang durch die Halle). Die Lichter hängen direkt in der Szene

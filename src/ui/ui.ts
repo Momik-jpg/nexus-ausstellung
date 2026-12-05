@@ -14,6 +14,10 @@ export type QualityChoice = QualityMode | 'lite';
 
 export interface UIHandlers {
   enter(): void;
+  /** Führung: nacheinander durch alle Räume */
+  guide(): void;
+  guideNext(): void;
+  guideStop(): void;
   goTo(index: number): void;
   back(): void;
   quality(mode: QualityChoice): void;
@@ -55,6 +59,11 @@ export interface TechInfo {
 export class UI {
   readonly root: HTMLElement;
   private intro: HTMLElement;
+  private guideBtn!: HTMLButtonElement;
+  private guideBar!: HTMLElement;
+  private guideText!: HTMLElement;
+  private guideFill!: HTMLElement;
+  private guideNextBtn!: HTMLButtonElement;
   private bootlog: HTMLOListElement;
   private bootStep: { li: HTMLElement; t0: number } | null = null;
   private crumb: HTMLElement;
@@ -104,7 +113,12 @@ export class UI {
     const liteBtn = el('button', 'btn btn-ghost btn-large', 'Projekte als Liste ansehen');
     liteBtn.type = 'button';
     liteBtn.addEventListener('click', () => h.lite());
-    actions.append(this.enterBtn, liteBtn);
+    this.guideBtn = el('button', 'btn btn-ghost btn-large', 'Führung, rund 2½ Minuten');
+    this.guideBtn.type = 'button';
+    this.guideBtn.disabled = true;
+    this.guideBtn.title = 'Die Kamera geht von selbst durch alle Räume. Jede Eingabe übergibt dir die Steuerung.';
+    this.guideBtn.addEventListener('click', () => h.guide());
+    actions.append(this.enterBtn, this.guideBtn, liteBtn);
     const introInner = el('div', 'intro-inner');
     introInner.append(id, word, sub, actions, facts);
     // Startprotokoll: echte Ladeschritte mit gemessener Dauer
@@ -208,7 +222,26 @@ export class UI {
     this.notice = el('div', 'notice');
     this.notice.setAttribute('role', 'alert');
     this.notice.hidden = true;
-    this.chrome.append(top, this.rail, this.title, this.panel, this.passing, this.hint, this.toastEl);
+    // Führung: Leiste mit Stand, «Weiter» und «Beenden»
+    this.guideBar = el('div', 'guide');
+    this.guideBar.setAttribute('role', 'group');
+    this.guideBar.setAttribute('aria-label', 'Führung');
+    this.guideBar.hidden = true;
+    this.guideText = el('p', 'guide-now');
+    this.guideText.setAttribute('aria-live', 'polite');
+    const guideTrack = el('div', 'guide-track');
+    guideTrack.setAttribute('aria-hidden', 'true');
+    this.guideFill = el('div', 'guide-fill');
+    guideTrack.append(this.guideFill);
+    this.guideNextBtn = el('button', 'btn btn-ghost', 'Weiter');
+    this.guideNextBtn.type = 'button';
+    this.guideNextBtn.addEventListener('click', () => h.guideNext());
+    const guideEnd = el('button', 'btn btn-ghost', 'Beenden');
+    guideEnd.type = 'button';
+    guideEnd.setAttribute('aria-label', 'Führung beenden');
+    guideEnd.addEventListener('click', () => h.guideStop());
+    this.guideBar.append(this.guideText, this.guideNextBtn, guideEnd, guideTrack);
+    this.chrome.append(top, this.rail, this.title, this.panel, this.passing, this.hint, this.guideBar, this.toastEl);
 
     // ---------- Grenzen und Technik ----------
     this.limits = el('dialog', 'limits');
@@ -447,6 +480,7 @@ export class UI {
   /** Erstbesuch: Einstieg sofort bedienbar, die 3D-Engine lädt erst nach dem Klick */
   waiting(deepLink: Project | null) {
     this.enterBtn.disabled = false;
+    this.guideBtn.disabled = false;
     this.enterBtn.textContent = deepLink ? `Raum «${deepLink.name}» betreten` : '3D-Ausstellung betreten';
     const li = el('li');
     li.append(el('span', 'st', '--'), el('span', '', '3D lädt erst nach dem Klick'), el('span', 'ms', ''));
@@ -456,6 +490,7 @@ export class UI {
   /** Klick auf «betreten», die Engine wird jetzt geladen */
   loadingStarted() {
     this.enterBtn.disabled = true;
+    this.guideBtn.disabled = true;
     this.enterBtn.textContent = '3D wird geladen …';
     this.setLoading('3D-Engine herunterladen');
   }
@@ -463,6 +498,7 @@ export class UI {
   ready(deepLink: Project | null) {
     this.finishStep('done');
     this.enterBtn.disabled = false;
+    this.guideBtn.disabled = false;
     this.enterBtn.textContent = deepLink ? `Raum «${deepLink.name}» betreten` : '3D-Ausstellung betreten';
     if (!this.intro.hidden && document.activeElement === document.body) this.enterBtn.focus();
   }
@@ -470,6 +506,7 @@ export class UI {
   /** 3D konnte nicht starten: Einstieg sperren, Grund nennen */
   failed(reason: string) {
     this.enterBtn.disabled = true;
+    this.guideBtn.disabled = true;
     this.enterBtn.textContent = '3D nicht verfügbar';
     if (!this.bootStep) this.setLoading('3D starten');
     const step = this.bootStep as { li: HTMLElement } | null;
@@ -518,6 +555,30 @@ export class UI {
       ['GPU', t.gpu]
     ];
     this.tech.replaceChildren(...rows.map(([k, v]) => { const d = el('div', 'readout'); d.append(el('dt', '', k), el('dd', '', v)); return d; }));
+  }
+
+  /** Stand der Führung anzeigen; null blendet die Leiste aus. `dwellMs` > 0: im Raum angekommen, so lange bleibt die Kamera. */
+  setGuide(g: { index: number; count: number; name: string; dwellMs: number } | null) {
+    this.root.classList.toggle('is-guided', !!g);
+    if (!g) {
+      // Lag der Fokus in der Leiste, geht er sonst mit ihr verloren
+      const hadFocus = this.guideBar.contains(document.activeElement);
+      this.guideBar.hidden = true;
+      if (hadFocus) this.panel.querySelector<HTMLElement>('h2, [tabindex]')?.focus();
+      return;
+    }
+    this.guideBar.hidden = false;
+    this.guideText.textContent = `Führung · Raum ${g.index + 1} von ${g.count} · ${g.name}`;
+    this.guideNextBtn.textContent = g.index === g.count - 1 ? 'Abschliessen' : 'Weiter';
+    // Fortschritt der Verweildauer: läuft erst nach der Ankunft
+    const f = this.guideFill;
+    f.style.transition = 'none';
+    f.style.transform = 'scaleX(0)';
+    if (g.dwellMs > 0) {
+      void f.offsetWidth;
+      f.style.transition = `transform ${g.dwellMs}ms linear`;
+      f.style.transform = 'scaleX(1)';
+    }
   }
 
   toast(msg: string) {

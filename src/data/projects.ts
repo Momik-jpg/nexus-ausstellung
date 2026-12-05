@@ -66,7 +66,7 @@ const EMPTY_CASE: CaseStudy = { task: null, role: null, team: null, decision: nu
 
 /** Was sich im Raum bedienen lässt. Beschreibt die Bedienelemente der NEXUS-Demo, wie sie im Code stehen. */
 const EXPLORE: Record<string, string> = {
-  umr: 'Das Modell Bild für Bild durchgehen, im Knochenbaum einen Knochen wählen und seine Werte ablesen, das Modell in seine Teile auseinanderziehen und zwei Posen übereinanderlegen. Eine Erklärung in fünf Schritten führt durch Würfel, Knochen, Drehpunkt, Schlüsselbilder und Vergleich.',
+  umr: 'Das Modell Bild für Bild durchgehen, im Knochenbaum einen Knochen wählen und seine Werte ablesen, das Modell in seine Teile auseinanderziehen und zwei Posen übereinanderlegen. Eine Erklärung in sechs Schritten führt durch Würfel, Knochen, Drehpunkt, Transformationskette, Schlüsselbilder und Vergleich.',
   ferrum: 'Anzahl der Entities wählen und messen: Der Benchmark vergleicht zwei Speicherlayouts auf deinem Gerät.',
   agentdock: 'Aufgaben einreihen und die Verteilung umschalten; der Scheduler ordnet sie den simulierten Agenten zu.',
   orbit: 'Das Minispiel starten und mit Links, Rechts und Feuer spielen.',
@@ -81,13 +81,14 @@ const EXPLORE: Record<string, string> = {
 
 /**
  * Direkt ansteuerbare Stellen. Die Schlüssel müssen zu dem passen, was das Exponat in showPoint() versteht
- * (UMR: die fünf Schritte der Erklärung im Inspektor; Ferrum: Messung starten; Befund: Entwurf und Versionsliste).
+ * (UMR: die sechs Schritte der Erklärung im Inspektor; Ferrum: Messung starten; Befund: Entwurf und Versionsliste).
  */
 const POINTS: Record<string, { key: string; label: string }[]> = {
   umr: [
     { key: 'cubes', label: 'Würfel: das Modell in seine Teile zerlegt' },
     { key: 'bones', label: 'Knochen: was an einem Knochen hängt' },
     { key: 'pivot', label: 'Drehpunkt: wie ein Bein sich dreht' },
+    { key: 'chain', label: 'Kette: was ein Knochen von seinen Vorfahren erbt' },
     { key: 'keys', label: 'Schlüsselbilder: eine Animation Bild für Bild' },
     { key: 'compare', label: 'Vergleich: Pose gegen Ruhelage' }
   ],

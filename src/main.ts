@@ -49,6 +49,14 @@ const ui = new UI(uiHost, {
     ui.loadingStarted();
     void loadEngine().then((e) => e?.enter(routeId()));
   },
+  guide: () => {
+    if (engine) { engine.guide(); return; }
+    write('nexus.view', '3d');
+    ui.loadingStarted();
+    void loadEngine().then((e) => e?.guide());
+  },
+  guideNext: () => engine?.guideNext(),
+  guideStop: () => engine?.guideStop(),
   goTo: (i) => engine?.goTo(i),
   back: () => engine?.back(),
   quality: (m: QualityChoice) => {

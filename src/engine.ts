@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { ScenePass } from './core/scenepass';
+import { guideKeepsKey } from './core/guide';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -39,6 +40,8 @@ const FACTORIES: Record<string, (p: typeof PROJECTS[number], env: ExhibitEnv) =>
 
 /** Räume näher als das werden vorbereitet, weiter weg ausgeblendet */
 const BUILD_RADIUS = 42;
+/** Führung: So lange bleibt die Kamera nach der Ankunft in einem Raum stehen */
+const GUIDE_DWELL_MS = 12000;
 const VISIBLE_RADIUS = 52;
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -64,6 +67,10 @@ export interface EngineOptions {
 export interface Engine {
   gpu: string;
   enter(roomId?: string | null): void;
+  /** Führung: geht nacheinander durch alle Räume und bleibt in jedem kurz stehen; jede Eingabe beendet sie */
+  guide(): void;
+  guideNext(): void;
+  guideStop(): void;
   goTo(index: number): void;
   back(): void;
   /** Ansteuern ohne erneute Meldung nach aussen (Browser-Zurück) */
@@ -163,6 +170,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   const stageOwner = new Map<THREE.Light, THREE.Object3D>();
   const env: ExhibitEnv = {
     renderer, camera, mats, settings: () => settings, toast: (m) => ui.toast(m), resetView: () => resetRoomView(),
+    prepare: (object) => { queueTextures(object); aoDirty = true; return precompile(object, scene).then(() => undefined, () => undefined); },
     stage: { point: stagePoint, spot: stageSpot, claim: (light, owner) => { stageOwner.set(light, owner); } }
   };
   let resetRoomView: () => void = () => undefined;
@@ -391,6 +399,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       ui.openRoom(i, (host) => { ex.buildControls(host); bay.details?.buildControls(host); });
       ex.onEnter?.();
       audio.setRoom(true);
+      guideArrived(i);
     });
   };
   // Ausgangsansicht des aktiven Raums wiederherstellen (für «Ansicht zurücksetzen» in den Exponaten)
@@ -419,6 +428,54 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     // Die Fahrt endet im nächsten Bild; der neue Flug startet danach
     requestAnimationFrame(() => enterRoom(i, report));
   };
+
+  // ---------- Führung ----------
+  // Die Kamera geht von selbst durch alle Räume und bleibt in jedem stehen. Sie ist ein Angebot: Jede Eingabe
+  // (Zeiger, Rad, Taste) beendet sie dort, wo man gerade ist.
+  let guide: { index: number; timer: number } | null = null;
+  const guideState = (dwellMs: number) => ({ index: guide!.index, count: PROJECTS.length, name: PROJECTS[guide!.index].name, dwellMs });
+  /** `byUser`: Der Besucher übernimmt im Raum; die Adresse soll dann den Raum nennen (ein Eintrag im Verlauf, nicht elf). */
+  const guideStop = (byUser: boolean) => {
+    if (!guide) return;
+    window.clearTimeout(guide.timer);
+    guide = null;
+    ui.setGuide(null);
+    if (byUser && activeIndex >= 0) o.onRoute(PROJECTS[activeIndex].id);
+  };
+  const guideGo = (i: number) => {
+    if (guide) window.clearTimeout(guide.timer);
+    guide = { index: i, timer: 0 };
+    ui.setGuide(guideState(0));
+    start();
+    if (director.isFlying) director.skipFlight();
+    requestAnimationFrame(() => { if (guide?.index === i) enterRoom(i, false); });
+  };
+  const guideNext = () => {
+    if (!guide) return;
+    if (guide.index + 1 < PROJECTS.length) { guideGo(guide.index + 1); return; }
+    guideStop(true);
+    ui.toast('Führung beendet. Du bist im letzten Raum und steuerst jetzt selbst.');
+  };
+  function guideArrived(i: number) {
+    if (!guide || guide.index !== i) return;
+    window.clearTimeout(guide.timer);
+    guide.timer = window.setTimeout(guideNext, GUIDE_DWELL_MS);
+    ui.setGuide(guideState(GUIDE_DWELL_MS));
+  }
+  {
+    const takeOver = (e: Event) => {
+      if (!guide) return;
+      const t = e.target instanceof Element ? e.target : null;
+      // Die Leiste der Führung selbst bedienen heisst nicht übernehmen
+      if (t?.closest('.guide')) return;
+      if (e instanceof KeyboardEvent && guideKeepsKey(e.key)) return;
+      guideStop(true);
+    };
+    window.addEventListener('pointerdown', takeOver, true);
+    window.addEventListener('keydown', takeOver, true);
+    window.addEventListener('wheel', takeOver, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) guideStop(true); });
+  }
 
   const nearestBay = (): number | null => {
     if (director.mode !== 'tour') return null;
@@ -688,7 +745,11 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
   const engine: Engine = {
     gpu,
+    guide() { guideGo(0); },
+    guideNext,
+    guideStop: () => guideStop(true),
     enter(roomId) {
+      guideStop(false);
       const wasStarted = started;
       start();
       const i = roomId ? PROJECTS.findIndex((p) => p.id === roomId) : -1;
@@ -698,6 +759,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     goTo: (i) => goTo(i),
     back: () => leaveRoom(),
     route(id) {
+      guideStop(false);
       if (!started) return;
       const i = id ? PROJECTS.findIndex((p) => p.id === id) : -1;
       if (i < 0) { if (activeIndex >= 0) leaveRoom(false); return; }
