@@ -16,6 +16,16 @@ export function group(host: HTMLElement, label: string): HTMLElement {
   return g;
 }
 
+/** Zieloption einer Radiogruppe für eine Taste; `null`, wenn die Taste die Gruppe nichts angeht. Läuft an den Enden um. */
+export function nextRadioIndex(key: string, index: number, count: number): number | null {
+  if (count <= 0) return null;
+  if (key === 'ArrowRight' || key === 'ArrowDown') return (index + 1) % count;
+  if (key === 'ArrowLeft' || key === 'ArrowUp') return (index + count - 1) % count;
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  return null;
+}
+
 export function segmented<T extends string>(host: HTMLElement, label: string, options: { value: T; label: string }[], value: T, onChange: (v: T) => void) {
   const g = group(host, label);
   const row = el('div', 'seg');
@@ -25,11 +35,26 @@ export function segmented<T extends string>(host: HTMLElement, label: string, op
     const b = el('button', 'seg-btn', o.label);
     b.type = 'button';
     b.setAttribute('role', 'radio');
-    const sync = (v: T) => { b.setAttribute('aria-checked', String(v === o.value)); };
+    // Radiogruppe nach ARIA-Muster: nur die gewählte Option liegt in der Tab-Reihenfolge, Pfeiltasten wechseln innerhalb
+    const sync = (v: T) => { const on = v === o.value; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; };
     sync(value);
     b.addEventListener('click', () => { buttons.forEach((x) => x.sync(o.value)); onChange(o.value); });
     row.append(b);
     return { b, sync };
+  });
+  // Passt der Startwert zu keiner Option, bleibt die erste erreichbar
+  if (!options.some((o) => o.value === value) && buttons[0]) buttons[0].b.tabIndex = 0;
+  row.addEventListener('keydown', (e) => {
+    const i = buttons.findIndex((x) => x.b === e.target);
+    if (i < 0) return;
+    const next = nextRadioIndex(e.key, i, buttons.length);
+    if (next === null) return;
+    // Die Szenensteuerung (Pfeiltasten wechseln den Raum) darf diese Taste nicht auch noch auswerten
+    e.preventDefault();
+    e.stopPropagation();
+    const target = buttons[next].b;
+    target.focus();
+    if (next !== i) target.click();
   });
   g.append(row);
   return { set: (v: T) => buttons.forEach((x) => x.sync(v)) };
