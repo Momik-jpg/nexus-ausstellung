@@ -1,8 +1,54 @@
 # Veröffentlichungen
 
+## 5. Dezember 2026 · (17) Messmethode berichtigt, Pflanzen und Räume in der Ladephase
+
+- **Quellstand:** Commit dieses Eintrags auf `main`.
+- **Deployment vom 4. Dezember:** `https://nexus-jdvtg6cxd-momik.vercel.app` (Commit `22a0446`, Eintrag 16) ist live unter
+  `https://nexus-sigma-beige.vercel.app`. Der Stand dieses Eintrags ist **nicht** deployt.
+
+### Messmethode berichtigt
+
+Der fensterlose Testbrowser (Chromium headless) zeigte auf Hoch und Ultra wiederkehrende Aussetzer von 1 bis 7 s,
+auch im Stand am Hallenende und im Abstand von rund 4 s. Sie verschwinden, sobald nach jedem Grafikbefehl gewartet wird
+(`gl.finish`), und treten im sichtbaren Browserfenster nicht auf (Stand am Hallenende, 30 s, 1'546 Bilder, kein Bild
+über 0,3 s). Es ist ein Rückstau des fensterlosen Browsers, kein Fehler der Seite.
+
+Folge für frühere Einträge: Zeiten zu «längstes Bild» und «Bilder über 200 ms» auf Hoch und Ultra aus den Einträgen 15
+und 16 stammen aus dem fensterlosen Browser und können diesen Rückstau enthalten. Unberührt bleibt der Hauptbefund aus
+Eintrag 15: Das blockierende Neuübersetzen der Shader lief im Skript der Seite (32 und 24 s) und ist behoben.
+
+### Geändert
+
+- Pflanzenmodelle laden vor dem Bau der Halle (höchstens 6 s Wartezeit); ihre Shader entstehen nicht mehr nach dem Start.
+- Übrige Räume werden schon in der Ladephase gebaut und übersetzt (Zeitbudget 12 s); was nicht hineinpasst, entsteht
+  später nur im Stand.
+
+### Gemessen im sichtbaren Fenster
+
+Produktionsbuild, Chromium mit Fenster, Intel Iris Xe, 1440 × 900, Gang durch die ganze Halle (26 s), sofort nach dem
+Start losgegangen, je ein Lauf. «Live» ist `22a0446`, «Neu» der lokale Build dieses Eintrags.
+
+| Stufe | Stand | Ladezeit | Bilder | Längstes Bild | Bilder über 200 ms | Bilder über 50 ms |
+|---|---|---|---|---|---|---|
+| Niedrig | live | 4,0 s | 1'622 | 95 ms | 0 | 9 |
+| Niedrig | neu | 5,6 s | 1'571 | 68 ms | 0 | 3 |
+| Hoch | live | 5,2 s | 1'393 | 263 ms | 1 | 31 |
+| Hoch | neu | 8,3 s | 1'379 | 191 ms | 0 | 23 |
+| Ultra | live | 5,1 s | 982 | 341 ms | 4 | 59 |
+| Ultra | neu | 8,4 s | 1'114 | 338 ms | 1 | 52 |
+
+Der neue Stand ist beim Losgehen etwas ruhiger und lädt dafür 1,6 bis 3,3 s länger.
+
+### Offen
+
+- Je ein Lauf auf einem Gerät; keine Messung auf der RX 7800 XT.
+- Ein versuchsweises Vorzeichnen aller Räume in der Ladephase brachte keine messbare Verbesserung, verlängerte das
+  Laden um 5 bis 8 s und ist wieder entfernt.
+- Ultra liegt auf der Iris Xe bei 23 ms je Bild im Median; die Stufe ist für dieses Gerät zu schwer.
+
 ## 4. Dezember 2026 · (16) Resthänger auf Hoch und Ultra
 
-- **Quellstand:** Commit dieses Eintrags auf `main`. **Deployment:** keines; live ist `v2026.12.03.1` (`e1c5578`).
+- **Quellstand:** Commit `22a0446`. **Deployment:** `https://nexus-jdvtg6cxd-momik.vercel.app`, live seit dem 4. Dezember 2026, freigegeben von Andrin. Kein Tag.
 
 ### Zugeordnet und geändert
 

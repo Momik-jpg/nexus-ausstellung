@@ -15,6 +15,7 @@ import { Director } from './core/director';
 import { Ambience } from './core/audio';
 import { createMaterials } from './world/materials';
 import { buildHall, setDustPixelRatio, type Bay } from './world/hall';
+import { preloadPlants } from './world/greenery';
 import { veilOpacity } from './world/placement';
 import { FinalShader } from './shaders/atmosphere';
 import type { UI } from './ui/ui';
@@ -140,6 +141,12 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   // Schräg gesehene Böden und Wände bleiben mit hoher anisotroper Filterung scharf
   const aniso = Math.min(small ? 4 : 16, renderer.capabilities.getMaxAnisotropy());
   const mats = await createMaterials(small ? 512 : 1024, small, aniso);
+
+  // Pflanzenmodelle vor dem Bau laden. Kamen sie erst später an, entstanden ihre beiden Shader mitten im Gehen, und
+  // der Grafikprozess stand dafür je rund 1,4 s (im Browser-Trace als ein einzelner langer WebGL-Befehl sichtbar).
+  // Höchstens 6 s warten: Bei schlechter Verbindung wachsen die Pflanzen wie bisher nach.
+  ui.setLoading('Pflanzen werden geladen');
+  await Promise.race([preloadPlants(), new Promise<void>((r) => window.setTimeout(r, 6000))]);
 
   ui.setLoading('Halle wird gebaut');
   await nextFrame();
@@ -350,6 +357,24 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   ui.setLoading('Shader werden vorbereitet');
   await nextFrame();
   try { await precompile(scene); } catch { renderer.compile(scene, camera); }
+
+  // Die übrigen Räume schon jetzt bauen und übersetzen, den nächsten zuerst. Das Übersetzen der Shader belegt die
+  // Grafikkarte; läuft es später im Hintergrund, friert das Bild beim Gehen für Sekunden ein, obwohl das Skript nur
+  // wenige Millisekunden braucht (gemessen auf der Live-Seite: einzelne Bilder von 0,7 bis 3,4 s). Während des
+  // Ladens sieht das niemand. Das Zeitbudget hält die Ladezeit auf schwachen Geräten in Grenzen; was dann noch
+  // fehlt, entsteht im Stand (siehe prebuild).
+  ui.setLoading('Räume werden vorbereitet');
+  await nextFrame();
+  {
+    const BUDGET_MS = 12000;
+    const t0 = performance.now();
+    const order = hall.bays.map((b, i) => ({ i, d: b.worldFocus.distanceTo(camera.position) })).filter((x) => !hall.bays[x.i].exhibit).sort((a, b) => a.d - b.d);
+    for (const { i } of order) {
+      if (performance.now() - t0 > BUDGET_MS) break;
+      ensureRoom(i);
+      while ((building.has(i) || textureQueue.length > 0) && performance.now() - t0 < BUDGET_MS + 4000) { uploadOneTexture(); await nextFrame(); }
+    }
+  }
 
   // ---------- Navigation ----------
   let started = false;
@@ -623,12 +648,15 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   // ---------- Aktiv / pausiert ----------
   let active = false;
   let wanted = true;
-  // Übrige Räume im Hintergrund bauen, einen nach dem anderen und den nächsten zuerst. Vorher entstand jeder Raum
-  // erst beim Näherkommen, mitten im Gehen (gemessen: einzelne Bilder von 200 bis 400 ms). Jetzt fällt der Aufbau in
-  // die ersten Sekunden nach dem Start; gebaut wird nur, wenn die Ansicht läuft und kein anderer Raum gerade übersetzt.
+  // Räume, die in der Ladephase nicht mehr ins Zeitbudget passten, im Hintergrund bauen: einen nach dem anderen,
+  // den nächsten zuerst, und nur im Stand. Solange man geht oder fliegt, ruht der Aufbau, damit das Übersetzen der
+  // Shader das Bild nicht anhält; ein stehendes Bild verdeckt den Aussetzer.
+  let lastProgress = -1, lastMove = 0;
   const prebuild = () => {
     if (hall.bays.every((b) => b.exhibit)) return;
-    if (active && building.size === 0 && textureQueue.length === 0 && !director.isFlying && !comparing) {
+    if (director.isFlying || Math.abs(director.progress - lastProgress) > 1e-4) { lastProgress = director.progress; lastMove = performance.now(); }
+    const still = performance.now() - lastMove > 1500;
+    if (active && still && building.size === 0 && textureQueue.length === 0 && !comparing) {
       let next = -1, best = Infinity;
       hall.bays.forEach((b, i) => { const d = b.worldFocus.distanceTo(camera.position); if (!b.exhibit && d < best) { best = d; next = i; } });
       if (next >= 0) ensureRoom(next);

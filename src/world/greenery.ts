@@ -42,6 +42,11 @@ function loadPlants(): Promise<Variant[]> {
   return plants;
 }
 
+/** Lädt die Pflanzenmodelle vorab; schlägt nie fehl (ohne Modelle wachsen die gezeichneten Ersatzblätter) */
+export function preloadPlants(): Promise<void> {
+  return loadPlants().then(() => undefined, () => undefined);
+}
+
 let leafGeo: THREE.BufferGeometry | null = null;
 /** Ersatzblatt, falls die Modelle nicht laden: lanzettförmig, leicht überhängend */
 function leaf(): THREE.BufferGeometry {
