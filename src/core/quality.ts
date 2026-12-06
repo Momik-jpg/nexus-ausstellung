@@ -70,6 +70,12 @@ export function pixelRatioFor(s: TierSettings, w: number, h: number, resScale: n
   return Math.max(0.3, Math.min(dpr, s.maxDpr, Math.max(byBudget, s.minRatio)) * resScale);
 }
 
+/** MSAA an der nominalen Auflösung ausrichten, nicht an einer vorübergehenden Drosselung. */
+export function renderMsaaFor(s: TierSettings, w: number, h: number): number {
+  const nominalRatio = pixelRatioFor(s, w, h, 1);
+  return msaaFor(s, w * h * nominalRatio ** 2);
+}
+
 export interface ResolutionReport {
   /** Anteil der nativen Auflösung je Achse (Zeichenpuffer ÷ CSS-Grösse × Gerätefaktor) */
   axis: number;
