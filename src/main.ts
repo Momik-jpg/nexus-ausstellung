@@ -30,8 +30,8 @@ const storedQuality = readString('nexus.quality');
 const qualityMode: QualityMode = storedQuality === 'auto' || (TIERS as string[]).includes(storedQuality ?? '') ? (storedQuality as QualityMode) : 'auto';
 const storedMotion = readString('nexus.motion');
 let reducedMotion = storedMotion ? storedMotion === 'reduced' : matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Erstbesuch und alle ohne gespeicherte 3D-Wahl landen in der 2D-Ansicht; 3D ist eine bewusste Auswahl
-let view: View = readString('nexus.view') === '3d' ? '3d' : 'lite';
+// index.html entscheidet vor dem ersten Zeichnen, auch für den direkten Link zur Projektübersicht.
+let view: View = html.classList.contains('view-3d') ? '3d' : 'lite';
 let engine: Engine | null = null;
 let enginePromise: Promise<Engine | null> | null = null;
 let threeDFailed = false;
