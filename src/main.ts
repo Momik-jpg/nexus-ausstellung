@@ -140,7 +140,7 @@ function open3DFromLite(roomId: string | null, point: string | null = null) {
   if (threeDFailed) return;
   history.replaceState({ view: 'lite', y: window.scrollY, opener: roomId, point } satisfies NavState, '');
   const path = `${location.pathname}${location.search}`;
-  history.pushState({ view: '3d' } satisfies NavState, '', roomId ? `${path}#${roomId}` : path);
+  history.pushState({ view: '3d', point } satisfies NavState, '', roomId ? `${path}#${roomId}` : path);
   show3D(roomId, point);
 }
 
@@ -236,7 +236,7 @@ window.addEventListener('popstate', (e) => {
     void loadEngine().then((en) => {
       if (!en || view !== '3d') return;
       en.setActive(true);
-      enter3DDestination(en, routeId());
+      enter3DDestination(en, routeId(), typeof st?.point === 'string' ? st.point : null);
     });
   } else if (view === '3d' || st) {
     showLite(routeId(), true, st);
