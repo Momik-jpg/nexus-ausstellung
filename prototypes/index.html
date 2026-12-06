@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>NEXUS · Raumkonzepte (Prototypen)</title>
+  <link rel="stylesheet" href="./proto.css">
+</head>
+<body>
+  <canvas id="gl" aria-label="Räumlicher Prototyp"></canvas>
+  <header class="bar">
+    <strong>NEXUS · Raumkonzepte</strong>
+    <nav class="tabs" role="tablist" aria-label="Konzept"></nav>
+    <span class="meter" id="meter" aria-live="off"></span>
+  </header>
+  <aside class="side">
+    <h1 id="title"></h1>
+    <p id="idea"></p>
+    <h2>Verbindungen aus dem Katalog</h2>
+    <p class="small">Durchgezogen: Technik des Originalprojekts. Gestrichelt: Technik der NEXUS-Demo. Mehr Gemeinsamkeiten stehen im Katalog nicht.</p>
+    <div class="chips" id="chips" role="group" aria-label="Technologie hervorheben"></div>
+    <h2>Projekte</h2>
+    <ol class="list" id="list"></ol>
+    <p class="small" id="hint"></p>
+  </aside>
+  <p class="label" id="label" hidden></p>
+  <script type="module" src="./proto.ts"></script>
+</body>
+</html>

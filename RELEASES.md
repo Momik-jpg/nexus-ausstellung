@@ -1,5 +1,120 @@
 # Veröffentlichungen
 
+## 6. Dezember 2026 · (20) Ascension, Etappe 2: atomarer Speicher, Browser-Tests, Pipeline, Exponat-Hülle, Raumkonzepte
+
+- **Stand:** Branch `ascension-1`, **nicht gemergt, nicht deployt**. Live bleibt `v2026.12.05.1`.
+- Eintrag (19) beschreibt den Zwischenstand `8b2436d`. Seine Lösung für den Speicher (Abgleich in `localStorage`,
+  Web Locks, nachträglicher Rückholbestand) ist durch diese Etappe ersetzt.
+
+### Schwächen aus `8b2436d`, nachgestellt und an der Ursache behoben
+
+Nachgestellt mit einem Skript gegen den damaligen Code (6. Dezember 2026, Node 24):
+
+| Schwäche | Nachstellung vorher | Jetzt | Regressionstest |
+|---|---|---|---|
+| `knownRaw` wird während des Wartens auf die Sperre aktualisiert | Ergebnis «saved», Version des anderen Tabs verloren | Die Ausgangsrevision wird vor dem Rechnen festgehalten; die Datenbank prüft sie in der Transaktion | `befund-db`: veralteter Stand; Browser: zwei Tabs |
+| ohne Web Locks nicht atomar | beide Prüfungen bestanden, eine Version verloren | Prüfen und Schreiben sind eine IndexedDB-Transaktion | `befund-db`: 50 Runden gleichzeitig, 12 Schreiber aus 4 Tabs |
+| Rückholbestand erst nach dem Ersetzen, Erfolg ungeprüft | Bestand ersetzt, Rückholbestand fehlt, keine Meldung | Rückholbestand steht im selben Datensatz und entsteht in derselben Transaktion | `befund-db`: Kontingent erschöpft; Browser |
+| fehlende Prüfsumme im aktuellen Format galt als «alt» | nicht gemeldet (Exportdatei und eigener Speicher) | Nur das alte Format ohne Hülle darf Prüfsummen auslassen | `befund-db`, Browser: «Prüfsumme fehlt» |
+| Zeilenvergleich blockiert | 85 bis 220 ms je Eingabe bei 1990 Zeilen | gemeinsamer Anfang und Schluss abgetrennt, Budget 250 000 Felder | `befund-db`: 1 Feld statt 3,96 Mio.; Browser (nur Chromium) |
+
+- **Speicher:** `src/exhibits/befund-db.ts`. Ein Datensatz mit Bestand, Revision und Rückholbestand; jede Änderung
+  liest, prüft die Revision und schreibt in einer Transaktion. Ein unlesbarer Datensatz wird nie still überschrieben
+  und beim ausdrücklichen Ersetzen in derselben Transaktion aufbewahrt.
+- **Migration:** Bestand aus `localStorage` wird einmalig übernommen: schreiben, zurücklesen, Kopie unter
+  `nexus.befund.versions.migrated` anlegen, erst dann den alten Schlüssel entfernen. Scheitert ein Schritt, bleiben die
+  alten Daten stehen. Ungültige alte Daten bleiben unberührt und lassen sich herunterladen.
+- **Ohne IndexedDB** (zum Beispiel gesperrt): Versionen gelten nur für die Sitzung, die Seite sagt das. Der frühere
+  Rückfall auf `localStorage` entfällt; wer IndexedDB sperrt und `localStorage` erlaubt, verliert die dauerhafte Sicherung.
+- **Entfernt:** `commitRaw`, `serializeStore`, `rescueRaw` samt Tests.
+
+### Weitere bestätigte Fehler (Audit über Befund hinaus)
+
+| Schwere | Fehler | Gefunden durch | Korrektur | Test |
+|---|---|---|---|---|
+| hoch | Hinweis «Seite neu laden» nach gescheitertem 3D-Download war in der Projektansicht unsichtbar (ganze 3D-Oberfläche ausgeblendet). Das README behauptete das Gegenteil. | Browser-Test | Hinweis bleibt sichtbar | `resilience.spec` |
+| mittel | Zugängliche Namen von «NEXUS» und «Info» enthielten die sichtbare Beschriftung nicht (WCAG 2.5.3) | axe im Browser-Test | Namen ergänzt | `keyboard.spec` |
+| mittel | Ein Fehler in einem Exponat (`update`, Zeiger, Aufbau) hätte die Renderschleife für alle Räume angehalten | Lesen des Codes | Hülle `core/lifecycle.ts` | `lifecycle` (9 Prüfungen) |
+| niedrig | Arcade-Rekord: veränderter Speichereintrag ergab `NaN`, der Rekord liess sich nie mehr überbieten | Lesen des Codes | `parseStoredNumber` | `storage` |
+| niedrig | Ferrum: ein gescheiterter Worker wurde weiterverwendet | Lesen des Codes | beenden und neu anlegen | keiner (nur gelesen) |
+
+**Geprüft und ohne Befund:** GitHub-Antworten mit Skript-, Bild- und `javascript:`-Inhalten erscheinen nicht als
+Markup oder Link (Browser-Test). Die Sicherheitsrichtlinie blockiert ein eingeschleustes Inline-Skript (Browser-Test).
+
+**Gefunden und offen:** Der Prüfungs-Countdown hat dieselbe Schwäche mit zwei Tabs, die Befund hatte (letzter
+Schreiber gewinnt). Der GitHub-Abruf hat keine Zeitgrenze. Der Zwischenspeicher für GitHub-Daten wird ungeprüft
+gelesen (Ausgabe bleibt Text, Links werden geprüft).
+
+### Testinfrastruktur
+
+- **Playwright** (`playwright.config.ts`, `tests/e2e/`), 61 Tests gegen den Produktionsbuild mit den Sicherheitsheadern
+  von Vercel. Projekte: `chromium`, `firefox`, `webkit`, `mobil` (emuliertes Pixel 7), `ultrabreit` (3440 × 1440),
+  `bild` (Bildvergleich der Projektansicht).
+- **Pipeline** (`.github/workflows/ci.yml`) bei jedem Push und Pull Request: Build mit Unit-Tests und Budgets,
+  `npm audit`, gitleaks über den ganzen Verlauf, die Browser-Tests ohne 3D in drei Browsern und zwei emulierten
+  Fenstergrössen, Bildvergleich. Der Job `release-gate` ist nur grün, wenn alles bestanden ist.
+- **Die Pipeline prüft die 3D-Ansicht nicht.** Die Rechner von GitHub haben keine Grafikkarte. Im ersten Lauf
+  (47589149584) meldete Firefox «bestanden» mit 41 von 52 übersprungenen Tests (kein WebGL 2), Chromium und WebKit
+  wurden mit Software-Darstellung nach 45 Minuten abgebrochen. Die 3D-Tests laufen deshalb als **Freigabelauf**
+  (`npm run e2e:release`) auf einem Rechner mit Grafikkarte: sauberer Arbeitsordner, frischer Build, WebGL 2 Pflicht,
+  instabile Tests gelten als nicht bestanden, übersprungen werden darf nur, was auf einer kurzen Liste bekannter
+  Browser-Grenzen steht. Das Ergebnis gilt für genau einen Commit.
+- **Freigabe:** `npm run deploy:prod` deployt nur, wenn für denselben Commit auf `main` sowohl die Pipeline mit
+  `release-gate` als auch der Freigabelauf bestanden sind (`scripts/release-gate.mjs`).
+- **Vercel:** `vercel.json` setzt `buildCommand` auf `npm run build`. Vorher baute Vercel mit `vite build` und
+  übersprang Typprüfung, Unit-Tests und Budgets. Die Browser-Tests laufen nicht auf Vercel; dafür ist die Freigabe da.
+  Ein direktes `vercel deploy` an der Freigabe vorbei bleibt technisch möglich.
+- **Unit-Tests:** 122 Prüfungen in 13 Dateien (auf `main`: 75 in 9).
+
+### Ergebnisse der Browser-Tests
+
+Lokal, Windows 11, Intel Iris Xe, Testbrowser von Playwright 1.65 ohne Fenster. In Gruppen gelaufen; zwischen den
+Gruppen wurden Tests und Code noch geändert, deshalb zählt als Nachweis erst der Freigabelauf darunter.
+
+| Browser | bestanden | übersprungen | Bemerkung |
+|---|---|---|---|
+| Chromium | 59 von 59 | 0 | vor der Aufteilung des Übernahme-Tests in drei |
+| Firefox | 57 | 1 | übersprungen: Messung der Hauptthread-Unterbrechung (nur Chromium) |
+| WebKit | 56 | 2 | zusätzlich übersprungen: Sprunglink per Tab (Systemeinstellung von Safari) |
+| mobil, ultrabreit, Bildvergleich | 19 von 19 | 0 | emulierte Fenstergrössen in Chromium |
+
+WebKit von Playwright zeichnete die Räume auf diesem Gerät mit rund einem Bild je Sekunde. Das ist eine Eigenschaft
+dieses Testbrowsers unter Windows und sagt nichts über Safari.
+
+Was die Browser-Tests gefunden haben, steht oben unter «Weitere bestätigte Fehler». Drei Auffälligkeiten erwiesen
+sich als Fehler meiner Tests und sind dort behoben: doppeltes Laden der Seite (brach Downloads ab), Abhängigkeit von
+der echten GitHub-Schnittstelle, und der Testserver ohne HTTPS, auf dem WebKit wegen `upgrade-insecure-requests`
+keine Skripte lud.
+
+FREIGABELAUF
+
+
+### Architektur
+
+- `core/lifecycle.ts`: Zustände `ready`, `active`, `inactive`, `failed`, `disposed`; kein doppeltes Betreten oder
+  Verlassen; Zeiger und Tasten erreichen nur das aktive Exponat. Die Engine ruft Exponate nur noch über die Hülle auf.
+- `data/graph.ts`: Technologiegraph aus exakten Katalogeinträgen, Projekt- und Demotechnik getrennt.
+- **Nicht getan:** Die vier grossen Dateien sind unzerlegt. Exponate geben ihre Ressourcen weiterhin nie frei
+  (`dispose` ist in der Hülle vorgesehen, kein Exponat implementiert es). Budgets gibt es nur für Bundles, nicht für
+  Texturen, Zeichenaufrufe, CPU- oder GPU-Zeit.
+
+### Raumkonzepte
+
+Drei bedienbare Blockmodelle unter `prototypes/`, Vergleich und Entscheidung in `docs/RAUMKONZEPTE.md`, Aufnahmen in
+`docs/aufnahmen/2026-12-06/`. Entscheidung: Höfe nach Bereich (Konzept C) als Grundriss, die Verbindungen aus dem
+Technologiegraphen (Konzept A) als zuschaltbare Ebene, das Schiff (Konzept B) wird nicht weiterverfolgt.
+Umgesetzt ist davon in der Ausstellung nichts. Die kritische Einordnung steht in `docs/SELBSTBEWERTUNG.md`.
+
+### Nicht geprüft oder offen
+
+- Echte Geräte: keines. «Mobil» und «ultrabreit» sind emulierte Fenstergrössen in Chromium.
+- Screenreader, echter Safari auf macOS oder iOS (WebKit von Playwright ist nicht Safari), Firefox auf Android.
+- Leistung: in dieser Etappe keine neuen Messungen der Ausstellung; weiterhin nur Intel Iris Xe. Kein kalter Cache
+  über das Netz. Die Ladezeit von 6 bis 9 s ist unverändert.
+- Vercel-Build mit dem neuen Build-Befehl: nicht ausgeführt, weil nichts deployt wurde.
+- Ausfall eines Exponats im Browser: nur als Logiktest der Hülle.
+- Phase 4 des Auftrags (elf Räume als eigenständige Anwendungen): nicht begonnen.
+
 ## 5. Dezember 2026 · (19) Ascension, Etappe 1: Datenintegrität im Befund-Speicher, Budgets, Scans
 
 - **Stand:** Branch `ascension-1`, **nicht deployt**. Live bleibt `v2026.12.05.1`.

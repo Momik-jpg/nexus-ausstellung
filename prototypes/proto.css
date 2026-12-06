@@ -1,0 +1,24 @@
+/* Prototypen der Raumkonzepte: bewusst schlichte Oberfläche, die Entscheidung fällt am Raum */
+:root { --bg: #0b0b0c; --ink: #f3f3ef; --ink-2: #c9c9cf; --line: #55555c; --signal: #ff9f57; --surface: rgb(15 15 17 / 0.92); }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 "IBM Plex Sans", system-ui, sans-serif; overflow: hidden; }
+#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.bar { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs button, .chips button, .list button { font: inherit; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 3px; padding: 6px 10px; cursor: pointer; min-height: 36px; }
+.tabs button[aria-selected="true"], .chips button[aria-pressed="true"] { background: var(--signal); border-color: var(--signal); color: #1b0f04; font-weight: 600; }
+.tabs button:focus-visible, .chips button:focus-visible, .list button:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.meter { margin-left: auto; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.side { position: fixed; top: 58px; right: 0; bottom: 0; width: min(360px, 100vw); padding: 16px; overflow: auto; background: var(--surface); border-left: 1px solid var(--line); }
+.side h1 { margin: 0 0 6px; font-size: 20px; }
+.side h2 { margin: 18px 0 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.side p { margin: 0 0 8px; color: var(--ink-2); }
+.small { font-size: 12.5px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button.demo { border-style: dashed; }
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.list button { width: 100%; text-align: left; display: flex; gap: 10px; }
+.list button[aria-current="true"] { border-color: var(--signal); }
+.list .n { font-family: "IBM Plex Mono", ui-monospace, monospace; color: var(--signal); }
+.label { position: fixed; margin: 0; padding: 4px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 3px; pointer-events: none; transform: translate(-50%, -140%); white-space: nowrap; }
+@media (max-width: 760px) { .side { top: auto; height: 42vh; width: 100vw; border-left: 0; border-top: 1px solid var(--line); } .meter { display: none; } }
