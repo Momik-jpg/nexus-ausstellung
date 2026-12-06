@@ -19,7 +19,8 @@ on:
         default: false
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Je Auslöser eine eigene Gruppe: Ein von Hand gestarteter Lauf bricht den Lauf des Pushs nicht ab
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:

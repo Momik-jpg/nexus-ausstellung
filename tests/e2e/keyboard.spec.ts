@@ -59,6 +59,8 @@ test('Halle per Tastatur: Pfeiltaste geht bis vor einen Raum, Eingabe betritt ih
 
 test('«Bewegung reduzieren» wird gespeichert und gilt nach dem Neuladen', async ({ page }) => {
   await page.addInitScript(() => { if (!sessionStorage.getItem('m')) { sessionStorage.setItem('m', '1'); localStorage.setItem('nexus.motion', 'normal'); } });
+  // Das Skript gilt erst für neu geladene Seiten
+  await page.reload();
   await enter(page);
   const toggle = page.locator('.tool-motion');
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');

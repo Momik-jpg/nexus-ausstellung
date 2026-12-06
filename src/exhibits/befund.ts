@@ -532,7 +532,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
       conflictEl.setAttribute('role', 'status');
       conflictEl.hidden = true;
       vg.append(conflictEl);
-      warnEl = el('p', 'ctl-warn');
+      warnEl = el('p', 'ctl-warn ctl-integrity');
       warnEl.setAttribute('role', 'status');
       warnEl.hidden = true;
       vg.append(warnEl);

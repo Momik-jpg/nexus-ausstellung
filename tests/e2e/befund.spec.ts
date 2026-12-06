@@ -87,7 +87,7 @@ test('Migration: Versionen aus dem früheren Speicher werden übernommen, die Ko
   const ls = await page.evaluate(() => ({ old: localStorage.getItem('nexus.befund.versions'), copy: localStorage.getItem('nexus.befund.versions.migrated') }));
   expect(ls.old).toBeNull();
   expect(ls.copy).toBe(legacy);
-  await expect(page.locator('.ctl-warn')).toBeHidden();
+  await expect(page.locator('.ctl-integrity')).toBeHidden();
   await expect(page.locator('.ctl-notes')).toContainText('in die Datenbank übernommen');
   // Neuladen migriert nicht noch einmal
   await page.reload();
@@ -118,7 +118,7 @@ test('von aussen veränderter Inhalt und entfernte Prüfsumme werden angezeigt',
   }));
   await page.reload();
   await enter(page, 'befund');
-  await expect(page.locator('.ctl-warn')).toContainText('Bei 2 von 2 Versionen');
+  await expect(page.locator('.ctl-integrity')).toContainText('Bei 2 von 2 Versionen');
   await expect(listed(page).nth(1)).toContainText('Prüfsumme passt nicht zum Inhalt');
   await expect(listed(page).nth(0)).toContainText('Prüfsumme fehlt');
 });
