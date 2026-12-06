@@ -24,6 +24,7 @@ const uiHost = document.getElementById('ui')!;
 const lite = document.getElementById('lite')!;
 const lite3dBtn = lite.querySelector<HTMLButtonElement>('.lite-3d');
 const lite3dNote = document.getElementById('lite-3d-note');
+const unknownNote = document.getElementById('lite-unknown');
 
 const storedQuality = readString('nexus.quality');
 const qualityMode: QualityMode = storedQuality === 'auto' || (TIERS as string[]).includes(storedQuality ?? '') ? (storedQuality as QualityMode) : 'auto';
@@ -91,6 +92,8 @@ function setView(v: View, persist = true) {
 function showLite(focusId: string | null = routeId(), persist = true, restore: NavState | null = null) {
   setView('lite', persist);
   engine?.setActive(false);
+  // pushState/replaceState ändern den Hash, lösen aber kein hashchange aus.
+  checkUnknown();
   if (restore && typeof restore.y === 'number') {
     // Rückkehr über den Browser-Verlauf: dieselbe Lesestelle und der Knopf, der in den Raum geführt hat
     const y = restore.y;
@@ -235,15 +238,14 @@ window.addEventListener('popstate', (e) => {
 });
 
 // Unbekannte Projektadresse: verständlicher Hinweis statt stiller Startseite
-const unknownNote = document.getElementById('lite-unknown');
-const checkUnknown = () => {
+function checkUnknown() {
   const h = rawHash();
   const unknown = h !== '' && !routeId() && !document.getElementById(h);
   if (unknownNote) {
     unknownNote.hidden = !unknown;
     unknownNote.textContent = unknown ? `Kein Projekt mit der Adresse «#${h}» gefunden. Hier ist die Übersicht aller Projekte.` : '';
   }
-};
+}
 window.addEventListener('hashchange', checkUnknown);
 checkUnknown();
 
