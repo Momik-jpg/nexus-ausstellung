@@ -34,6 +34,7 @@ Nachgestellt mit einem Skript gegen den damaligen Code (6. Dezember 2026, Node 2
 |---|---|---|---|---|
 | hoch | Hinweis «Seite neu laden» nach gescheitertem 3D-Download war in der Projektansicht unsichtbar (ganze 3D-Oberfläche ausgeblendet). Das README behauptete das Gegenteil. | Browser-Test | Hinweis bleibt sichtbar | `resilience.spec` |
 | mittel | Zugängliche Namen von «NEXUS» und «Info» enthielten die sichtbare Beschriftung nicht (WCAG 2.5.3) | axe im Browser-Test | Namen ergänzt | `keyboard.spec` |
+| mittel | Der Hinweis an den unterlegenen Tab stand nur 3 s als Einblendung | Browser-Test in WebKit | Hinweis bleibt im Panel, bis wieder gesichert wird | `befund.spec` |
 | mittel | Ein Fehler in einem Exponat (`update`, Zeiger, Aufbau) hätte die Renderschleife für alle Räume angehalten | Lesen des Codes | Hülle `core/lifecycle.ts` | `lifecycle` (9 Prüfungen) |
 | niedrig | Arcade-Rekord: veränderter Speichereintrag ergab `NaN`, der Rekord liess sich nie mehr überbieten | Lesen des Codes | `parseStoredNumber` | `storage` |
 | niedrig | Ferrum: ein gescheiterter Worker wurde weiterverwendet | Lesen des Codes | beenden und neu anlegen | keiner (nur gelesen) |
@@ -47,7 +48,7 @@ gelesen (Ausgabe bleibt Text, Links werden geprüft).
 
 ### Testinfrastruktur
 
-- **Playwright** (`playwright.config.ts`, `tests/e2e/`), 61 Tests gegen den Produktionsbuild mit den Sicherheitsheadern
+- **Playwright** (`playwright.config.ts`, `tests/e2e/`), 61 Tests, über alle Projekte 182 Ausführungen, gegen den Produktionsbuild mit den Sicherheitsheadern
   von Vercel. Projekte: `chromium`, `firefox`, `webkit`, `mobil` (emuliertes Pixel 7), `ultrabreit` (3440 × 1440),
   `bild` (Bildvergleich der Projektansicht).
 - **Pipeline** (`.github/workflows/ci.yml`) bei jedem Push und Pull Request: Build mit Unit-Tests und Budgets,
@@ -68,26 +69,50 @@ gelesen (Ausgabe bleibt Text, Links werden geprüft).
 
 ### Ergebnisse der Browser-Tests
 
-Lokal, Windows 11, Intel Iris Xe, Testbrowser von Playwright 1.65 ohne Fenster. In Gruppen gelaufen; zwischen den
-Gruppen wurden Tests und Code noch geändert, deshalb zählt als Nachweis erst der Freigabelauf darunter.
+**Nachweis ist der Freigabelauf für Commit `c354cbc`** (`npm run e2e:release`, 6. Dezember 2026, Windows 11,
+Intel Iris Xe, Testbrowser von Playwright 1.65 ohne Fenster, frischer Build, WebGL 2 Pflicht, Dauer 1 h):
 
-| Browser | bestanden | übersprungen | Bemerkung |
+| Projekt | bestanden | gescheitert | übersprungen |
 |---|---|---|---|
-| Chromium | 59 von 59 | 0 | vor der Aufteilung des Übernahme-Tests in drei |
-| Firefox | 57 | 1 | übersprungen: Messung der Hauptthread-Unterbrechung (nur Chromium) |
-| WebKit | 56 | 2 | zusätzlich übersprungen: Sprunglink per Tab (Systemeinstellung von Safari) |
-| mobil, ultrabreit, Bildvergleich | 19 von 19 | 0 | emulierte Fenstergrössen in Chromium |
+| Chromium | 55 | 0 | 0 |
+| Firefox | 53 | 0 | 1 |
+| WebKit | 52 | 0 | 2 |
+| mobil (emuliertes Pixel 7, Chromium) | 12 | 0 | 0 |
+| ultrabreit (3440 × 1440, Chromium) | 3 | 0 | 0 |
+| Bildvergleich der Projektansicht | 4 | 0 | 0 |
+| **Summe** | **179** | **0** | **3** |
 
-WebKit von Playwright zeichnete die Räume auf diesem Gerät mit rund einem Bild je Sekunde. Das ist eine Eigenschaft
-dieses Testbrowsers unter Windows und sagt nichts über Safari.
+Kein Test brauchte einen zweiten Anlauf. Übersprungen: die Messung der Hauptthread-Unterbrechung in Firefox und
+WebKit (nur Chromium liefert sie) und der Sprunglink per Tab in WebKit (Systemeinstellung von Safari).
 
-Was die Browser-Tests gefunden haben, steht oben unter «Weitere bestätigte Fehler». Drei Auffälligkeiten erwiesen
+**Pipeline für denselben Commit:** Lauf 47601951197, alle Jobs und `release-gate` bestanden. Sie prüft Build,
+Unit-Tests, Budgets, Abhängigkeiten, Secrets, Bildvergleich auf Linux und alle Browser-Tests ohne 3D.
+
+**Der erste Freigabelauf (Commit `3a25f9f`) scheiterte** mit 9 von 182 Tests: drei Tests in je drei Browsern,
+verursacht durch Änderungen, die ich nach den einzelnen Gruppenläufen gemacht hatte. Die Gruppenläufe davor waren
+grün; ohne den Gesamtlauf wäre das unbemerkt geblieben.
+
+Im Freigabelauf gemessen (Testbrowser ohne Fenster, Stufe Niedrig, kein Massstab für Besucher):
+
+| Messung | Wert |
+|---|---|
+| Ganze Führung mit reduzierter Bewegung (Chromium) | 133,5 s |
+| Längste Unterbrechung des Hauptthreads beim Tippen in 1990 Zeilen (Chromium) | keine über 50 ms gemeldet |
+| Bildrate in den elf Räumen, Chromium | 54 bis 61 Bilder je Sekunde |
+| Bildrate in den elf Räumen, Firefox | 19 bis 38 Bilder je Sekunde |
+| Bildrate in den elf Räumen, WebKit von Playwright | 2 bis 3 Bilder je Sekunde |
+
+Die 2 bis 3 Bilder je Sekunde in WebKit sind eine Eigenschaft dieses Testbrowsers unter Windows und sagen nichts
+über Safari auf einem Mac oder iPhone. Dass Firefox auf demselben Gerät nur ein Drittel bis zwei Drittel der Bildrate
+von Chromium erreicht, ist dagegen ein offener Befund.
+
+Was die Browser-Tests gefunden haben, steht oben unter «Weitere bestätigte Fehler». Vier Auffälligkeiten erwiesen
 sich als Fehler meiner Tests und sind dort behoben: doppeltes Laden der Seite (brach Downloads ab), Abhängigkeit von
-der echten GitHub-Schnittstelle, und der Testserver ohne HTTPS, auf dem WebKit wegen `upgrade-insecure-requests`
-keine Skripte lud.
+der echten GitHub-Schnittstelle, der Testserver ohne HTTPS (WebKit lud wegen `upgrade-insecure-requests` keine
+Skripte) und eine feste Schwelle für die Bildrate.
 
-FREIGABELAUF
-
+**Nach `c354cbc` kam nur noch dieser Bericht dazu.** Für den Commit mit dem Bericht gibt es keinen eigenen
+Freigabelauf; `npm run deploy:prod` würde ihn deshalb verweigern, bis der Lauf wiederholt ist.
 
 ### Architektur
 
