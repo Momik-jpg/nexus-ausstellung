@@ -32,6 +32,8 @@ export default defineConfig({
   webServer: {
     // Der Build läuft vorher (npm run build); hier wird nur ausgeliefert, was auch deployt würde
     command: 'npm run preview',
+    // Ohne HTTPS: siehe vite.config.ts zu `upgrade-insecure-requests`
+    env: { NEXUS_PREVIEW_HTTP: '1' },
     url: 'http://localhost:5182',
     reuseExistingServer: !CI,
     timeout: 60_000

@@ -3,8 +3,9 @@ import { expect, test } from '@playwright/test';
 import { expectClean, hasWebGL2, prefer3D, watch } from './helpers';
 
 const bar = '.guide';
+// Die Seite ist in beforeEach schon geladen. Ein zweites Laden hier bräche die laufenden Downloads des ersten ab
+// (in Firefox als Konsolenfehler sichtbar) und prüfte damit etwas, das kein Besucher tut.
 const start = async (page: import('@playwright/test').Page) => {
-  await page.goto('/');
   const b = page.locator('.intro-actions button', { hasText: 'Führung' });
   await expect(b).toBeEnabled({ timeout: 120_000 });
   await b.click();
@@ -28,8 +29,9 @@ test('Start im ersten Raum, «Weiter» geht zum nächsten, das Panel folgt', asy
   expectClean(problems);
 });
 
-test('jede Eingabe übergibt die Steuerung: Mausrad, Klick in die Szene, Taste; Tab lässt die Führung laufen', async ({ page }) => {
-  for (const how of ['wheel', 'click', 'key'] as const) {
+// Je Eingabeart ein eigener Test mit frischer Seite
+for (const [how, label] of [['wheel', 'Mausrad'], ['click', 'Klick in die Szene'], ['key', 'Taste']] as const) {
+  test(`${label} übergibt die Steuerung; Tab lässt die Führung laufen`, async ({ page }) => {
     await start(page);
     await expect(page.locator('.panel-title')).toHaveText('Useless Mobs Reworked');
     await page.keyboard.press('Tab');
@@ -46,8 +48,8 @@ test('jede Eingabe übergibt die Steuerung: Mausrad, Klick in die Szene, Taste; 
     // Die Führung geht nach der Übernahme nicht von selbst weiter (Verweildauer 12 s)
     await page.waitForTimeout(13_500);
     await expect(page.locator('.panel-title')).toHaveText('Useless Mobs Reworked');
-  }
-});
+  });
+}
 
 test('«Beenden» schliesst die Leiste und gibt den Fokus an das Panel', async ({ page }) => {
   await start(page);

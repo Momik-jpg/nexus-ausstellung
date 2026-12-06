@@ -40,6 +40,8 @@ test('gesicherte Version steht in der Datenbank und übersteht ein Neuladen', as
 });
 
 test('zwei Tabs sichern im selben Augenblick: Keine Version geht verloren, der unterlegene Tab wird informiert', async ({ context, page }) => {
+  // Zwei Seiten mit je einer 3D-Szene und fünf Runden: in langsamen Testbrowsern länger als die übliche Grenze
+  test.setTimeout(300_000);
   await enter(page, 'befund');
   const other = await context.newPage();
   await enter(other, 'befund');
@@ -58,11 +60,14 @@ test('zwei Tabs sichern im selben Augenblick: Keine Version geht verloren, der u
     for (const c of added) expect([`A${round}`, `B${round}`]).toContain(c);
     if (added.length === 1) {
       const loser = added[0] === `A${round}` ? other : page;
-      await expect(toast(loser)).toContainText('In einem anderen Tab');
+      // Der Hinweis steht dauerhaft im Panel, nicht nur als kurze Einblendung
+      await expect(loser.locator('.ctl-conflict')).toContainText('In einem anderen Tab');
       // Der Entwurf des unterlegenen Tabs ist noch da und lässt sich jetzt sichern
       await expect(loser.locator('.panel textarea')).toHaveValue(added[0] === `A${round}` ? `B${round}` : `A${round}`);
       await panelButton(loser, 'Version sichern').click();
       await expect.poll(async () => (await contents(page)).length).toBe(before + 2);
+      // Nach dem erfolgreichen Sichern ist der Hinweis erledigt
+      await expect(loser.locator('.ctl-conflict')).toBeHidden();
     }
     const final = await contents(page);
     expect(final).toContain(`A${round}`);

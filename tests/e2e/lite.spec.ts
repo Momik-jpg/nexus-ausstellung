@@ -1,6 +1,7 @@
 // Projektansicht (2D): funktioniert ohne WebGL und ohne JavaScript, in allen drei Browsern.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { expectClean, ROOMS, watch } from './helpers';
 
 test.describe('Projektansicht', () => {
@@ -22,6 +23,12 @@ test.describe('Projektansicht', () => {
     const res = await request.get('/');
     const h = res.headers();
     const csp = h['content-security-policy'] ?? '';
+    // Die Vorschau der Tests läuft ohne HTTPS und lässt deshalb genau eine Direktive weg. Alles andere muss wörtlich
+    // der Produktionskonfiguration entsprechen, und dort muss die Direktive stehen.
+    const production = (JSON.parse(readFileSync('vercel.json', 'utf-8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] })
+      .headers.find((x) => x.source === '/(.*)')!.headers.find((x) => x.key === 'Content-Security-Policy')!.value;
+    expect(production).toContain('upgrade-insecure-requests');
+    expect(csp).toBe(production.replace(/;\s*upgrade-insecure-requests/, ''));
     expect(csp).toContain("default-src 'self'");
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("frame-ancestors 'none'");

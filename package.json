@@ -9,6 +9,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && npm test && vite build && node tests/bundle-budget.mjs",
     "e2e": "playwright test",
+    "e2e:release": "node scripts/e2e-release.mjs",
     "e2e:fast": "playwright test --project=chromium",
     "deploy:prod": "node scripts/release-gate.mjs && npx vercel@latest deploy --prod --yes --scope momik",
     "audit": "npm audit --audit-level=low && gitleaks git --no-banner --redact .",

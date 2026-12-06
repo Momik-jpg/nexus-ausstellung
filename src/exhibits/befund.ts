@@ -110,6 +110,9 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   let warnEl: HTMLElement | null = null;
   let undoBtn: HTMLButtonElement | null = null;
   let notesEl: HTMLElement | null = null;
+  /** Hinweis, dass ein anderer Tab den Bestand geändert hat; bleibt stehen, bis hier wieder gesichert wird */
+  let conflictEl: HTMLElement | null = null;
+  let conflictNote = false;
   let stateEl: HTMLElement | null = null;
   let diffEl: HTMLElement | null = null;
   let diffHead: HTMLElement | null = null;
@@ -178,6 +181,8 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   let channel: BroadcastChannel | null = null;
   try { channel = new BroadcastChannel(DB_NAME); } catch { /* ältere Browser: Abgleich beim Zurückkehren in den Tab */ }
 
+  /** Der Hinweis erscheint kurz als Einblendung und bleibt im Panel stehen: Eine Einblendung von drei Sekunden ist für ein Ereignis, das die eigenen Daten betrifft, zu flüchtig */
+  const announceConflict = () => { conflictNote = true; env.toast(CONFLICT); sync(); };
   /** Einen gelesenen Stand anzeigen. Der Entwurf im Textfeld bleibt, ausser es stand noch nichts Eigenes darin. */
   const adopt = (r: ReadResult) => {
     const untouched = !!area && (area.value === PLACEHOLDER || area.value === (versions.find((v) => v.id === selected)?.content ?? PLACEHOLDER));
@@ -204,7 +209,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     const changed = r.kind === 'damaged' ? damaged?.raw !== r.raw : damaged !== null || r.state.revision !== revision;
     if (!changed) return;
     adopt(r);
-    env.toast(CONFLICT);
+    announceConflict();
   });
   channel?.addEventListener('message', () => { void refresh(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh(); });
@@ -216,7 +221,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
    */
   const persist = async (base: number, change: Change): Promise<'saved' | 'session' | 'conflict' | 'failed'> => {
     if (!db) {
-      if (base !== revision) { env.toast(CONFLICT); return 'conflict'; }
+      if (base !== revision) { announceConflict(); return 'conflict'; }
       if (change.type === 'restore-undo') {
         if (!sessionUndo) return 'failed';
         [versions, sessionUndo] = [sessionUndo, versions.length ? versions : null];
@@ -240,12 +245,13 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
       hasUndo = r.state.undo !== null;
       versions = r.state.versions.map((v) => ({ ...v }));
       channel?.postMessage(revision);
+      conflictNote = false;
       return 'saved';
     }
     if (r.status === 'conflict') {
       // Bei einem unlesbaren Datensatz ohne Auftrag zum Ersetzen meldet die Datenbank ebenfalls «conflict»
       adopt(r.current);
-      env.toast(CONFLICT);
+      announceConflict();
       return 'conflict';
     }
     env.toast(`Nicht gespeichert (${r.error}). Der gespeicherte Bestand ist unverändert.`);
@@ -329,6 +335,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     drawPlaque(versions.find((v) => v.id === selected) ?? null);
     updateState();
     if (undoBtn) undoBtn.hidden = !hasUndo;
+    if (conflictEl) { conflictEl.hidden = !conflictNote; conflictEl.textContent = conflictNote ? CONFLICT : ''; }
     renderNotes();
     if (warnEl) {
       const bad = versions.filter((v) => v.tampered).length;
@@ -521,6 +528,10 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
       diffEl.setAttribute('aria-label', 'Unterschiede zwischen gewählter Version und Entwurf');
       cg.append(diffEl);
       const vg = group(host, 'Gesicherte Versionen');
+      conflictEl = el('p', 'ctl-warn ctl-conflict');
+      conflictEl.setAttribute('role', 'status');
+      conflictEl.hidden = true;
+      vg.append(conflictEl);
       warnEl = el('p', 'ctl-warn');
       warnEl.setAttribute('role', 'status');
       warnEl.hidden = true;

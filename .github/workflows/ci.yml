@@ -1,6 +1,11 @@
-# Prüfungen bei jedem Push und jedem Pull Request. Der Job «release-gate» am Ende ist die eine verbindliche Aussage:
-# Er ist nur grün, wenn Build, Unit-Tests, Budgets, Sicherheitsprüfungen und die Browser-Tests in allen drei Browsern
-# bestanden sind. `npm run deploy:prod` verweigert das Deployment ohne ihn (scripts/release-gate.mjs).
+# Prüfungen bei jedem Push und jedem Pull Request: Build, Unit-Tests, Budgets, Sicherheitsprüfungen und alle
+# Browser-Tests, die keine Grafikkarte brauchen, in drei Browsern. Der Job «release-gate» ist nur grün, wenn alles
+# bestanden ist.
+#
+# Was hier NICHT läuft: die Tests der 3D-Ansicht. Die Rechner von GitHub haben keine Grafikkarte; mit
+# Software-Darstellung wurde Chromium nach 45 Minuten abgebrochen, und Firefox bot kein WebGL 2 an (Lauf 47589149584).
+# Diese Tests laufen als bezeugter Freigabelauf auf einem Rechner mit Grafikkarte (npm run e2e:release).
+# `npm run deploy:prod` verlangt beides für denselben Commit (scripts/release-gate.mjs).
 name: ci
 
 on:
@@ -59,10 +64,10 @@ jobs:
         run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git --no-banner --redact /repo
 
   e2e:
-    name: Browser-Tests (${{ matrix.project }})
+    name: Browser-Tests ohne 3D (${{ matrix.project }})
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -87,8 +92,8 @@ jobs:
       - name: Browser-Tests gegen den gebauten Stand
         run: npx playwright test --project=${{ matrix.project }}
         env:
-          # Ohne WebGL 2 würden die 3D-Tests übersprungen. Wo es vorhanden sein muss, zählt sein Fehlen als Fehler.
-          REQUIRE_WEBGL: ${{ matrix.browser == 'chromium' && '1' || '' }}
+          # Die 3D-Tests werden hier ausdrücklich übersprungen (keine Grafikkarte) und stehen in der Zusammenfassung
+          NEXUS_E2E_2D_ONLY: '1'
       - name: Zusammenfassung mit übersprungenen Tests
         if: always()
         run: node scripts/e2e-summary.mjs >> "$GITHUB_STEP_SUMMARY"
