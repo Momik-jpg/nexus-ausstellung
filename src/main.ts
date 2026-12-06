@@ -114,6 +114,14 @@ function showLite(focusId: string | null = routeId(), persist = true, restore: N
   target?.focus({ preventScroll: true });
 }
 
+function enter3DDestination(e: Engine, roomId: string | null, point: string | null = null) {
+  e.enter(roomId);
+  // enter(null) öffnet die Halle beim Kaltstart; bei einer bereits laufenden Szene
+  // kann der zuletzt besuchte Raum noch aktiv sein.
+  if (roomId === null) e.route(null);
+  else if (point) e.showPoint(roomId, point);
+}
+
 function show3D(roomId: string | null, point: string | null = null) {
   if (threeDFailed) return;
   setView('3d');
@@ -123,8 +131,7 @@ function show3D(roomId: string | null, point: string | null = null) {
     if (!e || view !== '3d') return;
     e.setActive(true);
     // Direkt eintreten: das Intro ist hier kein zusätzlicher Pflichtschritt
-    e.enter(roomId);
-    if (roomId && point) e.showPoint(roomId, point);
+    enter3DDestination(e, roomId, point);
   });
 }
 
@@ -132,7 +139,8 @@ function show3D(roomId: string | null, point: string | null = null) {
 function open3DFromLite(roomId: string | null, point: string | null = null) {
   if (threeDFailed) return;
   history.replaceState({ view: 'lite', y: window.scrollY, opener: roomId, point } satisfies NavState, '');
-  history.pushState({ view: '3d' } satisfies NavState, '', roomId ? `#${roomId}` : undefined);
+  const path = `${location.pathname}${location.search}`;
+  history.pushState({ view: '3d' } satisfies NavState, '', roomId ? `${path}#${roomId}` : path);
   show3D(roomId, point);
 }
 
@@ -228,9 +236,7 @@ window.addEventListener('popstate', (e) => {
     void loadEngine().then((en) => {
       if (!en || view !== '3d') return;
       en.setActive(true);
-      const id = routeId();
-      // Mit Projekt direkt in dessen Raum (auch wenn die Ausstellung noch nicht betreten war), sonst zurück in die Halle
-      if (id) en.enter(id); else en.route(null);
+      enter3DDestination(en, routeId());
     });
   } else if (view === '3d' || st) {
     showLite(routeId(), true, st);
