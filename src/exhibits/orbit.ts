@@ -3,7 +3,7 @@ import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, contactShadow, light, mesh, box, glowPlane } from './kit';
 import { button, note, readouts, row } from '../ui/controls';
-import { readString, write } from '../core/storage';
+import { parseStoredNumber, readString, write } from '../core/storage';
 
 interface Rock { a: number; r: number; v: number; size: number; spin: number; rot: number; }
 interface Shot { a: number; r: number; }
@@ -107,7 +107,8 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   let rocks: Rock[] = [];
   let shots: Shot[] = [];
   let left = false, right = false, fire = false;
-  let high = Number(readString(HS_KEY) || 0);
+  // Ein veränderter Eintrag («abc») ergab früher NaN: Der Rekord zeigte «NaN» und liess sich nie mehr überbieten
+  let high = parseStoredNumber(readString(HS_KEY), 0, 0, 1e9);
   let out: (k: string, v: string) => void = () => {};
   let drawAcc = 0;
 

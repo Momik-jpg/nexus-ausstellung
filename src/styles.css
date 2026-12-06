@@ -60,7 +60,9 @@ p { text-wrap: pretty; }
 html:not(.js) #gl, html:not(.js) #ui, html:not(.js) [data-js-only] { display: none !important; }
 html.view-3d, html.view-3d body { height: 100%; overflow: hidden; }
 html.view-3d #lite { display: none; }
-html.view-lite #gl, html.view-lite #ui { display: none; }
+/* In der Projektansicht bleibt von der 3D-Oberfläche nur der Hinweis sichtbar: Er meldet zum Beispiel, dass die
+   3D-Dateien nicht geladen werden konnten, und bietet das Neuladen an. Vorher war er mit der ganzen Oberfläche ausgeblendet. */
+html.view-lite #gl, html.view-lite #ui > :not(.notice) { display: none; }
 html.no-3d [data-js-only] .btn, html.no-3d .lite-open { display: none; }
 
 .skip-link { position: absolute; left: var(--s4); top: -100px; z-index: var(--z-skip); padding: var(--s3) var(--s4); background: var(--signal); color: var(--signal-ink); font-weight: 600; border-radius: var(--r); text-decoration: none; }

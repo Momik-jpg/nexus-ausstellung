@@ -137,7 +137,8 @@ export class UI {
     const brand = el('div', 'brand');
     const mark = el('button', 'wordmark', 'NEXUS');
     mark.type = 'button';
-    mark.setAttribute('aria-label', 'Zur Halle');
+    // Der zugängliche Name enthält die sichtbare Beschriftung (WCAG 2.5.3): Wer «NEXUS» sagt, trifft den Knopf
+    mark.setAttribute('aria-label', 'NEXUS, zur Halle');
     mark.addEventListener('click', () => h.back());
     this.crumb = el('span', 'crumb');
     this.crumb.append(el('b', '', 'Halle'));
@@ -177,7 +178,7 @@ export class UI {
     this.soundBtns.push(sound);
     const info = el('button', 'tool-btn', 'Info');
     info.type = 'button';
-    info.setAttribute('aria-label', 'Einstellungen, Grenzen und Technik');
+    info.setAttribute('aria-label', 'Info: Einstellungen, Grenzen und Technik');
     info.addEventListener('click', () => this.limits.showModal());
     const group1 = el('div', 'toolgroup');
     group1.append(qLabel, this.qualitySelect);
