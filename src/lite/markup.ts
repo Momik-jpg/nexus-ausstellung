@@ -120,7 +120,7 @@ export function liteMarkup(projects: Project[]): string {
           <ul>
             <li>Die Demos in der 3D-Ausstellung rechnen echt, aber nur lokal im Browser. Agenten, Server-Hardware und Arbeitsdauern sind simuliert.</li>
             <li>Bilder sind beschriftet: «Rendering in NEXUS» ist eine Darstellung in dieser Website, keine Aufnahme aus dem Originalprojekt.</li>
-            <li>Ein öffentliches Repository ist nur für Useless Mobs Reworked hinterlegt.</li>
+            <li>Wo ein öffentliches Originalprojekt verfügbar ist, führt der Code-Link in der Projektkarte dorthin. NEXUS-Demos sind separat gekennzeichnet.</li>
             <li>Gerendert wird mit Three.js auf WebGL 2. WebGPU, Rust und WebAssembly sind noch nicht eingebaut.</li>
           </ul>
         </section>
