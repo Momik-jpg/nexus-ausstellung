@@ -89,7 +89,16 @@ function setView(v: View, persist = true) {
   if (persist) write('nexus.view', v);
 }
 
+function clear3DFailure() {
+  if (lite3dNote) lite3dNote.textContent = '';
+  for (const note of lite.querySelectorAll<HTMLElement>('[data-room-3d-note]')) {
+    note.hidden = true;
+    note.textContent = '';
+  }
+}
+
 function showLite(focusId: string | null = routeId(), persist = true, restore: NavState | null = null) {
+  clear3DFailure();
   setView('lite', persist);
   engine?.setActive(false);
   // pushState/replaceState ändern den Hash, lösen aber kein hashchange aus.
@@ -153,18 +162,26 @@ function openDescription(id: string | null = routeId()) {
 function on3DFailed(reason: string, retryable: boolean) {
   ui.failed(reason);
   if (retryable) {
-    // Netzwerk- oder Versionsfehler: erneut versuchen erlauben, nichts dauerhaft sperren
     enginePromise = null;
-    if (lite3dNote) lite3dNote.textContent = `${reason} Die Projektansicht funktioniert weiter.`;
   } else {
     threeDFailed = true;
     if (lite3dBtn) lite3dBtn.disabled = true;
-    if (lite3dNote) lite3dNote.textContent = `3D nicht verfügbar: ${reason}`;
     html.classList.add('no-3d');
   }
-  // Nicht speichern: beim nächsten Besuch soll 3D erneut versucht werden
+  // A late failure must not pull focus away if the visitor went back to 2D.
+  if (view !== '3d') return;
+
+  const id = routeId();
+  // Nicht speichern: beim nächsten Besuch soll 3D erneut versucht werden.
   history.replaceState({ view: 'lite' } satisfies NavState, '');
-  showLite(routeId(), false);
+  showLite(id, false);
+  const note = (id && document.getElementById(id)?.querySelector<HTMLElement>('[data-room-3d-note]')) || lite3dNote;
+  if (note) {
+    note.hidden = false;
+    note.textContent = `${reason} Die Projektansicht funktioniert weiter.`;
+    note.scrollIntoView({ block: 'nearest' });
+    note.focus({ preventScroll: true });
+  }
 }
 
 function loadEngine(): Promise<Engine | null> {
@@ -202,11 +219,7 @@ function loadEngine(): Promise<Engine | null> {
     .catch((err: unknown) => {
       console.error(err);
       if ((err as { chunk?: boolean }).chunk) {
-        on3DFailed('Die 3D-Dateien konnten nicht geladen werden. Vielleicht gibt es eine neuere Version der Seite oder keine Verbindung.', true);
-        ui.showNotice('Die 3D-Dateien konnten nicht geladen werden. Neu laden holt die aktuelle Version; lokal gespeicherte Daten bleiben erhalten.', [
-          { label: 'Seite neu laden', primary: true, run: () => location.reload() },
-          { label: 'Weiter in 2D', run: () => {} }
-        ]);
+        on3DFailed('Die 3D-Dateien konnten nicht geladen werden. Prüfe die Verbindung und lade die Seite bei Bedarf neu.', true);
       } else {
         const webgl = err instanceof Error && /WebGL/i.test(err.message);
         on3DFailed(webgl ? 'Der Browser stellt kein WebGL 2 bereit.' : 'Die 3D-Szene konnte nicht gestartet werden.', false);
