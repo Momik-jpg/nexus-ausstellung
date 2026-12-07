@@ -58,10 +58,9 @@ async function get<T>(url: string, signal: AbortSignal): Promise<T> {
 
 export async function fetchRepo(repo: string, timeoutMs = REQUEST_BUDGET_MS): Promise<RepoInfo> {
   const key = `nexus.gh.${repo}`;
-  try {
-    const cached = JSON.parse(localStorage.getItem(key) || 'null') as RepoInfo | null;
-    if (cached && Date.now() - cached.fetchedAt < TTL) return { ...cached, fromCache: true };
-  } catch { /* kaputter Cache wird überschrieben */ }
+  const cached = readCached(repo);
+  // Partial entries can be used offline but must not delay a fresh retry.
+  if (cached && !cached.commitsUnavailable && Date.now() - cached.fetchedAt < TTL) return cached;
 
   const pending = pendingRepoReads.get(repo);
   if (pending) return pending;
@@ -97,7 +96,13 @@ async function fetchWithinBudget(repo: string, key: string, timeoutMs: number): 
       commits, ...(commitsUnavailable ? { commitsUnavailable: true as const } : {}),
       fetchedAt: Date.now(), fromCache: false
     };
-    try { localStorage.setItem(key, JSON.stringify(info)); } catch { /* Speicher voll */ }
+    try {
+      // Keep the last complete snapshot, including one written in another
+      // tab while this request was running. Metadata alone may be a fallback
+      // until a complete snapshot exists.
+      const previous = commitsUnavailable ? readCached(repo) : null;
+      if (!previous || previous.commitsUnavailable) localStorage.setItem(key, JSON.stringify(info));
+    } catch { /* Speicher voll */ }
     return info;
   } finally {
     clearTimeout(timer);

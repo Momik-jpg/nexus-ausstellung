@@ -55,7 +55,8 @@ try {
   assert.equal(historySignal?.aborted, true);
   assert.equal(readCached('fixture/example')?.commitsUnavailable, true);
 
-  storage.clear();
+  // A previously written partial entry may be shown offline but must not
+  // block a fresh attempt once GitHub can return commits again.
   globalThis.fetch = (async (url) => new Response(JSON.stringify(String(url).includes('/commits') ?
     [{ sha: 'abcdef123', html_url: 'https://github.com/fixture/example/commit/abcdef123',
       commit: { message: 'Synthetic change', author: null } }] : repoJson), { status: 200 })) as typeof fetch;
@@ -63,6 +64,39 @@ try {
   assert.equal(ok.commits[0]?.sha, 'abcdef1');
   assert.equal(ok.commitsUnavailable, undefined);
   assert.equal((await fetchRepo('fixture/example', 100)).fromCache, true);
+
+  const key = 'nexus.gh.fixture/example';
+  storage.set(key, JSON.stringify({ ...ok, fetchedAt: Date.now() - 11 * 60_000 }));
+  const lastComplete = storage.get(key);
+  globalThis.fetch = (async (url, opts) => {
+    if (String(url).includes('/commits')) return untilAbort(opts?.signal);
+    return new Response(JSON.stringify({ ...repoJson, stargazers_count: 5 }));
+  }) as typeof fetch;
+  const newerPartial = await bounded(fetchRepo('fixture/example', 25));
+  assert.equal(newerPartial.stars, 5);
+  assert.equal(newerPartial.commitsUnavailable, true);
+  assert.equal(storage.get(key), lastComplete, 'do not replace a complete history with a partial response');
+  assert.equal(readCached('fixture/example')?.commits[0]?.sha, 'abcdef1');
+
+  globalThis.fetch = (async () => { throw new TypeError('fixture offline'); }) as typeof fetch;
+  await assert.rejects(bounded(fetchRepo('fixture/example', 25)), (e: unknown) =>
+    e instanceof GitHubError && e.kind === 'network');
+  assert.equal(readCached('fixture/example')?.commits[0]?.message, 'Synthetic change');
+
+  let recoveredCalls = 0;
+  globalThis.fetch = (async (url) => {
+    recoveredCalls++;
+    return new Response(JSON.stringify(String(url).includes('/commits') ?
+      [{ sha: '7777777a', html_url: 'https://github.com/fixture/example/commit/7777777a',
+        commit: { message: 'Recovered history', author: null } }] :
+      { ...repoJson, stargazers_count: 6 }), { status: 200 });
+  }) as typeof fetch;
+  const recovered = await bounded(fetchRepo('fixture/example', 100));
+  assert.equal(recovered.stars, 6);
+  assert.equal(recovered.commits[0]?.message, 'Recovered history');
+  assert.equal(readCached('fixture/example')?.commits[0]?.sha, '7777777');
+  assert.equal(recoveredCalls, 2);
+
 } finally {
   globalThis.fetch = originalFetch;
   Reflect.deleteProperty(globalThis, 'localStorage');
