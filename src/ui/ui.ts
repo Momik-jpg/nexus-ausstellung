@@ -773,6 +773,7 @@ export class UI {
       }
       host.append(ol);
     }
+    if (r.commitsUnavailable) host.append(el('p', 'tiny', 'Commit-Verlauf derzeit nicht verfügbar.'));
     const when = new Date(r.fetchedAt).toLocaleString('de-CH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     host.append(el('p', 'tiny', stale ? `Gespeicherter Stand vom ${when}` : r.fromCache ? 'Aus dem Zwischenspeicher (unter 10 Minuten alt)' : 'Gerade live geladen'));
   }

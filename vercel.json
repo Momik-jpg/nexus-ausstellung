@@ -1,4 +1,7 @@
 {
+  "git": {
+    "deploymentEnabled": { "fix/nexus-github-panel-timeout": false }
+  },
   "headers": [
     {
       "source": "/(.*)",
