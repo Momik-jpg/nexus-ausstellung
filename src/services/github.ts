@@ -19,6 +19,7 @@ export interface RepoInfo {
 
 const TTL = 10 * 60 * 1000;
 const REQUEST_BUDGET_MS = 6000;
+const pendingRepoReads = new Map<string, Promise<RepoInfo>>();
 
 export class GitHubError extends Error {
   readonly kind: 'rate' | 'notfound' | 'network' | 'other';
@@ -62,6 +63,19 @@ export async function fetchRepo(repo: string, timeoutMs = REQUEST_BUDGET_MS): Pr
     if (cached && Date.now() - cached.fetchedAt < TTL) return { ...cached, fromCache: true };
   } catch { /* kaputter Cache wird überschrieben */ }
 
+  const pending = pendingRepoReads.get(repo);
+  if (pending) return pending;
+
+  const request = fetchWithinBudget(repo, key, timeoutMs);
+  pendingRepoReads.set(repo, request);
+  try {
+    return await request;
+  } finally {
+    pendingRepoReads.delete(repo);
+  }
+}
+
+async function fetchWithinBudget(repo: string, key: string, timeoutMs: number): Promise<RepoInfo> {
   // One time budget for headers, JSON bodies, and both sequential requests.
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
