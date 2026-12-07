@@ -751,17 +751,17 @@ export class UI {
 
   setAccent(color: string) { this.root.style.setProperty('--accent', color); }
 
-  private renderRepo(host: HTMLElement, r: RepoInfo, stale: boolean) {
-    host.replaceChildren();
-    const a = el('a', 'gh-repo', r.fullName);
-    a.href = githubHref(r.url, `https://github.com/${r.fullName}`); a.target = '_blank'; a.rel = 'noopener';
+  private renderRepo(host: HTMLElement, a: HTMLAnchorElement, r: RepoInfo, stale: boolean) {
+    // Den bestehenden Link im DOM lassen, damit die Tastaturposition erhalten bleibt.
+    a.textContent = r.fullName;
+    a.href = githubHref(r.url, a.href);
     const facts = el('dl', 'readouts');
     const fact = (k: string, v: string) => { const d = el('div', 'readout'); d.append(el('dt', '', k), el('dd', '', v)); facts.append(d); };
     fact('Letzter Push', relTime(r.pushedAt));
     fact('Sprache', r.language ?? 'unbekannt');
     fact('Sterne', String(r.stars));
     fact('Offene Issues', String(r.openIssues));
-    host.append(a, facts);
+    host.append(facts);
     if (r.commits.length) {
       const ol = el('ol', 'commits');
       for (const c of r.commits) {
@@ -782,20 +782,23 @@ export class UI {
     // Der Link funktioniert auch dann, wenn die API nicht antwortet
     const link = el('a', 'gh-repo', `github.com/${repo}`);
     link.href = `https://github.com/${repo}`; link.target = '_blank'; link.rel = 'noopener';
-    host.append(link, el('p', 'muted', 'Lädt von api.github.com …'));
+    const loading = el('p', 'muted', 'Lädt von api.github.com …');
+    host.append(link, loading);
     try {
       const r = await fetchRepo(repo);
-      if (this.current !== PROJECTS.indexOf(p)) return;
-      this.renderRepo(host, r, false);
+      if (!host.isConnected || this.current !== PROJECTS.indexOf(p)) return;
+      loading.remove();
+      this.renderRepo(host, link, r, false);
     } catch (e) {
-      if (this.current !== PROJECTS.indexOf(p)) return;
+      if (!host.isConnected || this.current !== PROJECTS.indexOf(p)) return;
       const msg = e instanceof GitHubError ? e.message : 'GitHub-Daten konnten nicht geladen werden.';
       const stale = readCached(repo);
       if (stale) {
-        this.renderRepo(host, stale, true);
+        loading.remove();
+        this.renderRepo(host, link, stale, true);
         host.append(el('p', 'tiny', msg));
       } else {
-        host.replaceChildren(link, el('p', 'muted', msg));
+        loading.textContent = msg;
       }
     }
   }
