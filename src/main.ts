@@ -110,7 +110,17 @@ function showLite(focusId: string | null = routeId(), persist = true, restore: N
       ? [...lite.querySelectorAll<HTMLButtonElement>('.lite-open')].find((b) => b.dataset.room === restore.opener && (b.dataset.point ?? null) === (restore.point ?? null)) ?? null
       : lite3dBtn;
     // Ohne Gleiten: Die Seite soll sofort dort stehen, wo man sie verlassen hat
-    const place = () => { window.scrollTo({ top: y, behavior: 'instant' }); opener?.focus({ preventScroll: true }); };
+    const place = () => {
+      window.scrollTo({ top: y, behavior: 'instant' });
+      opener?.focus({ preventScroll: true });
+      if (opener && document.activeElement === opener) return;
+      // A permanent 3D failure hides or disables the original opener. Keep
+      // keyboard focus in the same 2D project rather than losing it to <body>.
+      const fallback = (restore.opener && document.getElementById(restore.opener))
+        || lite.querySelector<HTMLElement>('.lite-title');
+      fallback?.setAttribute('tabindex', '-1');
+      fallback?.focus({ preventScroll: true });
+    };
     place();
     // Der Browser stellt nach dem Ereignis noch seine eigene Position ein; danach gilt unsere
     requestAnimationFrame(place);
