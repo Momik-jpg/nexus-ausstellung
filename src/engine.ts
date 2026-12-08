@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { ScenePass } from './core/scenepass';
 import { guideKeepsKey } from './core/guide';
+import { guard, type Failure } from './core/lifecycle';
+import { light as bayLight } from './exhibits/kit';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -340,7 +342,33 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     if (bay.exhibit) return bay.exhibit;
     // Der Aufbau läuft im Bild: seine Dauer messen, damit kurze Ruckler beim Näherkommen erklärbar sind
     const t0 = performance.now();
-    const ex = FACTORIES[bay.project.id](bay.project, env);
+    // Exponate laufen in einer Hülle (core/lifecycle.ts): Fällt eines aus, steht nur dieser Raum still
+    const onFail = (f: Failure) => {
+      console.error(`Exponat «${bay.project.id}» ausgefallen (${f.where}): ${f.message}`);
+      env.toast(`Die Demo «${bay.project.name}» ist ausgefallen. Die übrige Ausstellung läuft weiter.`);
+    };
+    const showFailure = (host: unknown, f: Failure) => {
+      const p = document.createElement('p');
+      p.className = 'ctl-warn';
+      p.setAttribute('role', 'alert');
+      p.textContent = `Diese Demo ist ausgefallen und steht still (${f.where}: ${f.message}). Die übrige Ausstellung funktioniert weiter; ein Neuladen der Seite startet die Demo neu.`;
+      (host as HTMLElement).append(p);
+    };
+    let ex: Exhibit;
+    try {
+      ex = guard(FACTORIES[bay.project.id](bay.project, env), onFail, showFailure);
+    } catch (e) {
+      // Schon der Aufbau scheitert: ein leerer Raum mit Hinweis statt einer stehenden Ausstellung
+      const f: Failure = { where: 'create', message: e instanceof Error ? `${e.name}: ${e.message}` : String(e) };
+      onFail(f);
+      ex = guard<Exhibit>({
+        project: bay.project, root: new THREE.Group(), accent: '#c9c9cf',
+        focus: new THREE.Vector3(0, 1.8, -5.5), view: new THREE.Vector3(0, 2, 1),
+        light: bayLight([0, 6.5, -3], [0, 1, -5.5], 0xffffff, 120),
+        update: () => undefined,
+        buildControls: (host) => showFailure(host, f)
+      }, onFail, showFailure);
+    }
     ex.setTier?.(settings);
     hall.attach(i, ex, env.toast);
     const ms = performance.now() - t0;

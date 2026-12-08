@@ -166,6 +166,9 @@ export function createFerrum(project: Project, env: ExhibitEnv): Exhibit {
       running = false;
       heatTarget = 0.15;
       setOut('state', 'Worker konnte nicht starten');
+      // Einen gescheiterten Worker nicht weiterverwenden: Der nächste Versuch legt einen neuen an
+      worker?.terminate();
+      worker = null;
       if (runBtn) { runBtn.disabled = false; runBtn.textContent = 'Messen'; }
     };
     worker.postMessage({ n: entityCount, steps: 60 });

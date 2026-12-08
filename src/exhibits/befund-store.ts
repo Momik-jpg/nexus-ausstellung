@@ -1,7 +1,14 @@
 // Datengrenzen des Versionstresors (Befund-Demo). Reine Funktionen ohne DOM, damit sie testbar sind.
 // Derselbe Validator gilt für gespeicherte und importierte Daten.
 
-export interface Version { id: string; at: number; hash: string; content: string }
+export interface Version {
+  id: string; at: number; hash: string; content: string;
+  /** Die gespeicherte Prüfsumme passt nicht zum Inhalt: Er wurde ausserhalb der App verändert oder ist beschädigt */
+  tampered?: boolean;
+}
+
+/** SHA-256 als 64 Hex-Zeichen in Kleinbuchstaben */
+export const HASH_RE = /^[0-9a-f]{64}$/;
 
 export const LIMITS = {
   /** Grösste Importdatei; wird vor dem Einlesen geprüft */
@@ -38,7 +45,17 @@ export function serializeExport(versions: Version[], now = new Date()): string {
   return JSON.stringify(file, null, 2);
 }
 
-export type Checked = { ok: true; versions: { at: number; content: string }[] } | { ok: false; error: string };
+export type Checked =
+  | {
+    ok: true; versions: { at: number; content: string }[];
+    /** Prüfsummen, wie sie in den Daten stehen (ungeprüft); null, wo keine Zeichenkette steht */
+    hashes: (string | null)[];
+    /** Kennungen aus den Daten; null, wo keine brauchbare steht */
+    ids: (string | null)[];
+    /** Altes Format (reines Array ohne Hülle): Nur dort dürfen Prüfsummen fehlen */
+    legacy: boolean;
+  }
+  | { ok: false; error: string };
 
 /**
  * Prüft beliebige Daten (aus Datei oder Speicher) und übernimmt nur bekannte Felder in neue Objekte.
@@ -46,6 +63,7 @@ export type Checked = { ok: true; versions: { at: number; content: string }[] } 
  */
 export function checkVersions(data: unknown, now = Date.now()): Checked {
   let list: unknown;
+  const legacy = Array.isArray(data);
   if (Array.isArray(data)) {
     list = data; // altes Format ohne Hülle: migrieren
   } else if (data && typeof data === 'object') {
@@ -59,6 +77,7 @@ export function checkVersions(data: unknown, now = Date.now()): Checked {
   if (!Array.isArray(list)) return { ok: false, error: 'Die Datei enthält keine Versionsliste.' };
   if (list.length > LIMITS.versions) return { ok: false, error: `Zu viele Versionen (${list.length}); erlaubt sind höchstens ${LIMITS.versions}.` };
   const out: { at: number; content: string }[] = [];
+  const hashes: (string | null)[] = [], ids: (string | null)[] = [];
   for (let i = 0; i < list.length; i++) {
     const v = list[i] as Record<string, unknown> | null;
     if (!v || typeof v !== 'object') return { ok: false, error: `Version ${i + 1} ist kein Objekt.` };
@@ -67,8 +86,11 @@ export function checkVersions(data: unknown, now = Date.now()): Checked {
     if (typeof content !== 'string') return { ok: false, error: `Version ${i + 1} hat keinen Textinhalt.` };
     if (utf8Bytes(content) > LIMITS.contentBytes) return { ok: false, error: `Version ${i + 1} ist grösser als ${LIMITS.contentBytes / 1024} KiB.` };
     out.push({ at, content });
+    // Überlange Angaben sind keine Prüfsumme: als unpassend merken, aber nicht mitschleppen
+    hashes.push(typeof v.hash === 'string' ? (v.hash.length <= 128 ? v.hash : '?') : null);
+    ids.push(typeof v.id === 'string' && /^[0-9a-zA-Z-]{1,64}$/.test(v.id) && !ids.includes(v.id) ? v.id : null);
   }
-  return { ok: true, versions: out };
+  return { ok: true, versions: out, hashes, ids, legacy };
 }
 
 /** Ob dieser Bestand als Exportdatei unter dem eigenen Importlimit bleibt. Vor jeder Übernahme prüfen, nicht erst beim Export. */
@@ -76,55 +98,81 @@ export function fitsExport(versions: Version[], now = new Date()): boolean {
   return utf8Bytes(serializeExport(versions, now)) <= LIMITS.fileBytes;
 }
 
-export type RescueResult = { status: 'saved' | 'already'; key: string } | { status: 'failed' };
-/** Höchstzahl Rettungsplätze; ältere Rettungen werden nie überschrieben */
-export const RESCUE_SLOTS = 8;
-
 /**
- * Bewahrt beschädigte Speicherdaten unverändert auf. Überschreibt keine vorhandene Rettung,
- * prüft das Schreiben durch Zurücklesen und meldet nur das tatsächliche Ergebnis.
+ * Vergleicht die Prüfsummen aus den Daten mit den nachgerechneten.
+ * `mismatched`: Eine Prüfsumme steht da, passt aber nicht zum Inhalt (auch: ist keine gültige SHA-256-Angabe).
+ * `missing`: Es steht keine da. Das ist nur im alten Format ohne Hülle unverdächtig. Mit `required` (aktuelles
+ * Exportformat, Datensatz in der Datenbank) zählt eine fehlende Prüfsumme als unpassend: Sie wurde entfernt.
  */
-export function rescueRaw(
-  raw: string,
-  baseKey: string,
-  read: (key: string) => string | null,
-  write: (key: string, value: string) => boolean
-): RescueResult {
-  for (let i = 0; i < RESCUE_SLOTS; i++) {
-    const key = i === 0 ? baseKey : `${baseKey}.${i}`;
-    const existing = read(key);
-    if (existing === raw) return { status: 'already', key };
-    if (existing !== null) continue;
-    return write(key, raw) && read(key) === raw ? { status: 'saved', key } : { status: 'failed' };
-  }
-  return { status: 'failed' };
+export function verifyHashes(claimed: readonly (string | null)[], actual: readonly string[], required = false): { mismatched: number[]; missing: number[] } {
+  const mismatched: number[] = [], missing: number[] = [];
+  actual.forEach((h, i) => {
+    const c = claimed[i] ?? null;
+    if (c === null || c === '') (required ? mismatched : missing).push(i);
+    else if (c.toLowerCase() !== h) mismatched.push(i);
+  });
+  return { mismatched, missing };
 }
 
 export interface DiffLine { type: 'same' | 'add' | 'del'; text: string }
 
-/** Ab dieser Zeilenzahl (Produkt beider Seiten) wird nicht mehr zeilengenau verglichen */
-const DIFF_CELLS = 4_000_000;
+/**
+ * Rechenbudget des Zeilenvergleichs: Produkt der Zeilenzahlen beider Seiten nach dem Abtrennen des gemeinsamen
+ * Anfangs und Schlusses. Der Vergleich läuft bei jeder Eingabe im Hauptthread; gemessen (Node 24, Entwicklungsgerät,
+ * 6. Dezember 2026) kostete die alte Grenze von 4 Mio. Feldern 85 bis 220 ms je Aufruf. Mit 250 000 Feldern und
+ * abgetrenntem Anfang und Schluss bleibt der teuerste Fall unter einem Bild.
+ */
+export const DIFF_CELLS = 250_000;
+
+/** Wie viele Felder der Vergleich für diese zwei Texte rechnen muss (0: nur Anfang und Schluss verglichen) */
+export function diffCost(before: string, after: string): number {
+  const a = before === '' ? [] : before.split('\n'), b = after === '' ? [] : after.split('\n');
+  const { head, tail } = commonEnds(a, b);
+  return (a.length - head - tail) * (b.length - head - tail);
+}
+
+function commonEnds(a: string[], b: string[]): { head: number; tail: number } {
+  const max = Math.min(a.length, b.length);
+  let head = 0;
+  while (head < max && a[head] === b[head]) head++;
+  let tail = 0;
+  while (tail < max - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  return { head, tail };
+}
 
 /**
  * Zeilenvergleich zweier Texte (längste gemeinsame Teilfolge). `del` steht nur im alten, `add` nur im neuen Text.
- * Sehr grosse Texte werden als «alles entfernt, alles neu» gemeldet statt den Browser zu blockieren.
+ * Gleiche Zeilen am Anfang und am Schluss werden vorab abgetrennt: Eine übliche Bearbeitung ändert wenige Zeilen,
+ * dann bleibt fast nichts zu rechnen. Übersteigt der Rest das Budget, wird er als «entfernt, dann neu» gemeldet,
+ * statt die Oberfläche zu blockieren.
  */
 export function diffLines(before: string, after: string): DiffLine[] {
-  const a = before === '' ? [] : before.split('\n'), b = after === '' ? [] : after.split('\n');
-  if (a.length * b.length > DIFF_CELLS) return [...a.map((text): DiffLine => ({ type: 'del', text })), ...b.map((text): DiffLine => ({ type: 'add', text }))];
+  const a0 = before === '' ? [] : before.split('\n'), b0 = after === '' ? [] : after.split('\n');
+  const { head, tail } = commonEnds(a0, b0);
+  const a = a0.slice(head, a0.length - tail), b = b0.slice(head, b0.length - tail);
+  const out: DiffLine[] = a0.slice(0, head).map((text): DiffLine => ({ type: 'same', text }));
   const n = a.length, m = b.length;
-  // lcs[i][j]: Länge der längsten gemeinsamen Teilfolge von a[i..] und b[j..]
-  const lcs: Uint32Array[] = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
-  const out: DiffLine[] = [];
-  let i = 0, j = 0;
-  while (i < n && j < m) {
-    if (a[i] === b[j]) { out.push({ type: 'same', text: a[i] }); i++; j++; }
-    else if (lcs[i + 1][j] >= lcs[i][j + 1]) out.push({ type: 'del', text: a[i++] });
-    else out.push({ type: 'add', text: b[j++] });
+  if (n * m > DIFF_CELLS) {
+    for (const text of a) out.push({ type: 'del', text });
+    for (const text of b) out.push({ type: 'add', text });
+  } else if (n && m) {
+    // lcs[i * w + j]: Länge der längsten gemeinsamen Teilfolge von a[i..] und b[j..]; ein zusammenhängender Speicherblock
+    const w = m + 1;
+    const lcs = new Uint32Array((n + 1) * w);
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) lcs[i * w + j] = a[i] === b[j] ? lcs[(i + 1) * w + j + 1] + 1 : Math.max(lcs[(i + 1) * w + j], lcs[i * w + j + 1]);
+    let i = 0, j = 0;
+    while (i < n && j < m) {
+      if (a[i] === b[j]) { out.push({ type: 'same', text: a[i] }); i++; j++; }
+      else if (lcs[(i + 1) * w + j] >= lcs[i * w + j + 1]) out.push({ type: 'del', text: a[i++] });
+      else out.push({ type: 'add', text: b[j++] });
+    }
+    while (i < n) out.push({ type: 'del', text: a[i++] });
+    while (j < m) out.push({ type: 'add', text: b[j++] });
+  } else {
+    for (const text of a) out.push({ type: 'del', text });
+    for (const text of b) out.push({ type: 'add', text });
   }
-  while (i < n) out.push({ type: 'del', text: a[i++] });
-  while (j < m) out.push({ type: 'add', text: b[j++] });
+  for (const text of a0.slice(a0.length - tail)) out.push({ type: 'same', text });
   return out;
 }
 

@@ -24,3 +24,13 @@ export function write(key: string, value: unknown): boolean {
 }
 
 export const STORAGE_FAILED = 'Speichern nicht möglich: Der Browser erlaubt hier keinen lokalen Speicher. Die Demo läuft trotzdem weiter.';
+
+/**
+ * Liest eine gespeicherte Zahl. Alles, was keine endliche Zahl im erlaubten Bereich ist (verändert, beschädigt,
+ * aus einer anderen Version), ergibt den Ersatzwert, statt als NaN oder Unendlich weiterzuleben.
+ */
+export function parseStoredNumber(raw: string | null, fallback: number, min: number, max: number): number {
+  if (raw === null || raw.trim() === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
+}

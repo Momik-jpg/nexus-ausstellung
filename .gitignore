@@ -5,3 +5,6 @@ dist
 
 .vercel
 .env*
+test-results
+playwright-report
+.release
