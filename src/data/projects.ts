@@ -160,9 +160,9 @@ const RAW: ProjectInput[] = [
   {
     id: 'orbit', index: '04', name: 'Orbit Defender', room: 'Arcade Chamber',
     category: 'Game Development', status: 'open',
-    stack: ['C#'],
-    summary: 'Eigenes Spieleprojekt in C#.',
-    repo: null,
+    stack: ['C#', 'MonoGame'],
+    summary: '2D-Arcadespiel in C# mit MonoGame, steigender Schwierigkeit und lokal gespeicherten Highscores.',
+    repo: 'Momik-jpg/orbit-defender-monogame',
     demoNote: 'Das spielbare Minispiel ist eine Hommage für NEXUS, nicht das C#-Original.'
   },
   {
@@ -177,8 +177,8 @@ const RAW: ProjectInput[] = [
     id: 'countdown', index: '06', name: 'Prüfungs-Countdown', room: 'Time Monolith',
     category: 'Mobile Development', status: 'open',
     stack: ['Android'],
-    summary: 'Mobile Anwendung, die bevorstehende Prüfungen übersichtlich zeigt.',
-    repo: null,
+    summary: 'Android-App für Prüfungen, Stundenplan, Erinnerungen und Widgets.',
+    repo: 'Momik-jpg/TestColdown',
     demoNote: 'Der Countdown funktioniert wirklich und speichert lokal in deinem Browser. Er ist ein Web-Nachbau der Idee, nicht die Android-App.'
   },
   {
@@ -192,9 +192,9 @@ const RAW: ProjectInput[] = [
   {
     id: 'ml', index: '08', name: 'LB259 Machine Learning', room: 'Learning Table',
     category: 'Artificial Intelligence', status: 'open',
-    stack: ['Machine Learning'],
-    summary: 'Schulprojekt im Bereich Machine Learning.',
-    repo: null,
+    stack: ['Python', 'Jupyter', 'scikit-learn'],
+    summary: 'Schulprojekt zur Frage, wie gut sich jährliche CO₂-Emissionen aus Bevölkerungs-, Wirtschafts- und Energiedaten abschätzen lassen.',
+    repo: 'Momik-jpg/LB259',
     demoNote: 'Die logistische Regression trainiert wirklich im Browser auf deinen Punkten. Das LB259-Modell selbst ist nicht enthalten.'
   },
   {

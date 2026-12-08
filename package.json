@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && npm test && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --no-warnings tests/befund-store.test.mts && node --experimental-strip-types --no-warnings tests/catalog.test.mts && node --experimental-strip-types --no-warnings tests/quality.test.mts && node --experimental-strip-types --no-warnings tests/space.test.mts && node --experimental-strip-types --no-warnings tests/bedrock.test.mts && node --experimental-strip-types --no-warnings tests/placement.test.mts && node --experimental-strip-types --no-warnings tests/controls.test.mts && node --experimental-strip-types --no-warnings tests/chain.test.mts && node --experimental-strip-types --no-warnings tests/guide.test.mts"
+    "test": "node --experimental-strip-types --no-warnings tests/befund-store.test.mts && node --experimental-strip-types --no-warnings tests/catalog.test.mts && node --experimental-strip-types --no-warnings tests/quality.test.mts && node --experimental-strip-types --no-warnings tests/space.test.mts && node --experimental-strip-types --no-warnings tests/bedrock.test.mts && node --experimental-strip-types --no-warnings tests/placement.test.mts && node --experimental-strip-types --no-warnings tests/controls.test.mts && node --experimental-strip-types --no-warnings tests/chain.test.mts && node --experimental-strip-types --no-warnings tests/guide.test.mts && node --experimental-strip-types --no-warnings tests/startup-view.test.mts"
   },
   "dependencies": {
     "three": "^0.180.0"

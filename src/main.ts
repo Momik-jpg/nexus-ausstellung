@@ -24,13 +24,14 @@ const uiHost = document.getElementById('ui')!;
 const lite = document.getElementById('lite')!;
 const lite3dBtn = lite.querySelector<HTMLButtonElement>('.lite-3d');
 const lite3dNote = document.getElementById('lite-3d-note');
+const unknownNote = document.getElementById('lite-unknown');
 
 const storedQuality = readString('nexus.quality');
 const qualityMode: QualityMode = storedQuality === 'auto' || (TIERS as string[]).includes(storedQuality ?? '') ? (storedQuality as QualityMode) : 'auto';
 const storedMotion = readString('nexus.motion');
 let reducedMotion = storedMotion ? storedMotion === 'reduced' : matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Erstbesuch und alle ohne gespeicherte 3D-Wahl landen in der 2D-Ansicht; 3D ist eine bewusste Auswahl
-let view: View = readString('nexus.view') === '3d' ? '3d' : 'lite';
+// index.html entscheidet vor dem ersten Zeichnen, auch für den direkten Link zur Projektübersicht.
+let view: View = html.classList.contains('view-3d') ? '3d' : 'lite';
 let engine: Engine | null = null;
 let enginePromise: Promise<Engine | null> | null = null;
 let threeDFailed = false;
@@ -88,9 +89,20 @@ function setView(v: View, persist = true) {
   if (persist) write('nexus.view', v);
 }
 
+function clear3DFailure() {
+  if (lite3dNote) lite3dNote.textContent = '';
+  for (const note of lite.querySelectorAll<HTMLElement>('[data-room-3d-note]')) {
+    note.hidden = true;
+    note.textContent = '';
+  }
+}
+
 function showLite(focusId: string | null = routeId(), persist = true, restore: NavState | null = null) {
+  clear3DFailure();
   setView('lite', persist);
   engine?.setActive(false);
+  // pushState/replaceState ändern den Hash, lösen aber kein hashchange aus.
+  checkUnknown();
   if (restore && typeof restore.y === 'number') {
     // Rückkehr über den Browser-Verlauf: dieselbe Lesestelle und der Knopf, der in den Raum geführt hat
     const y = restore.y;
@@ -98,7 +110,17 @@ function showLite(focusId: string | null = routeId(), persist = true, restore: N
       ? [...lite.querySelectorAll<HTMLButtonElement>('.lite-open')].find((b) => b.dataset.room === restore.opener && (b.dataset.point ?? null) === (restore.point ?? null)) ?? null
       : lite3dBtn;
     // Ohne Gleiten: Die Seite soll sofort dort stehen, wo man sie verlassen hat
-    const place = () => { window.scrollTo({ top: y, behavior: 'instant' }); opener?.focus({ preventScroll: true }); };
+    const place = () => {
+      window.scrollTo({ top: y, behavior: 'instant' });
+      opener?.focus({ preventScroll: true });
+      if (opener && document.activeElement === opener) return;
+      // A permanent 3D failure hides or disables the original opener. Keep
+      // keyboard focus in the same 2D project rather than losing it to <body>.
+      const fallback = (restore.opener && document.getElementById(restore.opener))
+        || lite.querySelector<HTMLElement>('.lite-title');
+      fallback?.setAttribute('tabindex', '-1');
+      fallback?.focus({ preventScroll: true });
+    };
     place();
     // Der Browser stellt nach dem Ereignis noch seine eigene Position ein; danach gilt unsere
     requestAnimationFrame(place);
@@ -111,6 +133,14 @@ function showLite(focusId: string | null = routeId(), persist = true, restore: N
   target?.focus({ preventScroll: true });
 }
 
+function enter3DDestination(e: Engine, roomId: string | null, point: string | null = null) {
+  e.enter(roomId);
+  // enter(null) öffnet die Halle beim Kaltstart; bei einer bereits laufenden Szene
+  // kann der zuletzt besuchte Raum noch aktiv sein.
+  if (roomId === null) e.route(null);
+  else if (point) e.showPoint(roomId, point);
+}
+
 function show3D(roomId: string | null, point: string | null = null) {
   if (threeDFailed) return;
   setView('3d');
@@ -120,8 +150,7 @@ function show3D(roomId: string | null, point: string | null = null) {
     if (!e || view !== '3d') return;
     e.setActive(true);
     // Direkt eintreten: das Intro ist hier kein zusätzlicher Pflichtschritt
-    e.enter(roomId);
-    if (roomId && point) e.showPoint(roomId, point);
+    enter3DDestination(e, roomId, point);
   });
 }
 
@@ -129,7 +158,8 @@ function show3D(roomId: string | null, point: string | null = null) {
 function open3DFromLite(roomId: string | null, point: string | null = null) {
   if (threeDFailed) return;
   history.replaceState({ view: 'lite', y: window.scrollY, opener: roomId, point } satisfies NavState, '');
-  history.pushState({ view: '3d' } satisfies NavState, '', roomId ? `#${roomId}` : undefined);
+  const path = `${location.pathname}${location.search}`;
+  history.pushState({ view: '3d', point } satisfies NavState, '', roomId ? `${path}#${roomId}` : path);
   show3D(roomId, point);
 }
 
@@ -142,18 +172,26 @@ function openDescription(id: string | null = routeId()) {
 function on3DFailed(reason: string, retryable: boolean) {
   ui.failed(reason);
   if (retryable) {
-    // Netzwerk- oder Versionsfehler: erneut versuchen erlauben, nichts dauerhaft sperren
     enginePromise = null;
-    if (lite3dNote) lite3dNote.textContent = `${reason} Die Projektansicht funktioniert weiter.`;
   } else {
     threeDFailed = true;
     if (lite3dBtn) lite3dBtn.disabled = true;
-    if (lite3dNote) lite3dNote.textContent = `3D nicht verfügbar: ${reason}`;
     html.classList.add('no-3d');
   }
-  // Nicht speichern: beim nächsten Besuch soll 3D erneut versucht werden
+  // A late failure must not pull focus away if the visitor went back to 2D.
+  if (view !== '3d') return;
+
+  const id = routeId();
+  // Nicht speichern: beim nächsten Besuch soll 3D erneut versucht werden.
   history.replaceState({ view: 'lite' } satisfies NavState, '');
-  showLite(routeId(), false);
+  showLite(id, false);
+  const note = (id && document.getElementById(id)?.querySelector<HTMLElement>('[data-room-3d-note]')) || lite3dNote;
+  if (note) {
+    note.hidden = false;
+    note.textContent = `${reason} Die Projektansicht funktioniert weiter.`;
+    note.scrollIntoView({ block: 'nearest' });
+    note.focus({ preventScroll: true });
+  }
 }
 
 function loadEngine(): Promise<Engine | null> {
@@ -191,11 +229,7 @@ function loadEngine(): Promise<Engine | null> {
     .catch((err: unknown) => {
       console.error(err);
       if ((err as { chunk?: boolean }).chunk) {
-        on3DFailed('Die 3D-Dateien konnten nicht geladen werden. Vielleicht gibt es eine neuere Version der Seite oder keine Verbindung.', true);
-        ui.showNotice('Die 3D-Dateien konnten nicht geladen werden. Neu laden holt die aktuelle Version; lokal gespeicherte Daten bleiben erhalten.', [
-          { label: 'Seite neu laden', primary: true, run: () => location.reload() },
-          { label: 'Weiter in 2D', run: () => {} }
-        ]);
+        on3DFailed('Die 3D-Dateien konnten nicht geladen werden. Prüfe die Verbindung und lade die Seite bei Bedarf neu.', true);
       } else {
         const webgl = err instanceof Error && /WebGL/i.test(err.message);
         on3DFailed(webgl ? 'Der Browser stellt kein WebGL 2 bereit.' : 'Die 3D-Szene konnte nicht gestartet werden.', false);
@@ -225,9 +259,7 @@ window.addEventListener('popstate', (e) => {
     void loadEngine().then((en) => {
       if (!en || view !== '3d') return;
       en.setActive(true);
-      const id = routeId();
-      // Mit Projekt direkt in dessen Raum (auch wenn die Ausstellung noch nicht betreten war), sonst zurück in die Halle
-      if (id) en.enter(id); else en.route(null);
+      enter3DDestination(en, routeId(), typeof st?.point === 'string' ? st.point : null);
     });
   } else if (view === '3d' || st) {
     showLite(routeId(), true, st);
@@ -235,15 +267,14 @@ window.addEventListener('popstate', (e) => {
 });
 
 // Unbekannte Projektadresse: verständlicher Hinweis statt stiller Startseite
-const unknownNote = document.getElementById('lite-unknown');
-const checkUnknown = () => {
+function checkUnknown() {
   const h = rawHash();
   const unknown = h !== '' && !routeId() && !document.getElementById(h);
   if (unknownNote) {
     unknownNote.hidden = !unknown;
     unknownNote.textContent = unknown ? `Kein Projekt mit der Adresse «#${h}» gefunden. Hier ist die Übersicht aller Projekte.` : '';
   }
-};
+}
 window.addEventListener('hashchange', checkUnknown);
 checkUnknown();
 
