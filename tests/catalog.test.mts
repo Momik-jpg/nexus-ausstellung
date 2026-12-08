@@ -27,3 +27,13 @@ broken[2].caseStudy.evidence.push({ label: 'x', url: 'javascript:alert(1)' });
 const e2 = validateCatalog(broken);
 assert.ok(e2.some((e) => e.includes('Alternativtext')) && e2.some((e) => e.includes('doppelt')) && e2.some((e) => e.includes('HTTPS')));
 console.log('ok fehlerhafte Einträge werden erkannt');
+
+const publicOriginals = {
+  orbit: 'Momik-jpg/orbit-defender-monogame',
+  countdown: 'Momik-jpg/TestColdown',
+  ml: 'Momik-jpg/LB259'
+};
+for (const [id, repo] of Object.entries(publicOriginals)) {
+  assert.equal(PROJECTS.find((entry) => entry.id === id)?.repo, repo, id);
+}
+console.log('ok drei NEXUS-Nachbauten verlinken ihre öffentlichen Originalprojekte');

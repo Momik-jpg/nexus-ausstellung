@@ -73,6 +73,7 @@ function project(p: Project, total: number): string {
           <dt>Demo in NEXUS</dt><dd>${esc(p.demoTech.join(' · '))}</dd>
           <dt>Raum</dt><dd>${esc(p.room)}</dd>
         </dl>
+        <p class="lite-hint" role="status" tabindex="-1" data-room-3d-note hidden></p>
         <p class="lite-actions"><button type="button" class="btn lite-open" data-js-only data-room="${esc(p.id)}" aria-label="Im 3D-Raum ansehen: ${esc(p.name)}">Im 3D-Raum ansehen</button></p>
       </section>
       <section class="lite-step" aria-labelledby="b-${esc(p.id)}">
@@ -98,7 +99,7 @@ export function liteMarkup(projects: Project[]): string {
           <a class="btn" href="#projekte">Projekte ansehen</a>
           <button type="button" class="btn btn-primary lite-3d" data-js-only>3D-Ausstellung betreten</button>
         </p>
-        <p class="lite-hint" id="lite-3d-note" role="status"></p>
+        <p class="lite-hint" id="lite-3d-note" role="status" tabindex="-1"></p>
         <noscript><p class="lite-hint">Die 3D-Ausstellung braucht JavaScript und WebGL 2. Alle Projektinformationen stehen auf dieser Seite.</p></noscript>
       </div>
       <figure class="lite-hero-media">
@@ -120,7 +121,7 @@ export function liteMarkup(projects: Project[]): string {
           <ul>
             <li>Die Demos in der 3D-Ausstellung rechnen echt, aber nur lokal im Browser. Agenten, Server-Hardware und Arbeitsdauern sind simuliert.</li>
             <li>Bilder sind beschriftet: «Rendering in NEXUS» ist eine Darstellung in dieser Website, keine Aufnahme aus dem Originalprojekt.</li>
-            <li>Ein öffentliches Repository ist nur für Useless Mobs Reworked hinterlegt.</li>
+            <li>Wo ein öffentliches Originalprojekt verfügbar ist, führt der Code-Link in der Projektkarte dorthin. NEXUS-Demos sind separat gekennzeichnet.</li>
             <li>Gerendert wird mit Three.js auf WebGL 2. WebGPU, Rust und WebAssembly sind noch nicht eingebaut.</li>
           </ul>
         </section>

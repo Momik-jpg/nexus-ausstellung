@@ -21,7 +21,11 @@
     // Ansicht vor dem ersten Zeichnen festlegen, damit nichts aufblitzt
     (function () {
       var v = 'lite';
-      try { if (localStorage.getItem('nexus.view') === '3d') v = '3d'; } catch (e) {}
+      try {
+        // Ein direkter Link zur Projektübersicht ist eine bewusste 2D-Wahl für diesen Aufruf.
+        var projectsLink = decodeURIComponent(location.hash.slice(1)) === 'projekte';
+        if (!projectsLink && localStorage.getItem('nexus.view') === '3d') v = '3d';
+      } catch (e) {}
       document.documentElement.className = 'js view-' + v;
     })();
   </script>

@@ -10,7 +10,7 @@ export interface TierSettings {
   tier: Tier;
   /** Obergrenze für den Pixelfaktor */
   maxDpr: number;
-  /** Obergrenze für die Zahl der gerenderten Pixel (Breite × Höhe × Pixelfaktor²) */
+  /** Zielbudget für gerenderte Pixel; die Mindestschärfe kann es auf grossen Ansichten überschreiten. */
   pixelBudget: number;
   /**
    * Garantierte Mindestschärfe: Der Pixelfaktor sinkt durch das Budget nie unter diesen Wert,
@@ -68,6 +68,12 @@ export function pixelRatioFor(s: TierSettings, w: number, h: number, resScale: n
   // Die adaptive Skalierung wirkt immer auf den Zeichenpuffer: Eine feste Untergrenze von 0,5 liess früher auf
   // Stufe Niedrig die Anzeige auf 80 % sinken, während der Puffer gleich gross blieb.
   return Math.max(0.3, Math.min(dpr, s.maxDpr, Math.max(byBudget, s.minRatio)) * resScale);
+}
+
+/** MSAA an der nominalen Auflösung ausrichten, nicht an einer vorübergehenden Drosselung. */
+export function renderMsaaFor(s: TierSettings, w: number, h: number): number {
+  const nominalRatio = pixelRatioFor(s, w, h, 1);
+  return msaaFor(s, w * h * nominalRatio ** 2);
 }
 
 export interface ResolutionReport {
