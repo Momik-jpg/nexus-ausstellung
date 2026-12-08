@@ -53,12 +53,22 @@ function securityHeaders(): Plugin & { headers: Record<string, string> } {
 
 const security = securityHeaders();
 
+// Für die Browser-Tests läuft die Vorschau ohne HTTPS. Die Direktive `upgrade-insecure-requests` liesse WebKit dann
+// alle Skripte und Stile über HTTPS anfordern, was lokal scheitert (Chromium und Firefox nehmen localhost davon aus).
+// Nur mit NEXUS_PREVIEW_HTTP=1 entfällt genau diese eine Direktive; tests/e2e/lite.spec.ts prüft, dass sie in der
+// Produktionskonfiguration steht und dass sich die ausgelieferte Richtlinie sonst nicht unterscheidet.
+const previewHeaders = process.env.NEXUS_PREVIEW_HTTP === '1'
+  ? { ...security.headers, 'Content-Security-Policy': (security.headers['Content-Security-Policy'] ?? '').replace(/;\s*upgrade-insecure-requests/, '') }
+  : security.headers;
+
 export default defineConfig({
   plugins: [prerenderLite(), security],
   server: { port: 5181, strictPort: true },
-  preview: { port: 5182, strictPort: true, headers: security.headers },
+  preview: { port: 5182, strictPort: true, headers: previewHeaders },
   build: {
     target: 'es2022',
-    chunkSizeWarningLimit: 1200
+    // Der 3D-Chunk enthält Three.js und ist absichtlich gross; sein hartes Budget (gzip) prüft tests/bundle-budget.mjs.
+    // Dieser Wert schaltet nur Vites allgemeine Warnung für genau diese eine bekannte Datei stumm.
+    chunkSizeWarningLimit: 900
   }
 });

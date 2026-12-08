@@ -1,0 +1,156 @@
+# Prüfungen bei jedem Push und jedem Pull Request: Build, Unit-Tests, Budgets, Sicherheitsprüfungen und alle
+# Browser-Tests, die keine Grafikkarte brauchen, in drei Browsern. Der Job «release-gate» ist nur grün, wenn alles
+# bestanden ist.
+#
+# Was hier NICHT läuft: die Tests der 3D-Ansicht. Die Rechner von GitHub haben keine Grafikkarte; mit
+# Software-Darstellung wurde Chromium nach 45 Minuten abgebrochen, und Firefox bot kein WebGL 2 an (Lauf 47589149584).
+# Diese Tests laufen als bezeugter Freigabelauf auf einem Rechner mit Grafikkarte (npm run e2e:release).
+# `npm run deploy:prod` verlangt beides für denselben Commit (scripts/release-gate.mjs).
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      update_snapshots:
+        description: Vergleichsbilder für Linux neu erzeugen und als Artefakt ablegen (kein Commit)
+        type: boolean
+        default: false
+
+concurrency:
+  # Je Auslöser eine eigene Gruppe: Ein von Hand gestarteter Lauf bricht den Lauf des Pushs nicht ab
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, Unit-Tests, Budgets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Derselbe Befehl, den Vercel ausführt (vercel.json): Typprüfung, Unit-Tests, Katalog- und CSP-Prüfung, Build, Bundle-Budgets
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 7
+
+  security:
+    name: Abhängigkeiten und Secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Bekannte Schwachstellen in Abhängigkeiten
+        run: npm audit --audit-level=low
+      - name: Secrets im gesamten Verlauf
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git --no-banner --redact /repo
+
+  e2e:
+    name: Browser-Tests ohne 3D (${{ matrix.project }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: chromium, browser: chromium }
+          - { project: firefox, browser: firefox }
+          - { project: webkit, browser: webkit }
+          - { project: mobil, browser: chromium }
+          - { project: ultrabreit, browser: chromium }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Browser-Tests gegen den gebauten Stand
+        run: npx playwright test --project=${{ matrix.project }}
+        env:
+          # Die 3D-Tests werden hier ausdrücklich übersprungen (keine Grafikkarte) und stehen in der Zusammenfassung
+          NEXUS_E2E_2D_ONLY: '1'
+      - name: Zusammenfassung mit übersprungenen Tests
+        if: always()
+        run: node scripts/e2e-summary.mjs >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-${{ matrix.project }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
+  visual:
+    name: Bildvergleich der Projektansicht
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Vergleichsbilder neu erzeugen (nur auf ausdrücklichen Auftrag)
+        if: ${{ inputs.update_snapshots }}
+        run: npx playwright test --project=bild --update-snapshots
+      - name: Bildvergleich
+        if: ${{ !inputs.update_snapshots }}
+        # Fehlen die Vergleichsbilder für Linux, scheitert dieser Schritt: Ein fehlender Vergleich gilt nicht als bestanden
+        run: npx playwright test --project=bild
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bildvergleich
+          path: |
+            tests/e2e/__screenshots__
+            test-results
+          retention-days: 14
+
+  release-gate:
+    name: release-gate
+    if: always()
+    needs: [build, security, e2e, visual]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Alle Prüfungen müssen bestanden sein
+        run: |
+          echo "build=${{ needs.build.result }} security=${{ needs.security.result }} e2e=${{ needs.e2e.result }} visual=${{ needs.visual.result }}"
+          test "${{ needs.build.result }}" = success
+          test "${{ needs.security.result }}" = success
+          test "${{ needs.e2e.result }}" = success
+          test "${{ needs.visual.result }}" = success
+          test "${{ inputs.update_snapshots }}" != true

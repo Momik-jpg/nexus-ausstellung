@@ -3,19 +3,31 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "description": "NEXUS – begehbare digitale Ausstellung von Andrins Softwareprojekten (Three.js, eigene GLSL-Shader).",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && npm test && vite build",
+    "build": "tsc --noEmit && npm test && vite build && node tests/bundle-budget.mjs",
+    "e2e": "playwright test",
+    "e2e:release": "node scripts/e2e-release.mjs",
+    "e2e:fast": "playwright test --project=chromium",
+    "deploy:prod": "node scripts/release-gate.mjs && npx vercel@latest deploy --prod --yes --scope momik",
+    "audit": "npm audit --audit-level=low && gitleaks git --no-banner --redact .",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --no-warnings tests/github-deadline.test.mts && node --experimental-strip-types --no-warnings tests/github-inflight.test.mts && node --experimental-strip-types --no-warnings tests/befund-store.test.mts && node --experimental-strip-types --no-warnings tests/catalog.test.mts && node --experimental-strip-types --no-warnings tests/quality.test.mts && node --experimental-strip-types --no-warnings tests/space.test.mts && node --experimental-strip-types --no-warnings tests/bedrock.test.mts && node --experimental-strip-types --no-warnings tests/placement.test.mts && node --experimental-strip-types --no-warnings tests/controls.test.mts && node --experimental-strip-types --no-warnings tests/chain.test.mts && node --experimental-strip-types --no-warnings tests/guide.test.mts && node --experimental-strip-types --no-warnings tests/startup-view.test.mts"
+    "test": "node --experimental-strip-types --no-warnings tests/befund-store.test.mts && node --experimental-strip-types --no-warnings tests/befund-db.test.mts && node --experimental-strip-types --no-warnings tests/catalog.test.mts && node --experimental-strip-types --no-warnings tests/quality.test.mts && node --experimental-strip-types --no-warnings tests/space.test.mts && node --experimental-strip-types --no-warnings tests/bedrock.test.mts && node --experimental-strip-types --no-warnings tests/placement.test.mts && node --experimental-strip-types --no-warnings tests/controls.test.mts && node --experimental-strip-types --no-warnings tests/chain.test.mts && node --experimental-strip-types --no-warnings tests/guide.test.mts && node --experimental-strip-types --no-warnings tests/storage.test.mts && node --experimental-strip-types --no-warnings tests/graph.test.mts && node --experimental-strip-types --no-warnings tests/lifecycle.test.mts && node --experimental-strip-types --no-warnings tests/github-deadline.test.mts && node --experimental-strip-types --no-warnings tests/github-inflight.test.mts && node --experimental-strip-types --no-warnings tests/startup-view.test.mts"
   },
   "dependencies": {
     "three": "^0.180.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^24.19.4",
     "@types/three": "^0.180.0",
+    "fake-indexeddb": "^6.2.9",
     "typescript": "^5.9.0",
     "vite": "^7.1.0"
   }

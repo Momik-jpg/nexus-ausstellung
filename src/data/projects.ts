@@ -113,7 +113,7 @@ const DEMO_TECH: Record<string, string[]> = {
   classroom: ['GLSL-Signalfeld'],
   ml: ['Logistische Regression in TypeScript'],
   cvp: ['InstancedMesh', 'GLSL'],
-  befund: ['Web Crypto (SHA-256)', 'localStorage'],
+  befund: ['Web Crypto (SHA-256)', 'IndexedDB'],
   umbra: ['Shadow Mapping in Echtzeit']
 };
 
@@ -211,7 +211,7 @@ const RAW: ProjectInput[] = [
     stack: ['Firebase', 'GitHub'],
     summary: 'Entwicklerportfolio mit privater, versionierter Sicherung und Wiederherstellung von Projektinhalten.',
     repo: null,
-    demoNote: 'Versionen werden hier lokal im Browser gespeichert (localStorage, SHA-256). Es gibt keine Verbindung zu Firebase.'
+    demoNote: 'Versionen werden hier lokal im Browser gespeichert (IndexedDB, SHA-256 als Prüfsumme). Es gibt keine Verbindung zu Firebase.'
   },
   {
     id: 'umbra', index: '11', name: 'Umbra', room: 'Shadow Theatre',
