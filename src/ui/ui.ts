@@ -589,6 +589,10 @@ export class UI {
     this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('is-on'), 3200);
   }
 
+  dismissNotice() {
+    this.notice.hidden = true;
+  }
+
   /** Hinweis mit Aktionen, bleibt bis zur Entscheidung stehen */
   showNotice(text: string, actions: { label: string; primary?: boolean; run: () => void }[]) {
     this.notice.replaceChildren(el('p', '', text));

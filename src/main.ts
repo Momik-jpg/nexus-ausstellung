@@ -143,6 +143,7 @@ function enter3DDestination(e: Engine, roomId: string | null, point: string | nu
 
 function show3D(roomId: string | null, point: string | null = null) {
   if (threeDFailed) return;
+  ui.dismissNotice();
   setView('3d');
   window.scrollTo(0, 0);
   if (!enginePromise) ui.loadingStarted();
@@ -191,6 +192,12 @@ function on3DFailed(reason: string, retryable: boolean) {
     note.textContent = `${reason} Die Projektansicht funktioniert weiter.`;
     note.scrollIntoView({ block: 'nearest' });
     note.focus({ preventScroll: true });
+  }
+  if (retryable) {
+    ui.showNotice(reason, [
+      { label: 'Seite neu laden', primary: true, run: () => location.reload() },
+      { label: 'Weiter in 2D', run: () => note?.focus({ preventScroll: true }) }
+    ]);
   }
 }
 
