@@ -3,16 +3,38 @@ import { expect, test } from '@playwright/test';
 import { enter, hasWebGL2, panelButton, prefer3D, ROOMS } from './helpers';
 
 test('3D-Dateien nicht ladbar: Die Projektansicht bleibt nutzbar, ein Hinweis bietet das Neuladen an', async ({ page }) => {
-  await page.route(/assets\/engine-.*\.js/, (r) => r.abort('internetdisconnected'));
+  const engineChunk = /assets\/engine-.*\.js/;
+  const open3D = page.locator('.lite-3d');
+  await page.route(engineChunk, (r) => r.abort('internetdisconnected'));
   await page.goto('/');
-  await page.locator('.lite-3d').click();
+  await open3D.click();
   await expect(page.locator('.notice')).toContainText('3D-Dateien konnten nicht geladen werden');
   await expect(page.locator('.notice button', { hasText: 'Seite neu laden' })).toBeVisible();
   await expect(page.locator('article.lite-project')).toHaveCount(ROOMS.length);
   await expect(page.locator('#lite-3d-note')).toContainText('Die Projektansicht funktioniert weiter');
-  // Erneuter Versuch ist möglich, nichts ist dauerhaft gesperrt
-  await page.unroute(/assets\/engine-.*\.js/);
-  await expect(page.locator('.lite-3d')).toBeEnabled();
+  await page.getByRole('button', { name: 'Weiter in 2D' }).click();
+  await expect(page.locator('.notice')).toBeHidden();
+  await expect(page.locator('#lite-3d-note')).toBeFocused();
+
+  await page.unroute(engineChunk);
+  await Promise.all([
+    page.waitForResponse((response) => engineChunk.test(response.url()) && response.ok()),
+    open3D.click()
+  ]);
+});
+
+test('Browser-Zurück schliesst den 3D-Ladehinweis und stellt den Fokus wieder her', async ({ page }) => {
+  await page.route(/assets\/engine-.*\.js/, (route) => route.abort('internetdisconnected'));
+  await page.goto('/');
+  const open3D = page.locator('.lite-3d');
+  await open3D.click();
+  const notice = page.locator('.notice');
+  await expect(notice).toContainText('3D-Dateien konnten nicht geladen werden');
+  await expect(notice).toBeVisible();
+
+  await page.goBack();
+  await expect(notice).toBeHidden();
+  await expect(open3D).toBeFocused();
 });
 
 test('Netz fällt nach dem Laden aus: Räume, die schon geladen sind, bleiben bedienbar', async ({ page, context }) => {

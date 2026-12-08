@@ -98,6 +98,7 @@ function clear3DFailure() {
 }
 
 function showLite(focusId: string | null = routeId(), persist = true, restore: NavState | null = null) {
+  ui.dismissNotice();
   clear3DFailure();
   setView('lite', persist);
   engine?.setActive(false);
