@@ -12,21 +12,33 @@ export interface RepoInfo {
   pushedAt: string;
   defaultBranch: string;
   commits: { sha: string; message: string; date: string; url: string }[];
+  commitsUnavailable?: true;
   fetchedAt: number;
   fromCache: boolean;
 }
 
 const TTL = 10 * 60 * 1000;
+const REQUEST_BUDGET_MS = 6000;
+const pendingRepoReads = new Map<string, Promise<RepoInfo>>();
 
 export class GitHubError extends Error {
-  constructor(message: string, readonly kind: 'rate' | 'notfound' | 'network' | 'other') { super(message); }
+  readonly kind: 'rate' | 'notfound' | 'network' | 'other';
+  constructor(message: string, kind: GitHubError['kind']) {
+    super(message);
+    this.kind = kind;
+  }
 }
 
-async function get<T>(url: string): Promise<T> {
+function deadlineError(): GitHubError {
+  return new GitHubError('GitHub antwortet zu langsam. Versuche es später erneut.', 'network');
+}
+
+async function get<T>(url: string, signal: AbortSignal): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url, { headers: { Accept: 'application/vnd.github+json' } });
+    res = await fetch(url, { headers: { Accept: 'application/vnd.github+json' }, signal });
   } catch {
+    if (signal.aborted) throw deadlineError();
     throw new GitHubError('Keine Verbindung zu GitHub', 'network');
   }
   if (res.status === 403 || res.status === 429) {
@@ -36,33 +48,65 @@ async function get<T>(url: string): Promise<T> {
   }
   if (res.status === 404) throw new GitHubError('Repository nicht gefunden oder privat', 'notfound');
   if (!res.ok) throw new GitHubError(`GitHub antwortet mit ${res.status}`, 'other');
-  return res.json() as Promise<T>;
+  try {
+    return await res.json() as T;
+  } catch {
+    if (signal.aborted) throw deadlineError();
+    throw new GitHubError('GitHub-Daten konnten nicht gelesen werden.', 'other');
+  }
 }
 
-export async function fetchRepo(repo: string): Promise<RepoInfo> {
+export async function fetchRepo(repo: string, timeoutMs = REQUEST_BUDGET_MS): Promise<RepoInfo> {
   const key = `nexus.gh.${repo}`;
-  try {
-    const cached = JSON.parse(localStorage.getItem(key) || 'null') as RepoInfo | null;
-    if (cached && Date.now() - cached.fetchedAt < TTL) return { ...cached, fromCache: true };
-  } catch { /* kaputter Cache wird überschrieben */ }
+  const cached = readCached(repo);
+  // Partial entries can be used offline but must not delay a fresh retry.
+  if (cached && !cached.commitsUnavailable && Date.now() - cached.fetchedAt < TTL) return cached;
 
-  const base = `https://api.github.com/repos/${repo}`;
-  const r = await get<{
-    full_name: string; html_url: string; description: string | null; stargazers_count: number; forks_count: number;
-    open_issues_count: number; language: string | null; pushed_at: string; default_branch: string;
-  }>(base);
-  let commits: RepoInfo['commits'] = [];
+  const pending = pendingRepoReads.get(repo);
+  if (pending) return pending;
+
+  const request = fetchWithinBudget(repo, key, timeoutMs);
+  pendingRepoReads.set(repo, request);
   try {
-    const c = await get<{ sha: string; html_url: string; commit: { message: string; author: { date: string } | null } }[]>(`${base}/commits?per_page=6`);
-    commits = c.map((x) => ({ sha: x.sha.slice(0, 7), message: x.commit.message.split('\n')[0], date: x.commit.author?.date ?? '', url: x.html_url }));
-  } catch { /* leere Repos haben keine Commits */ }
-  const info: RepoInfo = {
-    fullName: r.full_name, url: r.html_url, description: r.description, stars: r.stargazers_count, forks: r.forks_count,
-    openIssues: r.open_issues_count, language: r.language, pushedAt: r.pushed_at, defaultBranch: r.default_branch,
-    commits, fetchedAt: Date.now(), fromCache: false
-  };
-  try { localStorage.setItem(key, JSON.stringify(info)); } catch { /* Speicher voll */ }
-  return info;
+    return await request;
+  } finally {
+    pendingRepoReads.delete(repo);
+  }
+}
+
+async function fetchWithinBudget(repo: string, key: string, timeoutMs: number): Promise<RepoInfo> {
+  // One time budget for headers, JSON bodies, and both sequential requests.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const base = `https://api.github.com/repos/${repo}`;
+    const r = await get<{
+      full_name: string; html_url: string; description: string | null; stargazers_count: number; forks_count: number;
+      open_issues_count: number; language: string | null; pushed_at: string; default_branch: string;
+    }>(base, controller.signal);
+    let commits: RepoInfo['commits'] = [];
+    let commitsUnavailable = false;
+    try {
+      const c = await get<{ sha: string; html_url: string; commit: { message: string; author: { date: string } | null } }[]>(`${base}/commits?per_page=6`, controller.signal);
+      commits = c.map((x) => ({ sha: x.sha.slice(0, 7), message: x.commit.message.split('\n')[0], date: x.commit.author?.date ?? '', url: x.html_url }));
+    } catch { commitsUnavailable = true; }
+    const info: RepoInfo = {
+      fullName: r.full_name, url: r.html_url, description: r.description, stars: r.stargazers_count, forks: r.forks_count,
+      openIssues: r.open_issues_count, language: r.language, pushedAt: r.pushed_at, defaultBranch: r.default_branch,
+      commits, ...(commitsUnavailable ? { commitsUnavailable: true as const } : {}),
+      fetchedAt: Date.now(), fromCache: false
+    };
+    try {
+      // Keep the last complete snapshot, including one written in another
+      // tab while this request was running. Metadata alone may be a fallback
+      // until a complete snapshot exists.
+      const previous = commitsUnavailable ? readCached(repo) : null;
+      if (!previous || previous.commitsUnavailable) localStorage.setItem(key, JSON.stringify(info));
+    } catch { /* Speicher voll */ }
+    return info;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Letzter gespeicherter Stand, egal wie alt. Für den Fall, dass die API gerade nicht antwortet. */
