@@ -10,7 +10,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { configureScans } from './world/scans';
 import { PROJECTS } from './data/projects';
-import { AdaptiveQuality, frameStats, guessTier, isTouchDevice, msaaFor, pixelRatioFor, resolutionReport, routeStats, settingsFor, type CompareRow, type RouteResult, type QualityMode, type Tier , mean, type DiagnoseResult, type DiagnoseRow } from './core/quality';
+import { AdaptiveQuality, frameStats, guessTier, isTouchDevice, renderMsaaFor, pixelRatioFor, resolutionReport, routeStats, settingsFor, type CompareRow, type RouteResult, type QualityMode, type Tier , mean, type DiagnoseResult, type DiagnoseRow } from './core/quality';
 import { GpuTimer } from './core/gputimer';
 import { Director } from './core/director';
 import { Ambience } from './core/audio';
@@ -249,9 +249,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     pixelRatio = pixelRatioFor(settings, w, h, quality.resScale * diag.scale);
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(w, h);
-    // Kantenglättung der Renderziele an die tatsächliche Pixelzahl binden: auch nach Fenster-, Monitor- oder
-    // Stufenwechsel. Die Ziele werden nur neu angelegt, wenn sich die Zahl der Abtastpunkte wirklich ändert.
-    const samples = diag.noMsaa ? 0 : msaaFor(settings, w * h * pixelRatio * pixelRatio);
+    // Fenster, Pixeldichte und Stufe bestimmen MSAA. Eine adaptive Drosselung darf MSAA nicht erhöhen.
+    const samples = diag.noMsaa ? 0 : renderMsaaFor(settings, w, h);
     scenePass.samples = samples;
     // Renderziele exakt so gross wie der Zeichenpuffer (ganze Pixel). Mit CSS-Grösse × Faktor entstanden
     // gebrochene Zielgrössen wie 5129,43 × 2885,31.

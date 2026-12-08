@@ -1,6 +1,6 @@
 // Prüft die Qualitätssteuerung ohne Browser. Ausführen: npm test
 import assert from 'node:assert/strict';
-import { AdaptiveQuality, frameStats, MIN_RES, msaaFor, pixelRatioFor, resolutionReport, routeStats, settingsFor , diagnoseDrift, diagnoseSummary, mean, type DiagnoseRow } from '../src/core/quality.ts';
+import { AdaptiveQuality, frameStats, MIN_RES, msaaFor, pixelRatioFor, renderMsaaFor, resolutionReport, routeStats, settingsFor , diagnoseDrift, diagnoseSummary, mean, type DiagnoseRow } from '../src/core/quality.ts';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name); };
@@ -51,6 +51,16 @@ t('volle Auflösung auf gängigen Bildschirmen, garantierte Mindestschärfe auf 
   // nie mehr Pixel, als der Bildschirm hat
   assert.equal(at('ultra', 1280, 720), 1);
 });
+t('adaptive Drosselung auf 5K behält zwei MSAA-Samples; kleineres Fenster erhält vier', () => {
+  (globalThis as unknown as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 1 };
+  const tier = settingsFor('ultra');
+  const w = 5120, h = 2880;
+  const reduced = pixelRatioFor(tier, w, h, MIN_RES);
+  assert.equal(msaaFor(tier, w * h * reduced ** 2), 4); // unerwünschte Wahl bei Verwendung des gedrosselten Puffers
+  assert.equal(renderMsaaFor(tier, w, h), 2);
+  assert.equal(renderMsaaFor(tier, 1920, 1080), 4);
+});
+
 t('Kantenglättung wird auf sehr grossen Bildern halbiert', () => {
   assert.equal(msaaFor(settingsFor('ultra'), 8.3e6), 4);
   assert.equal(msaaFor(settingsFor('ultra'), 16e6), 2);
