@@ -2,18 +2,35 @@
 
 Eine begehbare 3D-Ausstellung mit elf Softwareprojekten. Gebaut ist sie als Halle aus hellem Putz, Eiche, Glas und Metall: Jedes Projekt hat einen eigenen Raum mit einer Demo, die man bedienen kann.
 
-## Starten
+## Lokal starten
+
+Installiere Node.js 24 und führe im Repository-Ordner aus:
 
 ```powershell
-npm install
-npm run dev      # http://localhost:5181
-npm test         # 122 Logikprüfungen in 13 Dateien
-npm run build    # Typprüfung + Tests + Katalogprüfung + Produktionsbuild nach dist/
-npm run preview  # Produktionsbuild mit denselben Sicherheitsheadern wie auf Vercel (Port 5182)
-npm run e2e:fast     # Browser-Tests in Chromium (braucht einen Build und eine Grafikkarte für die 3D-Tests)
-npm run e2e:release  # vollständiger Freigabelauf in drei Browsern, rund eine Stunde, schreibt .release/
-npm run deploy:prod  # deployt nur, wenn Pipeline und Freigabelauf für denselben Commit bestanden sind
+npm ci
+npm run dev
 ```
+
+Die Entwicklungsvorschau läuft unter http://localhost:5181. Mit `npm run build`
+prüfst du Typen, Logik und Projektkatalog und erstellst den Produktionsbuild in
+`dist/`. `npm run preview` liefert diesen Build unter http://localhost:5182 aus.
+
+### Projektansicht im Browser testen
+
+```powershell
+npx playwright install chromium
+npm run build
+npm run e2e:fast -- tests/e2e/lite.spec.ts
+```
+
+Der letzte Befehl startet die Vorschau selbst und prüft unter anderem
+Direktlinks, Tastaturbedienung und die Ansicht ohne JavaScript. Unter Linux
+kannst du fehlende Chromium-Systempakete mit `npx playwright install --with-deps chromium`
+installieren. Den Chromium-Lauf inklusive 3D startest du mit `npm run e2e:fast`. Seine 3D-Tests
+brauchen WebGL 2.
+
+Der [Freigabeablauf](RELEASES.md#testinfrastruktur) beschreibt den vollständigen
+Browsertest und die Veröffentlichung.
 
 ## Technik
 
