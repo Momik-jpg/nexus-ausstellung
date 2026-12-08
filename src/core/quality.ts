@@ -10,7 +10,7 @@ export interface TierSettings {
   tier: Tier;
   /** Obergrenze für den Pixelfaktor */
   maxDpr: number;
-  /** Obergrenze für die Zahl der gerenderten Pixel (Breite × Höhe × Pixelfaktor²) */
+  /** Zielbudget für gerenderte Pixel; die Mindestschärfe kann es auf grossen Ansichten überschreiten. */
   pixelBudget: number;
   /**
    * Garantierte Mindestschärfe: Der Pixelfaktor sinkt durch das Budget nie unter diesen Wert,

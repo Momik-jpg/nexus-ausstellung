@@ -143,7 +143,7 @@ export function buildPlanters(spots: PlanterSpot[], seed = 1): THREE.Group {
         leaves.setColorAt(i * LEAVES + k, c.setHSL(0.27 + r() * 0.08, 0.42 + r() * 0.22, 0.2 + r() * 0.16));
       }
     });
-    leaves.castShadow = true;
+    leaves.castShadow = false;
     plantGroup.add(leaves);
   });
   return group;
