@@ -77,6 +77,18 @@ test.describe('Projektansicht', () => {
     await expect(page).toHaveURL(/#projekte$/);
   });
 
+  test('Fehlerhaft kodierter Direktlink zeigt einen Hinweis', async ({ page }) => {
+    await page.goto('/#%E0%A4');
+    const notice = page.locator('#lite-unknown');
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText('«#%E0%A4»');
+
+    await page.getByRole('navigation', { name: 'Projekte' })
+      .getByRole('link', { name: /Ferrum/ }).click();
+    await expect(page).toHaveURL(/#ferrum$/);
+    await expect(notice).toBeHidden();
+  });
+
   test('keine waagrechte Bildlaufleiste, auch bei 320 Pixeln Breite', async ({ page }) => {
     await page.goto('/');
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

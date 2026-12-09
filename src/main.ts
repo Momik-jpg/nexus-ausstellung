@@ -36,7 +36,10 @@ let engine: Engine | null = null;
 let enginePromise: Promise<Engine | null> | null = null;
 let threeDFailed = false;
 
-const rawHash = (): string => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; } };
+const rawHash = (): string => {
+  const fragment = location.hash.slice(1);
+  try { return decodeURIComponent(fragment); } catch { return fragment; }
+};
 const routeId = (): string | null => {
   const id = rawHash();
   return PROJECTS.some((p) => p.id === id) ? id : null;
