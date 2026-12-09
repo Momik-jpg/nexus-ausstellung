@@ -67,6 +67,22 @@ test.describe('Projektansicht', () => {
     await expect(page.locator('#lite-unknown')).not.toBeEmpty();
   });
 
+  test('unbekannter Direktlink bleibt trotz gespeicherter 3D-Ansicht in der Projektübersicht', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('nexus.view', '3d'));
+    const engineRequests: string[] = [];
+    await page.route(/\/assets\/engine-[^/]+\.js$/, async (route) => {
+      engineRequests.push(route.request().url());
+      await route.abort();
+    });
+
+    await page.goto('/#gibt-es-nicht');
+    await expect(page.locator('#lite-unknown')).toContainText('«#gibt-es-nicht»');
+    await expect(page.locator('html')).toHaveClass(/\bview-lite\b/);
+    expect(await page.evaluate(() => history.state.view)).toBe('lite');
+    expect(await page.evaluate(() => localStorage.getItem('nexus.view'))).toBe('3d');
+    expect(engineRequests).toEqual([]);
+  });
+
   test('Tastatur: Der Sprunglink ist das erste Ziel und führt zu den Projekten', async ({ page, browserName }) => {
     test.skip(browserName === 'webkit', 'Safari nimmt Links erst nach einer Systemeinstellung in die Tab-Reihenfolge; hier nicht einstellbar');
     await page.goto('/');
