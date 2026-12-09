@@ -32,6 +32,10 @@ brauchen WebGL 2.
 Der [Freigabeablauf](RELEASES.md#testinfrastruktur) beschreibt den vollständigen
 Browsertest und die Veröffentlichung.
 
+## Weitere Projekte in diesem Repository
+
+- [`games/wildkamm`](games/wildkamm/README.md): WILDKAMM, ein kleines Survival-Crafting-Spiel (Three.js, TypeScript) mit eigenem Build. Es teilt den Technikstapel mit NEXUS, wird aber nicht mit NEXUS gebaut oder deployt.
+
 ## Technik
 
 - **Rendering:** Three.js r180 auf WebGL 2, PBR-Materialien (`MeshStandardMaterial` / `MeshPhysicalMaterial` mit Transmission, Anisotropie und Clearcoat). Die Umgebungsreflexionen kommen aus einem PMREM.

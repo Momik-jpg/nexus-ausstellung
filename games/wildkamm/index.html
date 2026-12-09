@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="de-CH">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="WILDKAMM – ein kleines Survival-Crafting-Spiel im Browser: sammeln, bauen, zähmen, überleben." />
+    <title>WILDKAMM</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Cpath d=%27M2 28 L12 8 L17 17 L21 11 L30 28 Z%27 fill=%27%23e8a23a%27/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <canvas id="gl" aria-label="Spielwelt"></canvas>
+
+    <div id="hud" hidden>
+      <div id="crosshair" aria-hidden="true"></div>
+      <div id="vitals" aria-label="Lebenswerte">
+        <div class="bar" data-k="health"><span>Leben</span><i></i></div>
+        <div class="bar" data-k="hunger"><span>Hunger</span><i></i></div>
+        <div class="bar" data-k="thirst"><span>Durst</span><i></i></div>
+        <div class="bar" data-k="stamina"><span>Ausdauer</span><i></i></div>
+        <div class="bar" data-k="warmth"><span>Wärme</span><i></i></div>
+      </div>
+      <div id="clock"><b id="clock-time">06:00</b><span id="clock-day">Tag 1</span></div>
+      <div id="compass" aria-hidden="true"><div id="compass-strip"></div></div>
+      <div id="prompt" role="status"></div>
+      <div id="target" hidden><span id="target-name"></span><div class="tbar"><i id="target-bar"></i></div></div>
+      <div id="craftbar" hidden><span id="craft-name"></span><div class="tbar"><i id="craft-bar"></i></div></div>
+      <ol id="log" aria-live="polite"></ol>
+      <div id="hotbar" role="toolbar" aria-label="Schnellleiste"></div>
+    </div>
+
+    <div id="inventory" class="panel" hidden role="dialog" aria-label="Inventar und Fertigung">
+      <section>
+        <h2>Inventar</h2>
+        <div id="inv-grid" class="grid"></div>
+        <p class="hint">Klick wählt einen Platz, zweiter Klick tauscht. Rechtsklick benutzt oder isst. Die erste Reihe ist die Schnellleiste.</p>
+        <div id="chest" hidden>
+          <h2>Truhe</h2>
+          <div id="chest-grid" class="grid"></div>
+          <p class="hint">Klick auf einen Stapel legt ihn in die Truhe bzw. zurück ins Inventar.</p>
+        </div>
+      </section>
+      <section>
+        <h2>Fertigen <small id="stations"></small></h2>
+        <ul id="recipes"></ul>
+      </section>
+    </div>
+
+    <div id="map" class="panel" hidden role="dialog" aria-label="Karte">
+      <canvas id="map-canvas" width="512" height="512"></canvas>
+    </div>
+
+    <div id="start" class="overlay">
+      <div class="card">
+        <h1>WILDKAMM</h1>
+        <p class="lead">Gestrandet auf einer Insel mit einem Gebirgskamm in der Mitte. Sammle, baue dir ein Lager, zähme die Tiere der Insel und überlebe die kalten Nächte.</p>
+        <div class="buttons">
+          <button id="btn-continue" hidden>Weiterspielen</button>
+          <button id="btn-new">Neue Insel</button>
+        </div>
+        <label class="quality">Grafik
+          <select id="quality">
+            <option value="niedrig">Niedrig</option>
+            <option value="hoch">Hoch</option>
+            <option value="ultra">Ultra</option>
+          </select>
+        </label>
+        <details>
+          <summary>Steuerung</summary>
+          <dl class="keys">
+            <dt>W A S D</dt><dd>Laufen, Umschalt sprintet, Leertaste springt oder schwimmt</dd>
+            <dt>Maus</dt><dd>Umsehen; Linksklick schlägt, baut ab oder platziert</dd>
+            <dt>Rechtsklick / F</dt><dd>Gewählten Gegenstand essen oder trinken</dd>
+            <dt>E</dt><dd>Benutzen: trinken, füttern, Truhe, schlafen, Beutel aufheben</dd>
+            <dt>1–8 / Mausrad</dt><dd>Schnellleiste</dd>
+            <dt>Tab</dt><dd>Inventar und Fertigen</dd>
+            <dt>R</dt><dd>Bauteil drehen</dd>
+            <dt>C</dt><dd>Gezähmtes Tier: folgen oder warten</dd>
+            <dt>M</dt><dd>Karte</dd>
+            <dt>Esc</dt><dd>Pause und Speichern</dd>
+          </dl>
+        </details>
+        <p class="small" id="start-note"></p>
+      </div>
+    </div>
+
+    <div id="pause" class="overlay" hidden>
+      <div class="card">
+        <h2>Pause</h2>
+        <p id="pause-info"></p>
+        <div class="buttons">
+          <button id="btn-resume">Weiter</button>
+          <button id="btn-save">Speichern</button>
+          <button id="btn-menu" class="ghost">Hauptmenü</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="death" class="overlay" hidden>
+      <div class="card">
+        <h2>Du bist gestorben</h2>
+        <p id="death-cause"></p>
+        <p>Dein Gepäck liegt in einem Beutel an der Stelle, wo du gefallen bist.</p>
+        <div class="buttons"><button id="btn-respawn">Wieder aufwachen</button></div>
+      </div>
+    </div>
+
+    <noscript><p class="noscript">WILDKAMM braucht JavaScript und WebGL 2.</p></noscript>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,154 @@
+// Spielt die wichtigsten Systeme einmal durch: Sammeln, Fertigen, Bauen, Lagerfeuer, Zähmen, Speichern, Tod.
+// Gesteuert wird über das Spielobjekt `window.wildkamm`, weil Pointer Lock im Testbrowser nicht verfügbar ist.
+import { test, expect, type Page } from '@playwright/test';
+
+type G = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+async function startNew(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto('/?insel=1337');
+  await expect(page.getByRole('heading', { name: 'WILDKAMM' })).toBeVisible();
+  await page.getByRole('button', { name: 'Neue Insel' }).click();
+  await expect(page.locator('#hud')).toBeVisible();
+  await page.waitForFunction(() => (window as G).wildkamm?.creatures.length > 0);
+  // Falls der Testbrowser beim fehlenden Pointer Lock pausiert hat: weiter
+  await page.evaluate(() => (window as G).wildkamm.paused && (window as G).wildkamm.pause(false));
+  return errors;
+}
+
+/** Spielzeit vorspulen, ohne auf echte Frames zu warten */
+const advance = (page: Page, seconds: number) => page.evaluate((s) => { const g = (window as G).wildkamm; for (let t = 0; t < s; t += 0.1) g.step(0.1); }, seconds);
+
+test('Sammeln, Fertigen, Bauen, Zähmen und Speichern', async ({ page }) => {
+  const errors = await startNew(page);
+
+  // Sammeln: zum nächsten Baum gehen und schlagen
+  const wood = await page.evaluate(() => {
+    const g = (window as G).wildkamm;
+    const p = g.player.pos;
+    const t = g.world.nodes.filter((n: G) => n.kind === 'baum').sort((a: G, b: G) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+    const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz);
+    p.set(t.x - (dx / d) * 2, g.world.groundAt(t.x - (dx / d) * 2, t.z - (dz / d) * 2), t.z - (dz / d) * 2);
+    g.player.yaw = Math.atan2(-dx, -dz);
+    g.player.pitch = 0;
+    for (let i = 0; i < 3; i++) { g.step(0.6); g.primary(); }
+    return g.inv.count('holz');
+  });
+  expect(wood).toBeGreaterThan(0);
+
+  // Fertigen: Steinaxt aus der Hand
+  const axe = await page.evaluate(() => {
+    const g = (window as G).wildkamm;
+    g.inv.add('holz', 200); g.inv.add('stein', 200); g.inv.add('faser', 100); g.inv.add('feuerstein', 20); g.inv.add('beeren', 30);
+    const ok = g.enqueue({ out: 'steinaxt', count: 1, needs: { holz: 3, stein: 2, faser: 4 }, station: 'hand', time: 1.5 });
+    return ok;
+  });
+  expect(axe).toBe(true);
+  await advance(page, 2);
+  expect(await page.evaluate(() => (window as G).wildkamm.inv.count('steinaxt'))).toBe(1);
+
+  // Inventar öffnen: Rezepte und Stationen sichtbar
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#inventory')).toBeVisible();
+  await expect(page.locator('#recipes li')).not.toHaveCount(0);
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#inventory')).toBeHidden();
+
+  // Bauen: Lagerfeuer, Werkbank, Fundament und Wand auf flachem Boden platzieren
+  const built = await page.evaluate(() => {
+    const g = (window as G).wildkamm;
+    const place = (id: string, pitch: number) => {
+      g.inv.add(id, 1);
+      g.hot = g.inv.slots.findIndex((s: G) => s?.id === id);
+      g.player.pitch = pitch;
+      g.step(0.05);
+      const ok = g.placement?.ok;
+      g.primary();
+      return ok;
+    };
+    // Flache Stelle im Inselinneren suchen
+    let spot: { x: number; z: number } | null = null;
+    for (let r = 0; r < 200 && !spot; r += 4) for (let a = 0; a < 6.28 && !spot; a += 0.4) {
+      const x = Math.cos(a) * r, z = Math.sin(a) * r, h = g.world.groundAt(x, z);
+      if (h > 2 && [[3, 0], [-3, 0], [0, 3], [0, -3], [6, 0], [0, 6]].every(([u, v]) => Math.abs(g.world.groundAt(x + u, z + v) - h) < 0.6)) spot = { x, z };
+    }
+    if (!spot) throw new Error("keine flache Stelle");
+    g.player.pos.set(spot.x, g.world.groundAt(spot.x, spot.z), spot.z);
+    g.player.vel.set(0, 0, 0);
+    g.player.yaw = 0;
+    const fire = place('lagerfeuer', -0.6);
+    g.player.yaw = Math.PI / 2;
+    const bench = place('werkbank', -0.6);
+    g.player.yaw = Math.PI;
+    const found = place('fundament', -0.45);
+    const wall = place('wand', -0.2);
+    return { fire, bench, found, wall, kinds: g.structures.map((s: G) => s.kind), stations: [...g.stations()] };
+  });
+  expect(built.fire).toBe(true);
+  expect(built.bench).toBe(true);
+  expect(built.found).toBe(true);
+  expect(built.kinds).toEqual(expect.arrayContaining(['lagerfeuer', 'werkbank', 'fundament']));
+  expect(built.stations).toEqual(expect.arrayContaining(['hand', 'lagerfeuer', 'werkbank']));
+
+  // Nachts am Feuer bleibt es warm
+  const warmth = await page.evaluate(() => {
+    const g = (window as G).wildkamm;
+    g.time = 0.95;
+    for (let i = 0; i < 300; i++) g.step(0.1);
+    return g.vitals.warmth;
+  });
+  expect(warmth).toBeGreaterThan(80);
+
+  // Zähmen: Stelzhuhn mit Beeren füttern
+  const tamed = await page.evaluate(() => {
+    const g = (window as G).wildkamm;
+    g.time = 0.4;
+    g.closePanel();
+    // Weg vom Lager, damit Feuer und Werkbank nicht im Blick stehen
+    const p = g.player.pos;
+    p.x += 12;
+    p.y = g.world.groundAt(p.x, p.z);
+    const c = g.debugSpawn('stelzhuhn', p.x, p.z - 2.2);
+    g.player.yaw = 0;
+    // Genau auf das Tier zielen, egal wie das Gelände dort ansteigt
+    const eyeY = p.y + 1.65;
+    const henY = g.world.groundAt(p.x, p.z - 2.2) + 0.6;
+    g.player.pitch = Math.atan2(henY - eyeY, 2.2);
+    const hen = g.inv.slots.findIndex((s: G) => s?.id === 'beeren');
+    g.hot = hen;
+    const seen: string[] = [];
+    for (let i = 0; i < 4; i++) { c.x = p.x; c.z = p.z - 2.2; g.step(0.05); seen.push(g.target?.kind); g.interact(); }
+    return { tamed: c.tamed, mode: c.mode, feeds: c.feeds, seen, dead: g.dead, health: g.vitals.health };
+  });
+  expect(JSON.stringify(tamed)).toContain('"tamed":true');
+
+  // Speichern und nach dem Neuladen weiterspielen
+  const before = await page.evaluate(() => { const g = (window as G).wildkamm; g.save(true); return { n: g.structures.length, tamed: g.creatures.filter((c: G) => c.tamed).length, day: g.day }; });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Weiterspielen' })).toBeVisible();
+  await page.getByRole('button', { name: 'Weiterspielen' }).click();
+  await page.waitForFunction(() => (window as G).wildkamm?.structures.length > 0);
+  const after = await page.evaluate(() => { const g = (window as G).wildkamm; return { n: g.structures.length, tamed: g.creatures.filter((c: G) => c.tamed).length, day: g.day }; });
+  expect(after).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test('Tod hinterlässt einen Beutel, Aufwachen am Schlafplatz', async ({ page }) => {
+  const errors = await startNew(page);
+  await page.evaluate(() => {
+    const g = (window as G).wildkamm;
+    g.inv.add('holz', 10);
+    g.hurtPlayer(500, 'Test');
+    g.step(0.1);
+  });
+  await expect(page.locator('#death')).toBeVisible();
+  expect(await page.evaluate(() => (window as G).wildkamm.bags.length)).toBe(1);
+  await page.getByRole('button', { name: 'Wieder aufwachen' }).click();
+  await expect(page.locator('#death')).toBeHidden();
+  const state = await page.evaluate(() => { const g = (window as G).wildkamm; return { health: g.vitals.health, holz: g.inv.count('holz') }; });
+  expect(state.health).toBe(100);
+  expect(state.holz).toBe(0);
+  expect(errors).toEqual([]);
+});
