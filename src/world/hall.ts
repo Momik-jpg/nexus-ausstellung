@@ -283,7 +283,6 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   let frameId = 0, mirrorFrame = -1, mirrorSuspended = false, mirrorMuted = false;
   let mirrorHidden: THREE.Object3D[] = [];
   let mirrorDirty = true;
-  const mirrorView = new THREE.Matrix4(), mirrorProj = new THREE.Matrix4();
   const makeMirror = () => {
     const m = new Reflector(new THREE.PlaneGeometry(floorW, floorLen), {
       // Halbe Fensterauflösung, höchstens 1280 × 720; der Boden liegt halbtransparent darüber und verwischt das Spiegelbild
@@ -297,15 +296,10 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     const update = m.onBeforeRender;
     m.onBeforeRender = function (...args: Parameters<typeof update>) {
       if (mirrorSuspended || mirrorMuted || mirrorFrame === frameId) return;
-      // Steht die Kamera, genügt jedes zweite Bild (spart im Stand die halbe Arbeit des zweiten Szenendurchgangs).
-      // Bewegt sie sich, wird jedes Bild gespiegelt: Ein Spiegelbild aus dem vorigen Bild passt nicht zur neuen
-      // Ansicht und springt im Wechsel nach. An hellen, feinen Teilen (Deckenleuchten, Holzlamellen) sah das auf
-      // Ultra wie Flackern aus, beim Gehen und schon beim leichten Mitschwenken mit der Maus im Stand.
-      const cam = args[2] as THREE.Camera;
-      const moved = !mirrorView.equals(cam.matrixWorld) || !mirrorProj.equals(cam.projectionMatrix);
-      if (!moved && mirrorFrame >= 0 && (frameId & 1) === 1) return;
-      mirrorView.copy(cam.matrixWorld);
-      mirrorProj.copy(cam.projectionMatrix);
+      // Nur jedes zweite Bild neu spiegeln. Das Spiegelbild liegt zu 90 % unter dem Boden; ein Bild Verzug fällt
+      // nicht auf, spart aber die halbe Arbeit des zweiten Szenendurchgangs (im Profil rund ein Drittel der
+      // Rechenzeit je Bild auf Ultra).
+      if (mirrorFrame >= 0 && (frameId & 1) === 1) return;
       mirrorFrame = frameId;
       // Im Spiegelbild fehlen Glas und Pflanzen: Unter dem zu 90 % deckenden Boden sind sie nicht zu erkennen,
       // aber jedes Glas löste für das Spiegelbild einen eigenen Vorab-Durchgang der ganzen Szene aus
