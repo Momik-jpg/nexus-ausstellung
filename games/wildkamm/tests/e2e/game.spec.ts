@@ -96,7 +96,9 @@ test('Sammeln, Fertigen, Bauen, Zähmen und Speichern', async ({ page }) => {
   const warmth = await page.evaluate(() => {
     const g = (window as G).wildkamm;
     g.time = 0.95;
-    for (let i = 0; i < 300; i++) g.step(0.1);
+    // Nachts jagen Grathunde; für diese Prüfung zählt nur die Wärme, also Leben auffüllen und Jäger fernhalten
+    const away = () => g.creatures.filter((c: G) => !c.tamed).forEach((c: G) => { if (Math.hypot(c.x - g.player.pos.x, c.z - g.player.pos.z) < 60) c.x += 400; });
+    for (let i = 0; i < 300; i++) { away(); g.vitals.health = 100; g.step(0.1); }
     return g.vitals.warmth;
   });
   expect(warmth).toBeGreaterThan(80);
