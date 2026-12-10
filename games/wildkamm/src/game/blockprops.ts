@@ -156,6 +156,8 @@ function macroTint(m: THREE.Material, wind = false): void {
 }
 
 const LOG = { top: 'holz_oben', side: 'rinde' };
+/** Rinde rundum: Stämme, Wurzeln und Äste im Baumraster (keine hellen Schnittflächen an jeder Stufe) */
+const BARK = { top: 'rinde', side: 'rinde' };
 const PALM = { top: 'holz_oben', side: 'palmstamm' };
 const PALM_RING = { top: 'rinde', side: 'rinde' };
 
@@ -216,7 +218,7 @@ class FineGrid {
                 hb++;
               }
               for (let y = 0; y < hb; y++) for (let k = 0; k < wa; k++) mask[(b + y) * W + a + k] = undefined;
-              const f = m === 'log' ? LOG : m === 'palmlog' ? PALM : m === 'palmring' ? PALM_RING : m === 'kokos' ? 'rinde' : m;
+              const f = m === 'log' ? BARK : m === 'palmlog' ? PALM : m === 'palmring' ? PALM_RING : m === 'kokos' ? 'rinde' : m;
               const mat = typeof f === 'string' ? f : d === 1 ? f.top : f.side;
               // Viereck in Weltkoordinaten
               const c0 = [0, 0, 0];
@@ -236,7 +238,7 @@ class FineGrid {
               } else if (d === 2) quad = dir > 0 ? [p00, pw0, pwh, p0h] : [pw0, p00, p0h, pwh];
               else quad = dir > 0 ? [p00, pw0, pwh, p0h] : [p00, p0h, pwh, pw0];
               if (d === 1 && dir < 0) { uL = hb; vL = wa; }
-              v.quad(mat, quad, n, uL * FINE * 2, vL * FINE * 2, shade);
+              v.quad(mat, quad, n, uL, vL, shade);
               a += wa;
             }
         }
@@ -281,14 +283,17 @@ function trunk(h: number, r0: number, r1: number, roots: number, r: () => number
       for (let k = -n; k <= n; k++) if ((i * F) ** 2 + (k * F) ** 2 <= rr * rr + 0.02) grid.set(ox + i * F, y, oz + k * F, 'log');
   }
   for (let t = 0; t < roots; t++) {
+    // Brettwurzel: schmale Finne, die vom Stamm nach aussen flach abfällt und tief in den Boden reicht
     const a = (t / roots) * Math.PI * 2 + r() * 0.6;
     const len = rootLen * (0.7 + r() * 0.6);
-    const steps = Math.round(len / F) + 2;
+    const steps = Math.round(len / F) * 2;
+    const h0 = 0.6 + r0 * 1.6;
     for (let s = 0; s <= steps; s++) {
       const f = s / steps;
-      const d = r0 * 0.6 + f * len;
-      const top = (1 - f) * (0.9 + r0) + 0.1;
-      for (let y = -1; y < top; y += F) grid.set(ox + Math.round((Math.cos(a) * d) / F) * F, y, oz + Math.round((Math.sin(a) * d) / F) * F, 'log');
+      const d = r0 * 0.8 + f * len;
+      const top = h0 * (1 - f) ** 1.8;
+      const x = ox + Math.round((Math.cos(a) * d) / F) * F, z = oz + Math.round((Math.sin(a) * d) / F) * F;
+      for (let y = -3; y < top; y += F) grid.set(x, y, z, 'log');
     }
   }
 }
