@@ -19,7 +19,7 @@ const CEIL_HALL = 9.4;
 const CEIL_BAY = 7.6;
 const PORTAL_H = 5.4;
 export const HALL_START_Z = 14;
-export const HALL_END_Z = -82;
+export const HALL_END_Z = -89;
 
 export interface Bay {
   project: Project;

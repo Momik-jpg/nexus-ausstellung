@@ -1,6 +1,6 @@
 # NEXUS
 
-Eine begehbare 3D-Ausstellung mit elf Softwareprojekten. Gebaut ist sie als Halle aus hellem Putz, Eiche, Glas und Metall: Jedes Projekt hat einen eigenen Raum mit einer Demo, die man bedienen kann.
+Eine begehbare 3D-Ausstellung mit zwölf Softwareprojekten. Gebaut ist sie als Halle aus hellem Putz, Eiche, Glas und Metall: Jedes Projekt hat einen eigenen Raum mit einer Demo, die man bedienen kann.
 
 ## Lokal starten
 

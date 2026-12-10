@@ -76,7 +76,8 @@ const EXPLORE: Record<string, string> = {
   ml: 'Punkte beider Klassen auf den Tisch setzen, die Merkmale wählen und dem Training zusehen.',
   cvp: 'Objekt wählen, den Schimmer-Shader ein- und ausschalten und die Drehung verstellen.',
   befund: 'Text bearbeiten, Version sichern, mit einer Version vergleichen, wiederherstellen, exportieren und importieren.',
-  umbra: 'Die Lampe mit dem Zeiger führen und Helligkeit und Weichheit der Schatten verstellen.'
+  umbra: 'Die Lampe mit dem Zeiger führen und Helligkeit und Weichheit der Schatten verstellen.',
+  wildkamm: 'Eine neue Insel würfeln oder die Testinsel 1337 laden, die Tageszeit wechseln und die Glutmähne umherstreifen oder am Feuer ruhen lassen.'
 };
 
 /**
@@ -96,6 +97,10 @@ const POINTS: Record<string, { key: string; label: string }[]> = {
     { key: 'run50k', label: 'Messung mit 50\u2009000 Entities starten' },
     { key: 'run500k', label: 'Messung mit 500\u2009000 Entities starten' }
   ],
+  wildkamm: [
+    { key: 'nacht', label: 'Die Insel bei Nacht' },
+    { key: 'insel1337', label: 'Testinsel 1337 des Spiels' }
+  ],
   befund: [
     { key: 'example', label: 'Beispieltext laden und mit der Version vergleichen' },
     { key: 'versions', label: 'Gesicherte Versionen zeigen' }
@@ -114,7 +119,8 @@ const DEMO_TECH: Record<string, string[]> = {
   ml: ['Logistische Regression in TypeScript'],
   cvp: ['InstancedMesh', 'GLSL'],
   befund: ['Web Crypto (SHA-256)', 'IndexedDB'],
-  umbra: ['Shadow Mapping in Echtzeit']
+  umbra: ['Shadow Mapping in Echtzeit'],
+  wildkamm: ['Geländeverfahren aus WILDKAMM', 'InstancedMesh']
 };
 
 export const STATUS_LABEL: Record<Status, string> = {
@@ -221,6 +227,14 @@ const RAW: ProjectInput[] = [
     repo: null,
     demoNote: 'Das Schattentheater ist eine Echtzeit-Demo für NEXUS, kein Spiel von Umbra.',
     darkRoom: true
+  },
+  {
+    id: 'wildkamm', index: '12', name: 'WILDKAMM', room: 'Island Diorama',
+    category: 'Game Development', status: 'dev',
+    stack: ['TypeScript', 'Three.js', 'Vite'],
+    summary: 'Survival-Crafting-Spiel im Browser: prozedurale Insel mit sechs Biomen, sammeln, fertigen, bauen und Tiere zähmen.',
+    repo: null,
+    demoNote: 'Die Insel entsteht mit demselben Geländeverfahren wie im Spiel, stark verkleinert. Basis, Glutmähne und Tageszeit sind ein Modell für NEXUS, nicht das Spiel selbst.'
   }
 ];
 
