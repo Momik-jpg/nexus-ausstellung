@@ -38,8 +38,8 @@ export class VoxBuilder {
     b.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 
-  /** Kasten von (x0,y0,z0) bis (x1,y1,z1); Texturen kacheln einmal pro Meter (oder `k` mal) */
-  box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, f: Faces, k = 1): this {
+  /** Kasten von (x0,y0,z0) bis (x1,y1,z1); Texturen kacheln zweimal pro Meter (feiner Blockstil) oder `k` mal */
+  box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, f: Faces, k = 2): this {
     const top = typeof f === 'string' ? f : f.top;
     const side = typeof f === 'string' ? f : f.side;
     const bottom = typeof f === 'string' ? f : f.bottom ?? f.top;
@@ -164,51 +164,144 @@ function macroTint(m: THREE.Material, wind = false): void {
 const LOG = { top: 'holz_oben', side: 'rinde' };
 
 /** Kreuzförmige Blätterlage (Ecken ausgespart) */
-function layer(v: VoxBuilder, y: number, size: number, mat: string, h = 1, ox = 0, oz = 0): void {
+function layer(_v: VoxBuilder, y: number, size: number, mat: string, h = 1, ox = 0, oz = 0): void {
   const s = size / 2;
   if (size <= 1) {
-    v.box(ox - 0.5, y, oz - 0.5, ox + 0.5, y + h, oz + 0.5, mat);
+    fineBox(ox - 0.5, y, oz - 0.5, ox + 0.5, y + h, oz + 0.5, mat);
     return;
   }
-  v.box(ox - s, y, oz - s + 1, ox + s, y + h, oz + s - 1, mat);
-  v.box(ox - s + 1, y, oz - s, ox + s - 1, y + h, oz - s + 1, mat);
-  v.box(ox - s + 1, y, oz + s - 1, ox + s - 1, y + h, oz + s, mat);
+  // Ecken ausgespart, dazu feine Zacken am Rand
+  fineBox(ox - s, y, oz - s + 1, ox + s, y + h, oz + s - 1, mat);
+  fineBox(ox - s + 1, y, oz - s, ox + s - 1, y + h, oz - s + 1, mat);
+  fineBox(ox - s + 1, y, oz + s - 1, ox + s - 1, y + h, oz + s, mat);
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) fineBox(ox + dx * (s + 0.25) - 0.25, y + h - 0.5, oz + dz * (s + 0.25) - 0.25, ox + dx * (s + 0.25) + 0.25, y + h, oz + dz * (s + 0.25) + 0.25, mat);
 }
 
+/** Kantenlänge der feinen Blöcke in Baumkronen und Ästen */
+const FINE = 0.5;
 
-/** Rundliche Blätterwolke aus Blöcken: Kugel mit ausgefransten Rändern */
-function blob(v: VoxBuilder, cx: number, cy: number, cz: number, rx: number, ry: number, rz: number, mat: string, r: () => number): void {
-  for (let y = Math.floor(-ry); y <= Math.ceil(ry); y++)
-    for (let x = Math.floor(-rx); x <= Math.ceil(rx); x++) {
-      // Säulen zusammenfassen: pro (x,y) eine Reihe in z
-      let z0: number | null = null;
-      const flush = (z1: number) => {
-        if (z0 === null) return;
-        v.box(cx + x - 0.5, cy + y, cz + z0 - 0.5, cx + x + 0.5, cy + y + 1, cz + z1 - 0.5, mat);
-        z0 = null;
-      };
-      for (let z = Math.floor(-rz); z <= Math.ceil(rz) + 1; z++) {
-        const d = (x / (rx + 0.5)) ** 2 + (y / (ry + 0.5)) ** 2 + (z / (rz + 0.5)) ** 2;
-        const inside = z <= Math.ceil(rz) && d < 1 - (d > 0.6 ? r() * 0.35 : 0);
-        if (inside && z0 === null) z0 = z;
-        if (!inside) flush(z);
+/**
+ * Raster aus feinen Blöcken (FINE): Kronen und Äste werden erst gesammelt und dann nur mit den
+ * Flächen gebaut, die nach aussen zeigen. So bleiben viermal kleinere Blöcke bezahlbar.
+ */
+class FineGrid {
+  private cells = new Map<string, string>();
+  set(x: number, y: number, z: number, mat: string, keep = false): void {
+    const k = `${Math.round(x / FINE)},${Math.round(y / FINE)},${Math.round(z / FINE)}`;
+    if (keep && this.cells.has(k)) return;
+    this.cells.set(k, mat);
+  }
+  /** Flächen nach aussen, gleiche Nachbarflächen zu grossen Vierecken zusammengefasst (Greedy-Meshing) */
+  flush(v: VoxBuilder): void {
+    const F = FINE;
+    if (!this.cells.size) return;
+    const pts = [...this.cells.keys()].map((k) => k.split(',').map(Number));
+    const mn = [0, 1, 2].map((a) => Math.min(...pts.map((p) => p[a])));
+    const mx = [0, 1, 2].map((a) => Math.max(...pts.map((p) => p[a])));
+    const get = (c: number[]) => this.cells.get(`${c[0]},${c[1]},${c[2]}`);
+    // Zellmitte (i*F, j*F+F/2, l*F) → Eckpunkte
+    const corner = (c: number[]) => [c[0] * F - F / 2, c[1] * F, c[2] * F - F / 2];
+    for (let d = 0; d < 3; d++) {
+      const u = (d + 1) % 3, w = (d + 2) % 3;
+      for (const dir of [1, -1]) {
+        const n = [0, 0, 0];
+        n[d] = dir;
+        const shade = d === 1 ? (dir > 0 ? 1 : 0.6) : d === 0 ? 0.82 : 0.9;
+        for (let s0 = mn[d]; s0 <= mx[d]; s0++) {
+          const W = mx[u] - mn[u] + 1, H = mx[w] - mn[w] + 1;
+          const mask: (string | undefined)[] = new Array(W * H);
+          for (let b = 0; b < H; b++)
+            for (let a = 0; a < W; a++) {
+              const c = [0, 0, 0];
+              c[d] = s0; c[u] = mn[u] + a; c[w] = mn[w] + b;
+              const m = get(c);
+              if (!m) continue;
+              const o = [...c];
+              o[d] += dir;
+              if (!get(o)) mask[b * W + a] = m;
+            }
+          for (let b = 0; b < H; b++)
+            for (let a = 0; a < W; ) {
+              const m = mask[b * W + a];
+              if (!m) { a++; continue; }
+              let wa = 1;
+              while (a + wa < W && mask[b * W + a + wa] === m) wa++;
+              let hb = 1;
+              outer: while (b + hb < H) {
+                for (let k = 0; k < wa; k++) if (mask[(b + hb) * W + a + k] !== m) break outer;
+                hb++;
+              }
+              for (let y = 0; y < hb; y++) for (let k = 0; k < wa; k++) mask[(b + y) * W + a + k] = undefined;
+              const f = m === 'log' ? LOG : m;
+              const mat = typeof f === 'string' ? f : d === 1 ? f.top : f.side;
+              // Viereck in Weltkoordinaten
+              const c0 = [0, 0, 0];
+              c0[d] = s0 + (dir > 0 ? 1 : 0); c0[u] = mn[u] + a; c0[w] = mn[w] + b;
+              const P = (du: number, dw: number) => {
+                const c = [...c0];
+                c[u] += du; c[w] += dw;
+                return corner(c);
+              };
+              const p00 = P(0, 0), pw0 = P(wa, 0), pwh = P(wa, hb), p0h = P(0, hb);
+              // Windung gegen den Uhrzeigersinn von aussen; an Seiten beginnt die Kante waagrecht, damit die Rinde steht
+              let quad: number[][];
+              let uL = wa, vL = hb;
+              if (d === 0) {
+                quad = dir > 0 ? [p0h, p00, pw0, pwh] : [p00, p0h, pwh, pw0];
+                uL = hb; vL = wa;
+              } else if (d === 2) quad = dir > 0 ? [p00, pw0, pwh, p0h] : [pw0, p00, p0h, pwh];
+              else quad = dir > 0 ? [p00, pw0, pwh, p0h] : [p00, p0h, pwh, pw0];
+              if (d === 1 && dir < 0) { uL = hb; vL = wa; }
+              v.quad(mat, quad, n, uL, vL, shade);
+              a += wa;
+            }
+        }
       }
     }
+    this.cells.clear();
+  }
+}
+let grid = new FineGrid();
+
+/** Kasten aus feinen Blöcken (alle Zellen, deren Mitte darin liegt) */
+function fineBox(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: string): void {
+  const F = FINE;
+  for (let y = y0 + F / 2; y < y1; y += F)
+    for (let x = x0 + F / 2; x < x1; x += F)
+      for (let z = z0 + F / 2; z < z1; z += F) grid.set(x, y - F / 2, z, mat, true);
 }
 
-/** Ast aus Blöcken von a nach b (Schritte zu 1 m) */
-function branch(v: VoxBuilder, ax: number, ay: number, az: number, bx: number, by: number, bz: number, t = 0.5): void {
-  const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay, bz - az)));
+/** Rundliche Blätterwolke aus feinen Blöcken: Kugel mit ausgefransten Rändern */
+function blob(_v: VoxBuilder, cx: number, cy: number, cz: number, rx: number, ry: number, rz: number, mat: string, r: () => number): void {
+  const F = FINE;
+  for (let y = -ry - 0.5; y <= ry + 0.5; y += F)
+    for (let x = -rx - 0.5; x <= rx + 0.5; x += F)
+      for (let z = -rz - 0.5; z <= rz + 0.5; z += F) {
+        const d = (x / (rx + 0.5)) ** 2 + (y / (ry + 0.5)) ** 2 + (z / (rz + 0.5)) ** 2;
+        if (d < 1 - (d > 0.55 ? r() * 0.4 : 0)) grid.set(cx + x, cy + 0.5 + y - FINE / 2, cz + z, mat, true);
+      }
+}
+
+/** Ast aus feinen Blöcken von a nach b */
+function branch(_v: VoxBuilder, ax: number, ay: number, az: number, bx: number, by: number, bz: number, t = 0.5): void {
+  const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay, bz - az) / (FINE * 0.7)));
+  const w = t > 0.35 ? FINE / 2 : 0;
   for (let i = 0; i <= n; i++) {
     const x = ax + ((bx - ax) * i) / n;
     const y = ay + ((by - ay) * i) / n;
     const z = az + ((bz - az) * i) / n;
-    v.box(x - t, y - t, z - t, x + t, y + t, z + t, LOG);
+    for (const ox of w ? [-w, w] : [0]) for (const oz of w ? [-w, w] : [0]) grid.set(x + ox, y, z + oz, 'log');
   }
 }
 
 /** Baumarten mit Varianten (Name z. B. 'kapok:2') */
 function tree(v: VoxBuilder, kind: string, variant: number): void {
+  grid = new FineGrid();
+  treeShape(v, kind, variant);
+  grid.flush(v);
+}
+
+function treeShape(v: VoxBuilder, kind: string, variant: number): void {
   const r = rng(0x7ee + variant * 977 + kind.length * 31);
   switch (kind) {
     case 'baum': {
@@ -282,7 +375,13 @@ function tree(v: VoxBuilder, kind: string, variant: number): void {
           const px = tx + Math.cos(a) * i;
           const pz = tz + Math.sin(a) * i;
           const py = H + 0.6 - (i * i) / (len * 1.2);
-          v.box(px - 0.5, py - 0.2, pz - 0.5, px + 0.5, py + 0.2, pz + 0.5, 'palmblatt');
+          for (let q = 0; q < 2; q++) {
+            const qx = px + Math.cos(a) * q * 0.5, qz = pz + Math.sin(a) * q * 0.5;
+            grid.set(qx, py - 0.25 - q * (i / len) * 0.25, qz, 'palmblatt', true);
+            // Fiederblättchen links und rechts
+            grid.set(qx - Math.sin(a) * 0.5, py - 0.5 - q * 0.2, qz + Math.cos(a) * 0.5, 'palmblatt', true);
+            grid.set(qx + Math.sin(a) * 0.5, py - 0.5 - q * 0.2, qz - Math.cos(a) * 0.5, 'palmblatt', true);
+          }
         }
       }
       for (let c = 0; c < 3; c++) {
