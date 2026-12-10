@@ -1,5 +1,52 @@
 # Veröffentlichungen
 
+## 9. Dezember 2026 · (21) Schatten-Shader beim Gehen
+
+- **Stand:** Branch `claude/project-thread-jd3mzb` (PR 16), **nicht gemergt, nicht deployt**.
+
+### Zugeordnet und geändert
+
+- **Schatten-Shader entstand mitten im Gehen** (offen seit Eintrag 16). `compileAsync` übersetzt nur die Materialien der
+  Szene, nicht die Tiefenmaterialien der Schattenkarten. Die Tiefenvariante für instanzierte Teile mit Farbe je Instanz
+  (die Eichenlamellen im Gang) entstand erst, als die Lamellen in die Sonnenkamera kamen: blockierend 133 ms (Hoch) und
+  91 ms (Ultra) in einem einzigen Grafikaufruf. Jetzt zeichnet die Engine nach dem Vorab-Übersetzen einmal die Szene in
+  ein 1 × 1-Ziel, mit der Halle bzw. dem neuen Raum ohne Sichtbarkeitsprüfung (`warmShadows` in `src/engine.ts`).
+  Dabei entstehen alle Schattenvarianten. Danach entsteht beim Gang durch die Halle kein Shader mehr.
+
+### Gemessen
+
+Produktionsbuild, Chromium mit Fenster, Intel Iris Xe, 1440 × 900, Gang durch die ganze Halle (26 s) sofort nach dem
+Laden, WebGL-Aufrufe mitgeschnitten (Messskript ausserhalb des Repositorys).
+
+| Stufe | Stand | Bilder | Längstes Bild | über 100 ms | über 50 ms | Shader nach dem Laden |
+|---|---|---|---|---|---|---|
+| Hoch | main (1 Lauf) | 1'501 | 197 ms | 3 | 172 | 1 |
+| Hoch | neu (2 Läufe) | 1'924 / 2'309 | 79 / 66 ms | 0 / 0 | 19 / 1 | 0 / 0 |
+| Ultra | main (1 Lauf) | 1'562 | 133 ms | 2 | 63 | 1 |
+| Ultra | neu (2 Läufe) | 1'963 / 1'978 | 66 / 79 ms | 0 / 0 | 54 / 48 | 0 / 0 |
+
+Die Ultra-Läufe «neu» enthielten zusätzlich eine Änderung an der Bodenspiegelung (jedes Bild neu spiegeln, solange die
+Kamera sich bewegt). Sie ist wieder entfernt, weil sie das Flackern nicht messbar verringerte; ohne sie rechnet Ultra
+beim Gehen weniger, die Werte sollten also nicht schlechter werden. Nachgemessen ist das nicht.
+
+### Flackern auf Ultra (gemeldet: Holzlamellen an der Seite, Deckenleuchten)
+
+- Messung: Bildfolge per Screencast (rund 40 Bilder je Sekunde, 720 × 450) über 3 s, gezählt werden Pixel, die
+  hell-dunkel-hell springen. Bei ruhender Maus: praktisch keine (1 je Million Pixel). Beim langsamen Mitschwenken mit
+  der Maus: 500 bis 800 je Million, auf Hoch ähnlich (557).
+- Einzeln abgeschaltet (Dev-Server, Ultra, je ein Lauf): Spiegelung 687, Bloom 700, Umgebungsverdeckung 736, alles an
+  790 und 666. Kein einzelner Effekt ist die Ursache; die Streuung zwischen zwei gleichen Läufen ist so gross wie die
+  Unterschiede.
+- Nicht behoben. Vermutlich Kantenflimmern feiner, heller Teile in Bewegung; das ist nicht bewiesen.
+
+### Offen
+
+- Der automatische Auflösungswechsel legt alle Renderziele neu an. In einem Ultra-Lauf auf `main` fiel das mit einem
+  Bild von 120 ms zusammen; in den vier Läufen mit dem neuen Stand gab es Wechsel, aber kein Bild über 80 ms.
+- Canvas-Bildschirme (Orbit 960 × 540, Countdown 720 × 1600) kosten beim Hochladen je 10 bis 15 ms; kein Hänger,
+  aber ein Teil der Bilder über 50 ms.
+- Keine Messung auf der RX 7800 XT.
+
 ## 6. Dezember 2026 · (20) Ascension, Etappe 2: atomarer Speicher, Browser-Tests, Pipeline, Exponat-Hülle, Raumkonzepte
 
 - **Stand:** Branch `ascension-1`, **nicht gemergt, nicht deployt**. Live bleibt `v2026.12.05.1`.
