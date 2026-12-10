@@ -60,5 +60,6 @@ export const sfx = {
   tame: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.18, 0.15, 'triangle'), i * 110)),
   growl: () => tone(90, 0.5, 0.25, 'sawtooth', 0.7),
   dart: () => (noise(0.08, 2500, 0.4, 6), tone(900, 0.06, 0.08, 'sine', 0.5)),
-  fire: () => (noise(0.7, 600, 0.7, 0.5), tone(70, 0.6, 0.2, 'sawtooth', 0.6))
+  fire: () => (noise(0.7, 600, 0.7, 0.5), tone(70, 0.6, 0.2, 'sawtooth', 0.6)),
+  thunder: () => (noise(2.8, 90, 0.9, 0.4), setTimeout(() => noise(1.6, 60, 0.6, 0.5), 350))
 };

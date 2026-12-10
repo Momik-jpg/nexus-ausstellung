@@ -99,6 +99,14 @@ export class World {
   private chipMesh!: THREE.InstancedMesh;
   private chips: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; life: number; s: number }[] = [];
   private chipNext = 0;
+  /** Regen: 0 = trocken, 1 = Gewitter (setzt das Spiel) */
+  rain = 0;
+  private rainMesh!: THREE.LineSegments;
+  private rainPos!: Float32Array;
+  private flash = 0;
+  private nextFlash = 6;
+  /** Wird bei einem Blitz aufgerufen (Donner) */
+  onThunder: ((delay: number) => void) | null = null;
   /** Fallende Bäume */
   private falling: { mesh: THREE.Mesh; axis: THREE.Vector3; t: number; base: THREE.Vector3; landed: boolean; kind: string }[] = [];
   private decorDensity: number;
@@ -135,6 +143,7 @@ export class World {
     this.buildDecor();
     this.buildClouds();
     this.buildChips();
+    this.buildRain();
   }
 
   private col(i: number, j: number): number {
@@ -674,6 +683,66 @@ export class World {
     this.scene.add(this.chipMesh);
   }
 
+  /** Regenstriche in einem Würfel um die Kamera */
+  private buildRain(): void {
+    const n = 2400;
+    this.rainPos = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) {
+      const x = (Math.random() - 0.5) * 70;
+      const y = Math.random() * 40;
+      const z = (Math.random() - 0.5) * 70;
+      this.rainPos.set([x, y, z, x + 0.06, y + 0.9, z + 0.02], i * 6);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.rainPos, 3));
+    const m = new THREE.LineBasicMaterial({ color: 0xaebfd0, transparent: true, opacity: 0, depthWrite: false });
+    this.rainMesh = new THREE.LineSegments(g, m);
+    this.rainMesh.frustumCulled = false;
+    this.rainMesh.visible = false;
+    this.scene.add(this.rainMesh);
+  }
+
+  /** Wetter für einen Zeitpunkt: Regenschauer kommen und gehen, ab und zu ein Gewitter */
+  rainAt(day: number, time: number): number {
+    const t = day + time;
+    const n = fbm(t * 2.2, 3.7, this.seed + 1234, 3);
+    return THREE.MathUtils.smoothstep(n, 0.56, 0.72);
+  }
+
+  private tickRain(dt: number, cam: THREE.Vector3): void {
+    const on = this.rain > 0.02;
+    this.rainMesh.visible = on;
+    if (!on) return;
+    (this.rainMesh.material as THREE.LineBasicMaterial).opacity = 0.18 + this.rain * 0.4;
+    this.rainMesh.position.set(Math.floor(cam.x), Math.floor(cam.y) - 15, Math.floor(cam.z));
+    const p = this.rainPos;
+    const fall = (22 + this.rain * 10) * dt;
+    const count = Math.floor((p.length / 6) * Math.min(1, 0.3 + this.rain));
+    for (let i = 0; i < p.length / 6; i++) {
+      const k = i * 6;
+      if (i >= count) {
+        p[k + 1] = p[k + 4] = -999;
+        continue;
+      }
+      if (p[k + 1] < -100) p[k + 1] = Math.random() * 40;
+      p[k + 1] -= fall;
+      if (p[k + 1] < 0) p[k + 1] += 40;
+      p[k + 4] = p[k + 1] + 0.9;
+      p[k + 3] = p[k] + 0.08;
+    }
+    this.rainMesh.geometry.getAttribute('position').needsUpdate = true;
+    // Blitze bei starkem Regen
+    this.flash = Math.max(0, this.flash - dt * 4);
+    if (this.rain > 0.75) {
+      this.nextFlash -= dt;
+      if (this.nextFlash <= 0) {
+        this.flash = 1;
+        this.nextFlash = 5 + Math.random() * 14;
+        this.onThunder?.(0.4 + Math.random() * 1.8);
+      }
+    }
+  }
+
   /** Farben des Bodens an einer Stelle (für Staub und Spritzer) */
   dustColors(x: number, z: number): number[] {
     if (this.groundAt(x, z) < WATER_LEVEL + 0.2) return [0xeaf6fb, 0xbfe4ef, 0x8fd0e0, 0xffffff];
@@ -818,10 +887,12 @@ export class World {
     this.sun.position.copy(center).addScaledVector(lightDir, 120);
     this.sun.target.position.copy(center);
     const day = THREE.MathUtils.smoothstep(el, -0.15, 0.25);
-    const dusk = Math.max(0, 1 - Math.abs(el) * 4);
+    const dusk = Math.max(0, 1 - Math.abs(el) * 4) * (1 - this.rain * 0.8);
+    const wet = this.rain;
     this.sun.intensity = el > -0.05 ? 0.2 + day * 2.6 : 0.55;
     this.sun.color.setHex(el > -0.05 ? 0xfff1d6 : 0x9fb4ff).lerp(new THREE.Color(0xff9a5a), el > -0.05 ? dusk * 0.6 : 0);
-    this.hemi.intensity = 0.45 + day * 0.55;
+    this.sun.intensity *= 1 - wet * 0.75;
+    this.hemi.intensity = (0.45 + day * 0.55) * (1 - wet * 0.25) + this.flash * 2.5;
     this.hemi.color.setHex(0x6f86c8).lerp(new THREE.Color(0xbfd8ff), day);
 
     const u = (this.sky.material as THREE.ShaderMaterial).uniforms;
@@ -832,7 +903,13 @@ export class World {
     u.top.value.copy(nightTop).lerp(dayTop, day);
     u.horizon.value.copy(nightHor).lerp(dayHor, day).lerp(new THREE.Color(0xe08a5a), dusk * 0.55);
     u.sunDir.value.copy(dir);
-    u.glow.value.setHex(0xffd9a0).multiplyScalar(el > -0.2 ? 1 : 0);
+    // Regenwetter: grauer Himmel, keine Sonnenscheibe; Blitze hellen alles kurz auf
+    const storm = new THREE.Color(0x5a6472).multiplyScalar(0.25 + day * 0.75);
+    u.top.value.lerp(storm, wet * 0.85);
+    u.horizon.value.lerp(storm.clone().multiplyScalar(1.15), wet * 0.85);
+    u.top.value.lerp(new THREE.Color(0xdfe6ff), this.flash * 0.6);
+    u.horizon.value.lerp(new THREE.Color(0xdfe6ff), this.flash * 0.6);
+    u.glow.value.setHex(0xffd9a0).multiplyScalar(el > -0.2 ? 1 - wet : 0);
     this.sky.position.copy(center);
     this.stars.position.copy(center);
     (this.stars.material as THREE.PointsMaterial).opacity = 1 - THREE.MathUtils.smoothstep(el, -0.2, 0.05);
@@ -841,8 +918,8 @@ export class World {
     this.fog.color.copy(this.skyColor);
     // Morgennebel: in der Dämmerung und am frühen Morgen liegt Dunst über der Insel
     const mist = Math.exp(-Math.pow((time - 0.27) / 0.05, 2));
-    this.fog.far = viewDistance * (1 - 0.55 * mist);
-    this.fog.near = viewDistance * (0.25 - 0.22 * mist);
+    this.fog.far = viewDistance * (1 - 0.55 * Math.max(mist, wet * 0.9));
+    this.fog.near = viewDistance * (0.25 - 0.22 * Math.max(mist, wet));
     this.fog.color.lerp(new THREE.Color(0xd8dee6), mist * 0.5 * day);
     // Ozean: Zeit, Sonne und Himmel für den Wasser-Shader
     const wu = (this.water.material as THREE.ShaderMaterial).uniforms;
@@ -852,11 +929,13 @@ export class World {
     wu.uSunCol.value.copy(this.sun.color).multiplyScalar(el > -0.05 ? 1 : 0.35);
     wu.uSky.value.copy(this.fog.color);
     wu.uSkyTop.value.copy(u.top.value);
-    wu.uDay.value = 0.25 + day * 0.75;
+    wu.uDay.value = (0.25 + day * 0.75) * (1 - wet * 0.45) + this.flash * 0.5;
     // Wolken ziehen mit dem Wind und nehmen die Farbe des Himmels an
     this.clouds.position.x = ((performance.now() / 1000) * 2.2) % 1800 - 0;
     const cm = (this.clouds.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
-    cm.color.setHex(0xffffff).lerp(new THREE.Color(0xffb38a), dusk * 0.5).multiplyScalar(0.18 + day * 0.82);
+    cm.color.setHex(0xffffff).lerp(new THREE.Color(0xffb38a), dusk * 0.5).lerp(new THREE.Color(0x6c7480), wet * 0.8).multiplyScalar(0.18 + day * 0.82);
+    cm.opacity = 0.85 + wet * 0.13;
+    this.tickRain(1 / 60, center);
     // Ferne Gelände- und Pflanzenstücke ausblenden (hinter dem Nebel)
     const lim = viewDistance + CHUNK * 0.75;
     for (const d of this.chunks) d.obj.visible = Math.hypot(d.cx - center.x, d.cz - center.z) < lim;

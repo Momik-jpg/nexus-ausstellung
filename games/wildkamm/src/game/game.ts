@@ -98,6 +98,8 @@ export class Game {
   /** Sichtbare Spielfigur (Ansicht von hinten) */
   readonly avatar: Avatar;
   private wasOnGround = true;
+  /** Erzwungenes Wetter (Tests, Konsole): null = natürlicher Verlauf */
+  weatherOverride: number | null = null;
   /** Hauptmenü: die Insel läuft im Hintergrund, die Kamera kreist langsam */
   menu = false;
   private menuT = 0;
@@ -116,6 +118,7 @@ export class Game {
     this.world = new World(seed, quality === 'niedrig' ? 0.35 : quality === 'hoch' ? 0.8 : 1.2);
     // Pyramiden und Ruinen: begehbar wie Bauteile
     this.boxes.push(...this.world.landmarkBoxes);
+    this.world.onThunder = (delay) => setTimeout(() => sfx.thunder(), delay * 1000);
     this.world.sun.shadow.mapSize.set(this.q.shadows || 512, this.q.shadows || 512);
     this.world.scene.add(this.camera);
     this.player = new Player(this.camera);
@@ -423,7 +426,7 @@ export class Game {
       // Wärme: Lagerfeuer oder eine gezähmte Glutmähne in der Nähe
       const nearFire = this.nearKind('lagerfeuer', 6) || this.creatures.some((c) => c.tamed && SPECIES[c.species].fire && c.mode !== 'tot' && Math.hypot(c.x - this.player.pos.x, c.z - this.player.pos.z) < 7);
       this.burning = Math.max(0, this.burning - dt);
-      const dmg = tickVitals(this.vitals, { dt, sprinting: this.player.sprinting, moving: this.player.moving, cold: night && !this.underRoof(), nearFire, inWater: this.player.inWater, coldResist: pd.coldResist, healthScale: pd.maxHealth / 100, staminaScale: pd.maxStamina / 100, burning: this.burning > 0 && !this.player.inWater });
+      const dmg = tickVitals(this.vitals, { dt, sprinting: this.player.sprinting, moving: this.player.moving, cold: (night || this.world.rain > 0.5) && !this.underRoof(), nearFire, inWater: this.player.inWater, coldResist: pd.coldResist, healthScale: pd.maxHealth / 100, staminaScale: pd.maxStamina / 100, burning: this.burning > 0 && !this.player.inWater });
       if (dmg > 0) this.lastCause = this.burning > 0 ? 'Verbrannt.' : this.vitals.hunger <= 0 ? 'Verhungert.' : this.vitals.thirst <= 0 ? 'Verdurstet.' : 'Erfroren.';
       this.world.tickRegrow(dt);
       this.world.tickFx(dt);
@@ -449,6 +452,8 @@ export class Game {
     this.updateHeld(dt);
     this.updateAvatar(dt);
     this.updateFires(dt);
+    const rainGoal = this.weatherOverride ?? this.world.rainAt(this.day, this.time);
+    this.world.rain += (rainGoal - this.world.rain) * Math.min(1, dt * (this.weatherOverride !== null ? 5 : 0.15));
     this.world.updateSky(this.time, this.player.pos, this.q.view);
     this.camera.far = this.q.view * 1.2 + 900;
     const pdv = derived(this.progress);
@@ -456,7 +461,7 @@ export class Game {
     this.hud.level(this.progress);
     const r = this.riding;
     this.hud.mount(r ? { name: `${r.name ?? SPECIES[r.species].name} · Stufe ${r.level}`, health: r.health / stats(r).health, fire: SPECIES[r.species].fire ? (this.fireEnergy.get(r.uid) ?? 100) / 100 : null } : null);
-    this.hud.clock(clockLabel(this.time), this.day);
+    this.hud.clock(clockLabel(this.time) + (this.world.rain > 0.75 ? ' · Gewitter' : this.world.rain > 0.3 ? ' · Regen' : ''), this.day);
     this.hud.compass(this.player.yaw);
     this.hud.hotbar(this.inv, this.hot);
     const job = this.queue[0];
