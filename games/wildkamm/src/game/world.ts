@@ -262,34 +262,137 @@ export class World {
     if (h - 1 > hn) face(hn, h - 1, fill);
   }
 
+  /**
+   * Ozean: ein Shader mit Dünung (Gerstner-ähnliche Wellen), Farbe nach Wassertiefe aus einer Tiefenkarte,
+   * Schaum an der Küste, Sonnenglanz und Spiegelung des Himmels. Reicht bis zum Horizont.
+   */
   private buildWater(): THREE.Mesh {
-    // Wasser rund um die Insel: Pixel-Wellen, Farbe nach Tiefe (türkis an der Küste, tiefblau draussen)
-    const N = 160;
-    const size = SIZE * 1.4;
-    const g = new THREE.PlaneGeometry(size, size, N, N);
-    g.rotateX(-Math.PI / 2);
-    const pos = g.getAttribute('position');
-    const col = new Float32Array(pos.count * 4);
-    const shallow = new THREE.Color(0x2fb3c8);
-    const deep = new THREE.Color(0x1a4a9a);
-    const c = new THREE.Color();
-    for (let k = 0; k < pos.count; k++) {
-      const depth = WATER_LEVEL - this.groundAt(pos.getX(k), pos.getZ(k));
-      c.copy(shallow).lerp(deep, THREE.MathUtils.smoothstep(depth, 0.5, 9));
-      col.set([c.r, c.g, c.b, THREE.MathUtils.clamp(0.6 + depth * 0.05, 0.6, 0.9)], k * 4);
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 4));
-    this.waterTex.repeat.set(size / 2, size / 2);
+    const R = 512;
+    const span = SIZE * 1.25;
+    const depth = new Uint8Array(R * R);
+    for (let j = 0; j < R; j++)
+      for (let i = 0; i < R; i++) {
+        const x = (i / R - 0.5) * span;
+        const z = (j / R - 0.5) * span;
+        const d = WATER_LEVEL - this.groundAt(x, z);
+        depth[j * R + i] = Math.round(THREE.MathUtils.clamp(d / 24, 0, 1) * 255);
+      }
+    const dtex = new THREE.DataTexture(depth, R, R, THREE.RedFormat, THREE.UnsignedByteType);
+    dtex.magFilter = THREE.LinearFilter;
+    dtex.minFilter = THREE.LinearFilter;
+    dtex.needsUpdate = true;
+    this.waterTex.repeat.set(1, 1);
     this.waterTex.needsUpdate = true;
-    const m = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, map: this.waterTex, depthWrite: false });
-    const mesh = new THREE.Mesh(g, m);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      fog: true,
+      uniforms: THREE.UniformsUtils.merge([
+        THREE.UniformsLib.fog,
+        {
+          uTime: { value: 0 },
+          uDepth: { value: null },
+          uRipple: { value: null },
+          uSpan: { value: span },
+          uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+          uSunCol: { value: new THREE.Color(1, 1, 1) },
+          uSky: { value: new THREE.Color(0xa9c4dc) },
+          uSkyTop: { value: new THREE.Color(0x3f7fc8) },
+          uDay: { value: 1 }
+        }
+      ]),
+      vertexShader: `
+        uniform float uTime; uniform sampler2D uDepth; uniform float uSpan;
+        varying vec3 vWorld; varying float vDepth;
+        #include <fog_pars_vertex>
+        float depthAt(vec2 xz){ vec2 uv = xz / uSpan + 0.5; if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 1.0; return texture2D(uDepth, uv).r; }
+        void main(){
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          float d = depthAt(wp.xz);
+          vDepth = d;
+          float amp = mix(0.04, 0.32, smoothstep(0.0, 0.35, d));
+          float h = sin(dot(wp.xz, vec2(0.11, 0.05)) + uTime * 1.1) * 0.6 + sin(dot(wp.xz, vec2(-0.04, 0.13)) + uTime * 0.8) * 0.4 + sin(dot(wp.xz, vec2(0.21, -0.17)) + uTime * 1.9) * 0.2;
+          wp.y += h * amp;
+          vWorld = wp.xyz;
+          vec4 mvPosition = viewMatrix * wp;
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `
+        uniform float uTime; uniform sampler2D uRipple; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uSky; uniform vec3 uSkyTop; uniform float uDay;
+        varying vec3 vWorld; varying float vDepth;
+        #include <fog_pars_fragment>
+        vec2 waveGrad(vec2 p){
+          vec2 g = vec2(0.0);
+          vec2 k1 = vec2(0.11, 0.05); g += k1 * cos(dot(p, k1) + uTime * 1.1) * 0.6;
+          vec2 k2 = vec2(-0.04, 0.13); g += k2 * cos(dot(p, k2) + uTime * 0.8) * 0.4;
+          vec2 k3 = vec2(0.21, -0.17); g += k3 * cos(dot(p, k3) + uTime * 1.9) * 0.2;
+          vec2 k4 = vec2(0.53, 0.31); g += k4 * cos(dot(p, k4) + uTime * 2.7) * 0.08;
+          vec2 k5 = vec2(-0.37, 0.61); g += k5 * cos(dot(p, k5) + uTime * 3.1) * 0.06;
+          return g;
+        }
+        void main(){
+          float d = vDepth;
+          float amp = mix(0.15, 1.0, smoothstep(0.0, 0.35, d));
+          vec2 g = waveGrad(vWorld.xz) * amp;
+          // Pixel-Kräuselung aus der Wassertextur, im Blockraster (16 Texel pro Meter / 4)
+          vec2 ruv = floor(vWorld.xz * 4.0) / 64.0;
+          vec3 rip = texture2D(uRipple, ruv + vec2(uTime * 0.02, uTime * 0.013)).rgb;
+          float r = (rip.g - 0.93) * 2.0;
+          vec3 n = normalize(vec3(-g.x * 1.6 + r, 1.0, -g.y * 1.6 - r));
+          vec3 v = normalize(cameraPosition - vWorld);
+          vec3 shallow = vec3(0.16, 0.74, 0.78);
+          vec3 mid = vec3(0.07, 0.45, 0.66);
+          vec3 deep = vec3(0.03, 0.17, 0.38);
+          vec3 col = mix(shallow, mid, smoothstep(0.0, 0.12, d));
+          col = mix(col, deep, smoothstep(0.12, 0.6, d));
+          float lambert = clamp(dot(n, normalize(uSunDir)), 0.0, 1.0);
+          col *= (0.35 + 0.65 * uDay) * (0.75 + 0.25 * lambert);
+          // Himmelsspiegelung (Fresnel)
+          float fres = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
+          vec3 sky = mix(uSky, uSkyTop, clamp(reflect(-v, n).y, 0.0, 1.0));
+          col = mix(col, sky, fres * 0.65);
+          // Sonnenglanz
+          vec3 hv = normalize(normalize(uSunDir) + v);
+          float spec = pow(clamp(dot(n, hv), 0.0, 1.0), 180.0) * 2.2 + pow(clamp(dot(n, hv), 0.0, 1.0), 24.0) * 0.12;
+          col += uSunCol * spec * smoothstep(-0.05, 0.15, uSunDir.y);
+          // Schaum an der Küste: Bänder, die zum Strand laufen, in Pixeln
+          vec2 fp = floor(vWorld.xz * 4.0) / 4.0;
+          float band = sin(d * 260.0 - uTime * 2.2 + sin(fp.x * 0.7) * 1.5 + cos(fp.y * 0.6) * 1.5);
+          float foam = smoothstep(0.045, 0.0, d) * 0.85 + smoothstep(0.7, 1.0, band) * smoothstep(0.09, 0.02, d) * 0.6;
+          foam *= 0.55 + 0.45 * step(0.9, rip.r);
+          col = mix(col, vec3(0.93, 0.97, 1.0) * (0.4 + 0.6 * uDay), clamp(foam, 0.0, 1.0));
+          float alpha = mix(0.55, 0.93, smoothstep(0.0, 0.15, d));
+          alpha = max(alpha, foam);
+          gl_FragColor = vec4(col, alpha);
+          #include <fog_fragment>
+        }`
+    });
+    mat.uniforms.uDepth.value = dtex;
+    mat.uniforms.uRipple.value = this.waterTex;
+    // Feines Gitter um die Insel (für die Dünung), grobe Platten bis zum Horizont
+    const N = 320;
+    const g = new THREE.PlaneGeometry(span, span, N, N).rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(g, mat);
     mesh.position.y = WATER_LEVEL - 0.12;
-    mesh.receiveShadow = true;
     mesh.renderOrder = 1;
-    // Offenes Meer bis zum Horizont
-    const outer = new THREE.Mesh(new THREE.RingGeometry(size * 0.48, 3000, 64, 1).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x1a4a9a }));
-    outer.position.y = -0.02;
-    mesh.add(outer);
+    mesh.frustumCulled = false;
+    const far = 4000;
+    const h = span / 2;
+    const plates: [number, number, number, number][] = [
+      [-far, -far, far, -h],
+      [-far, h, far, far],
+      [-far, -h, -h, h],
+      [h, -h, far, h]
+    ];
+    for (const [x0, z0, x1, z1] of plates) {
+      const pg = new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.max(1, Math.round((x1 - x0) / 40)), Math.max(1, Math.round((z1 - z0) / 40))).rotateX(-Math.PI / 2);
+      pg.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
+      const pm = new THREE.Mesh(pg, mat);
+      pm.frustumCulled = false;
+      pm.renderOrder = 1;
+      mesh.add(pm);
+    }
     return mesh;
   }
 
@@ -310,7 +413,7 @@ export class World {
   /** Gras, Blumen, Farne, Dschungelpflanzen und Mais: nur Schmuck, ohne Kollision */
   private buildDecor(): void {
     const r = rng(this.seed ^ 0xdec0);
-    const n = Math.round(9000 * this.decorDensity);
+    const n = Math.round(36000 * this.decorDensity);
     const buckets = new Map<string, THREE.Matrix4[]>();
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -562,9 +665,14 @@ export class World {
     this.fog.far = viewDistance * (1 - 0.55 * mist);
     this.fog.near = viewDistance * (0.25 - 0.22 * mist);
     this.fog.color.lerp(new THREE.Color(0xd8dee6), mist * 0.5 * day);
-    // Pixel-Wellen ziehen langsam
-    const tw = performance.now() / 1000;
-    this.waterTex.offset.set((tw * 0.05) % 1, (Math.sin(tw * 0.3) * 0.15) % 1);
+    // Ozean: Zeit, Sonne und Himmel für den Wasser-Shader
+    const wu = (this.water.material as THREE.ShaderMaterial).uniforms;
+    wu.uTime.value = performance.now() / 1000;
+    wu.uSunDir.value.copy(lightDir);
+    wu.uSunCol.value.copy(this.sun.color).multiplyScalar(el > -0.05 ? 1 : 0.35);
+    wu.uSky.value.copy(this.fog.color);
+    wu.uSkyTop.value.copy(u.top.value);
+    wu.uDay.value = 0.25 + day * 0.75;
     // Wolken ziehen mit dem Wind und nehmen die Farbe des Himmels an
     this.clouds.position.x = ((performance.now() / 1000) * 2.2) % 1800 - 0;
     const cm = (this.clouds.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;

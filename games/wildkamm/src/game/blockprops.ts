@@ -103,8 +103,43 @@ export function matFor(name: string): THREE.Material {
   const base = name.startsWith('sprite:') ? spriteMat(name.slice(7)) : blockMat(name);
   const m = base.clone();
   m.vertexColors = true;
+  if (!name.startsWith('sprite:')) macroTint(m);
   shaded.set(name, m);
   return m;
+}
+
+/**
+ * Jeder Block bekommt eine leicht eigene Helligkeit und grosse Flächen eine sanfte Farbwelle,
+ * damit sich die Kacheln nicht sichtbar wiederholen.
+ */
+function macroTint(m: THREE.Material): void {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCell;')
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vec4 wpM = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          wpM = instanceMatrix * wpM;
+        #endif
+        wpM = modelMatrix * wpM;
+        vec3 wnM = normalize(mat3(modelMatrix) * objectNormal);
+        vCell = wpM.xyz - wnM * 0.5;`
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCell;\nfloat hashM(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        vec3 cM = floor(vCell);
+        float jit = hashM(cM) * 0.09 - 0.045;
+        float wave = sin(vCell.x * 0.045 + sin(vCell.z * 0.031) * 2.0) * 0.5 + sin(vCell.z * 0.052 + 1.7) * 0.5;
+        diffuseColor.rgb *= 1.0 + jit + wave * 0.05;
+        diffuseColor.g *= 1.0 + wave * 0.025;`
+      );
+  };
+  m.customProgramCacheKey = () => 'macro-tint';
 }
 
 const LOG = { top: 'holz_oben', side: 'rinde' };

@@ -15,15 +15,15 @@ function hex(c: number, k = 1): string {
   return `rgb(${r},${g},${b})`;
 }
 
-function make(name: string, paint: Paint, transparent = false): THREE.CanvasTexture {
+function make(name: string, paint: Paint, transparent = false, size = N): THREE.CanvasTexture {
   const hit = cache.get(name);
   if (hit) return hit;
   const cv = document.createElement('canvas');
-  cv.width = cv.height = N;
+  cv.width = cv.height = size;
   const ctx = cv.getContext('2d')!;
   if (!transparent) {
     ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, N, N);
+    ctx.fillRect(0, 0, size, size);
   }
   let seed = 0;
   for (const ch of name) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
@@ -60,63 +60,206 @@ function speckle(palette: number[], weights?: number[]): Paint {
   };
 }
 
+
+/** Hochauflösende Blocktexturen: 32 × 32 Pixel pro Block */
+const H = 32;
+
+/** Kachelbares Wertrauschen (0..1) in einem Raster von `cells` Zellen über die Textur */
+function tileNoise(r: () => number, cells: number): (x: number, y: number) => number {
+  const g = Array.from({ length: cells * cells }, () => r());
+  const at = (i: number, j: number) => g[((j % cells) + cells) % cells * cells + (((i % cells) + cells) % cells)];
+  return (x, y) => {
+    const fx = (x / H) * cells;
+    const fy = (y / H) * cells;
+    const i = Math.floor(fx);
+    const j = Math.floor(fy);
+    const u = fx - i;
+    const v = fy - j;
+    const su = u * u * (3 - 2 * u);
+    const sv = v * v * (3 - 2 * v);
+    const a = at(i, j) + (at(i + 1, j) - at(i, j)) * su;
+    const b = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * su;
+    return a + (b - a) * sv;
+  };
+}
+
+/** Mehrstufiges Rauschen: grosse Flecken, mittlere Büschel, Pixelkörnung */
+function layered(r: () => number): (x: number, y: number) => number {
+  const a = tileNoise(r, 2);
+  const b = tileNoise(r, 4);
+  const c = tileNoise(r, 8);
+  return (x, y) => a(x, y) * 0.35 + b(x, y) * 0.35 + c(x, y) * 0.2 + r() * 0.1;
+}
+
+/** Farbe aus einer Palette von dunkel nach hell */
+function rampC(pal: number[], t: number): number {
+  const i = Math.max(0, Math.min(pal.length - 1, Math.floor(t * pal.length)));
+  return pal[i];
+}
+
+/** Helligkeit eines Farbwerts ändern */
+function shadeC(c: number, k: number): number {
+  const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * k)));
+  return (f((c >> 16) & 255) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255);
+}
+
+/** Leichte Kantenschattierung, damit einzelne Blöcke auf grossen Flächen lesbar bleiben */
+function bevel(x: number, y: number, c: number): number {
+  if (x === 0 || y === 0) return shadeC(c, 1.07);
+  if (x === H - 1 || y === H - 1) return shadeC(c, 0.9);
+  return c;
+}
+
+/** Fläche aus Rauschen und Palette, mit Kantenschattierung */
+function hqSurface(pal: number[], extra?: (px: (x: number, y: number, c: number) => void, r: () => number, n: (x: number, y: number) => number) => void, bev = true): Paint {
+  return (px, r) => {
+    const n = layered(r);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < H; x++) {
+        const c = rampC(pal, n(x, y));
+        px(x, y, bev ? bevel(x, y, c) : c);
+      }
+    extra?.((x, y, c) => px(((x % H) + H) % H, ((y % H) + H) % H, c), r, n);
+  };
+}
+
+/** Grashalme: kurze helle und dunkle Striche */
+function blades(px: (x: number, y: number, c: number) => void, r: () => number, light: number, dark: number, count: number): void {
+  for (let k = 0; k < count; k++) {
+    const x = Math.floor(r() * H);
+    const y = Math.floor(r() * H);
+    px(x, y, light);
+    px(x, y + 1, dark);
+  }
+}
+
+/** Grasüberhang an der Seite: unregelmässige Kante mit Tropfen und Schattenlinie */
+function grassSide(gpal: number[], dpal: number[]): Paint {
+  return (px, r) => {
+    const nd = layered(r);
+    const ng = layered(r);
+    const edge: number[] = [];
+    for (let x = 0; x < H; x++) edge.push(5 + Math.floor(r() * 3) + (r() < 0.18 ? 3 + Math.floor(r() * 4) : 0));
+    for (let x = 1; x < H - 1; x++) if (edge[x] > edge[x - 1] + 3 && edge[x] > edge[x + 1] + 3) edge[x] = Math.max(edge[x - 1], edge[x + 1]) + 3;
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < H; x++) {
+        let c: number;
+        if (y < edge[x]) c = rampC(gpal, ng(x, y) * (1 - y / 40) + 0.12);
+        else if (y === edge[x]) c = shadeC(rampC(dpal, nd(x, y)), 0.72);
+        else c = rampC(dpal, nd(x, y));
+        px(x, y, bevel(x, y, c));
+      }
+    // Steinchen in der Erde
+    for (let i = 0; i < 6; i++) {
+      const x = Math.floor(r() * (H - 2));
+      const y = 14 + Math.floor(r() * (H - 16));
+      px(x, y, 0x9c9184);
+      px(x + 1, y, 0x857a6e);
+      px(x, y + 1, 0x6e6458);
+    }
+  };
+}
+
+/** Pflastersteine/Felsen: Zellen mit hellen Ober- und dunklen Unterkanten */
+function cobble(pal: number[], cells: number, joint: number, r0?: number): Paint {
+  return (px, r) => {
+    const pts: [number, number, number][] = [];
+    for (let i = 0; i < cells; i++) pts.push([r() * H, r() * H, (r0 ?? 0) + r() * 0.6]);
+    const n = layered(r);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < H; x++) {
+        let best = 1e9;
+        let second = 1e9;
+        let bi = 0;
+        let bx = 0;
+        let by = 0;
+        for (let i = 0; i < pts.length; i++)
+          for (const ox of [-H, 0, H])
+            for (const oy of [-H, 0, H]) {
+              const dx = x - pts[i][0] - ox;
+              const dy = y - pts[i][1] - oy;
+              const d = Math.hypot(dx, dy);
+              if (d < best) {
+                second = best;
+                best = d;
+                bi = i;
+                bx = dx;
+                by = dy;
+              } else if (d < second) second = d;
+            }
+        const edge = second - best;
+        let c = rampC(pal, pts[bi][2] * 0.6 + n(x, y) * 0.5);
+        if (edge < 1.2) c = joint;
+        else if (edge < 2.4) c = shadeC(c, by + bx < 0 ? 1.12 : 0.82);
+        px(x, y, c);
+      }
+  };
+}
+
 const GRASS = [0x6fa83c, 0x5f9a34, 0x7cb446, 0x568c2e];
-const GRASS2 = [0x3f7a2c, 0x356b25, 0x4a8834, 0x2f5f20];
-const DIRT = [0x8a5e3a, 0x7a5232, 0x966a44, 0x6c4a2c];
-const STONE = [0x8d8d88, 0x7e7e7a, 0x9a9a95, 0x6f6f6b];
-const SAND = [0xe2cf94, 0xd8c486, 0xebdaa6, 0xcfba7c];
 
 /** Blocktexturen nach Name */
 export function tex(name: string): THREE.CanvasTexture {
   switch (name) {
     case 'gras':
-      return make(name, speckle(GRASS, [3, 3, 2, 1]));
+      return make(name, hqSurface([0x3f7a26, 0x4f8c2e, 0x5c9c34, 0x68a83c, 0x76b446, 0x86c052], (px, r) => blades(px, r, 0x9ad060, 0x3a6e22, 40)), false, H);
     case 'gras2':
-      return make(name, speckle(GRASS2, [3, 3, 2, 1]));
+      return make(name, hqSurface([0x23501a, 0x2c5f20, 0x356d26, 0x3f7b2c, 0x4a8834, 0x58963c], (px, r) => blades(px, r, 0x6aa844, 0x1e4416, 44)), false, H);
     case 'erde':
-      return make(name, (px, r) => {
-        speckle(DIRT, [3, 3, 2, 2])(px, r);
-        for (let i = 0; i < 5; i++) px(Math.floor(r() * N), Math.floor(r() * N), 0x9a8a78);
-      });
-    case 'gras_seite':
-    case 'gras2_seite': {
-      const pal = name === 'gras_seite' ? GRASS : GRASS2;
-      return make(name, (px, r) => {
-        speckle(DIRT, [3, 3, 2, 2])(px, r);
-        for (let x = 0; x < N; x++) {
-          const d = 3 + Math.floor(r() * 3) - (x % 5 === 0 ? 1 : 0);
-          for (let y = 0; y < d; y++) px(x, y, pal[Math.floor(r() * pal.length)]);
+      return make(name, hqSurface([0x5a3c24, 0x664428, 0x744e30, 0x825a38, 0x906442], (px, r) => {
+        for (let i = 0; i < 7; i++) {
+          const x = Math.floor(r() * H);
+          const y = Math.floor(r() * H);
+          px(x, y, 0xa49684);
+          px(x + 1, y, 0x8a7c6a);
+          px(x, y + 1, 0x6a5e50);
         }
-      });
-    }
+      }), false, H);
+    case 'gras_seite':
+      return make(name, grassSide([0x4f8c2e, 0x5c9c34, 0x68a83c, 0x76b446, 0x86c052], [0x5a3c24, 0x664428, 0x744e30, 0x825a38, 0x906442]), false, H);
+    case 'gras2_seite':
+      return make(name, grassSide([0x2c5f20, 0x356d26, 0x3f7b2c, 0x4a8834, 0x58963c], [0x5a3c24, 0x664428, 0x744e30, 0x825a38, 0x906442]), false, H);
     case 'sand':
-      return make(name, speckle(SAND, [4, 3, 2, 1]));
+      return make(name, (px, r) => {
+        const n = layered(r);
+        const pal = [0xcdb67a, 0xd8c486, 0xe2cf94, 0xead9a4, 0xf2e4b6];
+        for (let y = 0; y < H; y++)
+          for (let x = 0; x < H; x++) {
+            // Windrippel
+            const rip = Math.sin(((x + y * 0.5) / H) * Math.PI * 2 * 4 + n(x, y) * 3) * 0.12;
+            px(x, y, bevel(x, y, rampC(pal, n(x, y) + rip)));
+          }
+        for (let i = 0; i < 10; i++) px(Math.floor(r() * H), Math.floor(r() * H), r() < 0.5 ? 0xb8a070 : 0xfff4d0);
+      }, false, H);
     case 'kies':
-      return make(name, speckle([0x8a8478, 0x6e695f, 0xa49d8e, 0x5a564e, 0xb8ae98], [3, 3, 2, 2, 1]));
+      return make(name, cobble([0x4e4a42, 0x6e695f, 0x8a8478, 0xa49d8e, 0xb8ae98], 26, 0x3a362f), false, H);
     case 'stein':
       return make(name, (px, r) => {
-        speckle(STONE, [3, 3, 2, 1])(px, r);
-        // Ein paar dunkle Risse
-        for (let k = 0; k < 3; k++) {
-          let x = Math.floor(r() * N);
-          let y = Math.floor(r() * N);
-          for (let s = 0; s < 4; s++) {
-            px(x & 15, y & 15, 0x5e5e5a);
-            x += r() < 0.5 ? 1 : 0;
+        const n = layered(r);
+        const pal = [0x5e5e5a, 0x6f6f6b, 0x7e7e7a, 0x8d8d88, 0x9a9a95, 0xa8a8a2];
+        for (let y = 0; y < H; y++)
+          for (let x = 0; x < H; x++) {
+            // Gesteinsschichten
+            const strata = Math.sin((y / H) * Math.PI * 2 * 3 + n(x, y) * 4) * 0.1;
+            px(x, y, bevel(x, y, rampC(pal, n(x, y) + strata)));
+          }
+        for (let k = 0; k < 4; k++) {
+          let x = Math.floor(r() * H);
+          let y = Math.floor(r() * H);
+          for (let st = 0; st < 7; st++) {
+            px(x & 31, y & 31, 0x4a4a46);
+            px((x + 1) & 31, y & 31, 0xb4b4ae);
+            x += r() < 0.5 ? 1 : r() < 0.5 ? -1 : 0;
             y += 1;
           }
         }
-      });
+      }, false, H);
     case 'schnee':
-      return make(name, speckle([0xf4f7fb, 0xe6ecf3, 0xffffff, 0xd8e0ea], [4, 3, 2, 1]));
+      return make(name, hqSurface([0xcfd8e4, 0xdde4ee, 0xe8eef5, 0xf2f6fa, 0xffffff], (px, r) => {
+        for (let i = 0; i < 8; i++) px(Math.floor(r() * H), Math.floor(r() * H), 0xffffff);
+      }), false, H);
     case 'schnee_seite':
-      return make(name, (px, r) => {
-        speckle(STONE, [3, 3, 2, 1])(px, r);
-        for (let x = 0; x < N; x++) {
-          const d = 3 + Math.floor(r() * 4);
-          for (let y = 0; y < d; y++) px(x, y, r() < 0.7 ? 0xf2f5fa : 0xdde4ee);
-        }
-      });
+      return make(name, grassSide([0xdde4ee, 0xe8eef5, 0xf2f6fa, 0xffffff], [0x5e5e5a, 0x6f6f6b, 0x7e7e7a, 0x8d8d88, 0x9a9a95]), false, H);
     case 'feld':
       // Ackerboden mit Furchen
       return make(name, (px, r) => {
@@ -128,16 +271,24 @@ export function tex(name: string): THREE.CanvasTexture {
         for (let i = 0; i < 10; i++) px(Math.floor(r() * N), 1 + Math.floor(r() * 4) * 4, 0x6f9a34);
       });
     case 'kalk': {
-      // Kalkstein-Quader im Verband (Pyramiden)
+      // Kalkstein-Quader im Verband (Pyramiden), mit Kantenlicht und Verwitterung
       return make(name, (px, r) => {
-        for (let y = 0; y < N; y++)
-          for (let x = 0; x < N; x++) {
-            const row = Math.floor(y / 4);
-            const off = row % 2 ? 4 : 0;
-            const joint = y % 4 === 3 || (x + off) % 8 === 7;
-            px(x, y, joint ? 0x9c8f72 : [0xd9cca8, 0xcfc09a, 0xe2d6b4, 0xc6b790][Math.floor(r() * 4)]);
+        const n = layered(r);
+        const pal = [0xb8a984, 0xc6b790, 0xcfc09a, 0xd9cca8, 0xe2d6b4];
+        for (let y = 0; y < H; y++)
+          for (let x = 0; x < H; x++) {
+            const row = Math.floor(y / 8);
+            const off = row % 2 ? 8 : 0;
+            const u = (x + off) % 16;
+            const v = y % 8;
+            let c = rampC(pal, n(x, y) * 0.8 + ((row * 5 + Math.floor((x + off) / 16) * 3) % 4) * 0.06);
+            if (v === 7 || u === 15) c = 0x8a7d62;
+            else if (v === 0 || u === 0) c = shadeC(c, 1.08);
+            else if (v === 6 || u === 14) c = shadeC(c, 0.9);
+            if (r() < 0.02) c = 0x8e9a70;
+            px(x, y, c);
           }
-      });
+      }, false, H);
     }
     case 'glyphe': {
       // Fries mit Stufenmuster in Rot und Türkis auf Kalkstein (eigenes Muster)
@@ -187,23 +338,47 @@ export function tex(name: string): THREE.CanvasTexture {
     }
     case 'rinde':
       return make(name, (px, r) => {
-        for (let y = 0; y < N; y++)
-          for (let x = 0; x < N; x++) px(x, y, x % 4 === 0 || (x % 4 === 2 && r() < 0.3) ? 0x3e2a18 : [0x6a4a2c, 0x5e4226, 0x765332][Math.floor(r() * 3)]);
-      });
-    case 'holz_oben':
-      return make(name, (px) => {
-        for (let y = 0; y < N; y++)
-          for (let x = 0; x < N; x++) {
-            const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
-            px(x, y, d > 6.5 ? 0x5e4226 : Math.floor(d) % 2 ? 0xa88250 : 0x93703f);
+        const n = layered(r);
+        const pal = [0x3e2a18, 0x4e3620, 0x5e4226, 0x6a4a2c, 0x765332, 0x84603a];
+        const furrows = Array.from({ length: 6 }, () => Math.floor(r() * H));
+        for (let y = 0; y < H; y++)
+          for (let x = 0; x < H; x++) {
+            const wob = Math.round(Math.sin(y * 0.4 + x) * 0.8);
+            const f = furrows.some((fx) => Math.abs(((x + wob - fx + H) % H)) < 1);
+            const c = f ? 0x2e1e10 : rampC(pal, n(x, y) * 0.7 + (x % 5) / 12);
+            px(x, y, c);
           }
-      });
+      }, false, H);
+    case 'holz_oben':
+      return make(name, (px, r) => {
+        const n = layered(r);
+        for (let y = 0; y < H; y++)
+          for (let x = 0; x < H; x++) {
+            const d = Math.hypot(x - 15.5, y - 15.5) + n(x, y) * 2;
+            const ring = Math.floor(d / 2.2) % 2;
+            px(x, y, Math.max(Math.abs(x - 15.5), Math.abs(y - 15.5)) > 13.5 ? rampC([0x4e3620, 0x5e4226, 0x6a4a2c], n(x, y)) : ring ? 0xb48c58 : 0x9a7444);
+          }
+      }, false, H);
     case 'laub':
-      return make(name, speckle([0x2f7a2c, 0x24662a, 0x3a8c34, 0x1c5220, 0x4a9a3a], [3, 3, 2, 2, 1]));
+      return make(name, cobble([0x1a4a1c, 0x24622a, 0x2f7a2c, 0x3a8c34, 0x4a9a3a, 0x5aac44], 22, 0x123a14, 0.3), false, H);
     case 'laub2':
-      return make(name, speckle([0x4f8a2a, 0x447a24, 0x5c9a30, 0x36621c, 0xd8c040], [3, 3, 2, 2, 0.4]));
+      return make(name, (px, r) => {
+        cobble([0x36621c, 0x447a24, 0x4f8a2a, 0x5c9a30, 0x6aa838], 20, 0x24481a, 0.3)(px, r);
+        for (let i = 0; i < 9; i++) {
+          const x = Math.floor(r() * (H - 1));
+          const y = Math.floor(r() * (H - 1));
+          px(x, y, 0xf0d050);
+          px(x + 1, y, 0xd8b030);
+          px(x, y + 1, 0xc89a28);
+        }
+      }, false, H);
     case 'nadel':
-      return make(name, speckle([0x2a5a3a, 0x224e32, 0x336a44, 0x1a3e28], [3, 3, 2, 2]));
+      return make(name, (px, r) => {
+        const n = layered(r);
+        const pal = [0x163222, 0x1e4430, 0x26523a, 0x2e6044, 0x386e4e];
+        for (let y = 0; y < H; y++)
+          for (let x = 0; x < H; x++) px(x, y, rampC(pal, n(x, y) + (((x + y) % 4 === 0) ? 0.18 : 0) - (((x - y + 64) % 6 === 0) ? 0.15 : 0)));
+      }, false, H);
     case 'beeren':
       return make(name, (px, r) => {
         speckle([0x3f6b35, 0x355e2c, 0x4a7a3e, 0x2a4e24], [3, 3, 2, 2])(px, r);
@@ -216,15 +391,16 @@ export function tex(name: string): THREE.CanvasTexture {
       });
     case 'erz':
       return make(name, (px, r) => {
-        speckle(STONE, [3, 3, 2, 1])(px, r);
-        for (let i = 0; i < 6; i++) {
-          const x = Math.floor(r() * 14);
-          const y = Math.floor(r() * 14);
+        cobble([0x5e5e5a, 0x6f6f6b, 0x7e7e7a, 0x8d8d88, 0x9a9a95], 10, 0x46463f)(px, r);
+        for (let i = 0; i < 9; i++) {
+          const x = Math.floor(r() * (H - 2));
+          const y = Math.floor(r() * (H - 2));
           px(x, y, 0xc87533);
-          px(x + 1, y, 0xe09a50);
+          px(x + 1, y, 0xf0b060);
           px(x, y + 1, 0xa85a28);
+          px(x + 1, y + 1, 0xd88540);
         }
-      });
+      }, false, H);
     case 'wasser':
       return make(name, (px, r) => {
         for (let y = 0; y < N; y++)
@@ -240,9 +416,20 @@ export function tex(name: string): THREE.CanvasTexture {
       return make(name, speckle([0xffffff, 0xf4f4f4, 0xe8e8e8, 0xdcdcdc], [4, 3, 2, 1]));
     case 'planke':
       return make(name, (px, r) => {
-        for (let y = 0; y < N; y++)
-          for (let x = 0; x < N; x++) px(x, y, y % 4 === 3 ? 0x5a3e22 : [0x9a7044, 0x8e663c, 0xa67a4c][Math.floor(r() * 3)]);
-      });
+        const n = layered(r);
+        const pal = [0x7a5634, 0x8e663c, 0x9a7044, 0xa67a4c, 0xb28656];
+        for (let y = 0; y < H; y++)
+          for (let x = 0; x < H; x++) {
+            const row = Math.floor(y / 8);
+            const grain = Math.sin(x * 0.5 + row * 7 + n(x, y) * 6) * 0.15;
+            let c = rampC(pal, n(x, y) * 0.6 + grain + (row % 2) * 0.1);
+            if (y % 8 === 7) c = 0x4a321c;
+            else if (y % 8 === 0) c = shadeC(c, 1.1);
+            if ((x + row * 13) % 32 === 0) c = 0x4a321c;
+            px(x, y, c);
+          }
+        for (const [x, y] of [[3, 3], [28, 3], [3, 19], [28, 19]]) px(x, y, 0x3a3a3a);
+      }, false, H);
   }
   return sprite(name);
 }

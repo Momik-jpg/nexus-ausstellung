@@ -1,7 +1,7 @@
 // Inselgelände: Höhe, Biom und Verteilung der Rohstoffe. Reine Logik ohne Three.js, damit sie testbar bleibt.
 import { fbm, rng } from './rng.ts';
 
-export const WORLD_SIZE = 640; // Kantenlänge der Insel in Metern
+export const WORLD_SIZE = 1280; // Kantenlänge der Insel in Metern
 export const WATER_LEVEL = 0;
 export const MAX_HEIGHT = 60;
 
@@ -137,7 +137,7 @@ const SPAWN: Record<Biome, Partial<Record<NodeKind, number>>> = {
 };
 
 /** Verteilt Rohstoffknoten per Zufallsraster mit Ausschluss zu dichter Nachbarn */
-export function generateNodes(seed: number, attempts = 9000): ResourceNode[] {
+export function generateNodes(seed: number, attempts = 36000): ResourceNode[] {
   const r = rng(seed ^ 0x5eed);
   const nodes: ResourceNode[] = [];
   const cell = 6;
