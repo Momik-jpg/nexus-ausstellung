@@ -620,8 +620,9 @@ export class Game {
     if (this.attackCd > 0) return;
     this.attackCd = 0.5;
     this.swing = 1;
-    this.avatar.anim?.once('schlag', 1.3);
     const t = this.target;
+    // Rohstoffe werden mit einem Hieb von oben abgebaut, Tiere seitlich geschlagen
+    this.avatar.anim?.once(t?.kind === 'node' ? 'abbauen' : 'schlag', 1.3);
     const sel = this.selected();
     const tool = sel ? ITEMS[sel.id].tool : undefined;
     if (tool?.kind === 'blasrohr') return this.shoot(tool.torpor ?? 0, tool.damage);
@@ -687,6 +688,7 @@ export class Game {
   /** Treffer an einer wilden Kreatur durch Spieler oder Reittier */
   private strike(c: CreatureState, dmg: number, torpor: number): void {
     const res = hurt(c, dmg, torpor);
+    this.models.get(c.uid)?.anim?.once('treffer');
     if (res === 'tot') this.kill(c);
     if (res === 'bewusstlos') {
       this.hud.log(`${SPECIES[c.species].name} (Stufe ${c.level}) ist bewusstlos. Gib ihm ${ITEMS[SPECIES[c.species].tameFood].name} mit E.`, 'good');
@@ -893,6 +895,7 @@ export class Game {
   breathe(c: CreatureState, dir: THREE.Vector3, targets: (CreatureState | 'spieler')[]): void {
     const m = this.models.get(c.uid);
     const st = stats(c);
+    m?.anim?.once('feuer');
     if (m) {
       const mouth = m.mouth.clone().multiplyScalar(SPECIES[c.species].size).applyAxisAngle(new THREE.Vector3(0, 1, 0), c.heading);
       const origin = new THREE.Vector3(c.x, Math.max(this.world.groundAt(c.x, c.z), -0.6), c.z).add(mouth);
@@ -958,6 +961,7 @@ export class Game {
       }
     }
     sfx.hit();
+    this.models.get(c.uid)?.anim?.once('angriff', 1.2);
     if (best) this.strike(best, st.damage, 0);
   }
 
@@ -1383,9 +1387,14 @@ export class Game {
       const sp = SPECIES[c.species];
       const st = stats(c);
       if (c.mode === 'tot') {
-        // Kurz zur Seite kippen, dann verschwinden
-        m.root.rotation.z = Math.min(Math.PI / 2, m.root.rotation.z + dt * 4);
+        // Beine knicken ein, dann kippt das Tier zur Seite und verschwindet
         c.calm -= dt;
+        if (m.anim) {
+          m.anim.loop('sterben', 1, 0.15);
+          if (dist < 160) m.anim.update(dt);
+          const dead = (m.root.userData.deadT = ((m.root.userData.deadT as number | undefined) ?? 0) + dt);
+          if (dead > 0.55) m.root.rotation.z = Math.min(Math.PI / 2, m.root.rotation.z + dt * (1 + m.root.rotation.z * 5));
+        } else m.root.rotation.z = Math.min(Math.PI / 2, m.root.rotation.z + dt * 4);
         if (c.calm < -2.5) this.removeCreature(c);
         continue;
       }
@@ -1416,7 +1425,7 @@ export class Game {
         if (c.alt) c.alt = Math.max(0, c.alt - dt * 9);
         m.root.position.set(c.x, this.creatureBase(c) + 0.1, c.z);
         if (m.anim) {
-          m.anim.loop('stehen', 0.25);
+          m.anim.loop('liegen', 1, 0.4);
           if (dist < 120) m.anim.update(dt);
         } else {
           m.body.scale.y = 1 + Math.sin(now * 2) * 0.03;
@@ -1436,6 +1445,9 @@ export class Game {
       const intent = think(c, { px, pz, night, enemy: c.tamed ? enemy : undefined, ...(c.tamed ? {} : this.herdSenses(c)), loud: this.player.sprinting }, dt, this.rand);
       // Fliegende Jäger greifen erst an, wenn sie heruntergestossen sind
       if (sp.flyer && (c.alt ?? 0) > 2.5) intent.attack = undefined;
+      // Wer zur Jagd ansetzt, brüllt zuerst
+      if (m.anim && c.mode === 'jagen' && m.root.userData.lastMode !== 'jagen' && m.anim.has('bruellen') && dist < 90) m.anim.once('bruellen');
+      m.root.userData.lastMode = c.mode;
       if (intent.attack || intent.breath) m.anim?.once(intent.breath && m.anim.has('feuer') ? 'feuer' : 'angriff');
       if (intent.breath) {
         const dir = new THREE.Vector3(intent.dx, 0, intent.dz).normalize();
@@ -1649,10 +1661,16 @@ export class Game {
       let d = want - a.root.rotation.y;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       a.root.rotation.y += d * Math.min(1, dt * 12);
+      const landed = p.onGround && !this.wasOnGround && this.airT > 0.3;
+      const falling = !p.onGround && !p.inWater && this.airT > 0.35;
       this.footFx(dt, v);
       if (p.inWater) a.anim.loop('schwimmen');
       else if (!p.onGround && this.wasOnGround && p.vel.y > 1) a.anim.once('sprung', 1.2);
-      else if (v > 6) a.anim.loop('rennen', v / 8.5);
+      else if (falling) a.anim.loop('fallen', 1, 0.3);
+      if (landed) a.anim.once('landen', 1.1);
+      if (p.inWater || falling) {
+        // schon gesetzt
+      } else if (v > 6) a.anim.loop('rennen', v / 8.5);
       else if (v > 0.5) a.anim.loop('gehen', Math.max(0.6, v / 4.2));
       else a.anim.loop('stehen');
     }

@@ -1,5 +1,7 @@
 // Modell-Schau: zeigt die Block-Gestalten (Tiere, Spielfigur, Bäume, Pflanzen) mit ihren Animationen (modelle.html)
 // ?only=a,b  ?anim=gehen  ?t=1.2 (Standbild)  ?yaw=0.6  ?row (alle nebeneinander)
+// ?walk=6 (im Kreis laufen: stehen, gehen, rennen im Wechsel)  ?seq=gehen,angriff,bruellen (nacheinander, je 2.5 s)
+// ?cap (kein eigener Takt: window.gallery.step(dt) rechnet und zeichnet ein Bild, für Videos)
 import * as THREE from 'three';
 import { buildVoxel, type VoxelModel } from './game/voxel.ts';
 import { blockProp } from './game/blockprops.ts';
@@ -32,6 +34,7 @@ ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
 
+const ONCE = ['angriff', 'bruellen', 'feuer', 'schlag', 'abbauen', 'sprung', 'landen', 'treffer'];
 type Entry = { name: string; root: THREE.Object3D; v?: VoxelModel };
 const entries: Entry[] = [];
 let current = 0;
@@ -61,8 +64,8 @@ function frame(e: Entry) {
 
 function play(e: Entry, name: string) {
   if (!e.v) return;
-  if (['angriff', 'bruellen', 'feuer', 'schlag', 'sprung'].includes(name)) {
-    e.v.anim.loop('stehen');
+  if (ONCE.includes(name)) {
+    if (!['gehen', 'rennen', 'fliegen'].includes(e.v.anim.current)) e.v.anim.loop('stehen');
     e.v.anim.once(name);
   } else e.v.anim.loop(name, 1, 0);
 }
@@ -82,7 +85,7 @@ entries.forEach((e, i) => {
   b.onclick = () => show(i);
   ui.append(b);
 });
-for (const a of ['stehen', 'gehen', 'rennen', 'angriff', 'bruellen', 'fressen', 'feuer', 'fliegen', 'schlag', 'sprung', 'schwimmen', 'reiten']) {
+for (const a of ['stehen', 'gehen', 'rennen', 'angriff', 'bruellen', 'fressen', 'feuer', 'fliegen', 'schlag', 'abbauen', 'sprung', 'landen', 'fallen', 'schwimmen', 'reiten', 'treffer', 'liegen', 'sterben']) {
   const b = document.createElement('button');
   b.textContent = '▶ ' + a;
   b.onclick = () => {
@@ -101,14 +104,54 @@ if (q.has('row')) {
   }
 }
 show(Math.max(0, names.indexOf(q.get('show') ?? names[0])));
-(window as unknown as { gallery: unknown }).gallery = { ready: true, entries: entries.map((e) => e.name) };
 
 const clock = new THREE.Clock();
 const still = q.has('t');
 if (still) for (const e of entries) e.v?.anim.update(Number(q.get('t')));
-function loop() {
-  const dt = clock.getDelta();
-  if (!still) for (const e of entries) e.v?.anim.update(dt);
+const walkR = Number(q.get('walk') ?? 0);
+const seq = q.get('seq')?.split(',') ?? [];
+let time = 0;
+let seqI = -1;
+const camC = new THREE.Vector3();
+let camR = 0;
+
+/** Im Kreis laufen: Tempo wechselt zwischen Stehen, Gehen und Rennen, damit Übergänge und Kurvenlage sichtbar sind */
+function walkStep(e: Entry, dt: number, k: number) {
+  if (!e.v) return;
+  const u = e.root.userData as { a?: number; sp?: number };
+  const cyc = (time + k * 1.7) % 12;
+  const want = cyc < 2.5 ? 0 : cyc < 6.5 ? 1 : cyc < 10.5 ? 2.6 : 1;
+  const size = frame(e).r * 0.25;
+  u.sp = (u.sp ?? 0) + (want * size - (u.sp ?? 0)) * Math.min(1, dt * 2);
+  u.a = (u.a ?? k) + (u.sp * dt) / walkR;
+  const sp = u.sp;
+  e.root.position.set(Math.cos(u.a) * walkR + (q.has('row') ? 0 : 0), e.root.position.y, Math.sin(u.a) * walkR);
+  e.root.rotation.y = -u.a + Math.PI;
+  const fly = e.v.anim.has('fliegen') && q.has('fly');
+  if (fly) {
+    e.root.position.y = 3 + Math.sin(time * 0.7) * 1.2;
+    e.v.anim.loop('fliegen', 0.8 + sp / size / 4);
+  } else if (sp < 0.05 * size) e.v.anim.loop('stehen');
+  else if (sp < 1.6 * size) e.v.anim.loop('gehen', Math.max(0.5, sp / size));
+  else e.v.anim.loop('rennen', Math.max(0.6, sp / (2.6 * size)));
+}
+
+function step(dt: number) {
+  time += dt;
+  if (!still) {
+    if (seq.length) {
+      const i = Math.floor(time / 2.5) % seq.length;
+      if (i !== seqI) {
+        seqI = i;
+        anim = seq[i];
+        for (const e of entries) play(e, anim);
+      }
+    }
+    entries.forEach((e, k) => {
+      if (walkR) walkStep(e, dt, k);
+      e.v?.anim.update(dt);
+    });
+  }
   const w = innerWidth;
   const h = innerHeight;
   if (canvas.width !== Math.floor(w * renderer.getPixelRatio())) {
@@ -126,11 +169,21 @@ function loop() {
       c = b.getCenter(new THREE.Vector3());
       r = b.getSize(new THREE.Vector3()).length() * 0.5;
     } else ({ c, r } = frame(e));
+    // Kamera folgt weich, damit die Bewegung nicht vom Nachführen überdeckt wird
+    if (!camR) camC.copy(c), (camR = r);
+    camC.lerp(c, Math.min(1, dt * 3));
+    camR += (r - camR) * Math.min(1, dt * 2);
     const yaw = Number(q.get('yaw') ?? 0.6);
-    camera.position.set(c.x + Math.sin(yaw) * r * 1.2, c.y + r * 0.35, c.z + Math.cos(yaw) * r * 1.2);
-    camera.lookAt(c);
+    const dist = Number(q.get('dist') ?? 1.2);
+    camera.position.set(camC.x + Math.sin(yaw) * camR * dist, camC.y + camR * 0.35, camC.z + Math.cos(yaw) * camR * dist);
+    camera.lookAt(camC);
   }
   renderer.render(scene, camera);
+}
+(window as unknown as { gallery: unknown }).gallery = { ready: true, entries: entries.map((e) => e.name), step };
+function loop() {
+  step(clock.getDelta());
   requestAnimationFrame(loop);
 }
-loop();
+if (!q.has('cap')) loop();
+else step(0);
