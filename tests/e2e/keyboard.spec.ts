@@ -85,3 +85,27 @@ test('Barrierefreiheit der 3D-Oberfläche im Raum (axe, WCAG 2.2 A und AA): kein
   const result = await new AxeBuilder({ page }).include('#ui').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   expect(result.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.length}× ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
 });
+
+test('Taste Z: frei laufen und zurück, im Raum gedrückt endet man wieder im Raum', async ({ page }) => {
+  await enter(page);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const ui = page.locator('#ui');
+  await page.keyboard.press('z');
+  await expect(ui).toHaveClass(/is-walking/);
+  await expect(page.locator('.hint')).toContainText('W A S D');
+  await page.keyboard.down('w');
+  await page.waitForTimeout(1500);
+  await page.keyboard.up('w');
+  await page.keyboard.press('Escape');
+  await expect(ui).not.toHaveClass(/is-walking/);
+  await expect(page.locator('.hint')).toContainText('Z frei laufen');
+  // Aus einem Raum heraus: Z beginnt das Gehen am selben Ort, Z beendet es und öffnet den Raum wieder
+  await enter(page, 'ferrum');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('z');
+  await expect(ui).toHaveClass(/is-walking/);
+  await expect(ui).not.toHaveClass(/in-room/);
+  await page.keyboard.press('z');
+  await expect(page.locator('.panel-title')).toHaveText('Project Ferrum', { timeout: 20_000 });
+  await expect(ui).not.toHaveClass(/is-walking/);
+});

@@ -3,8 +3,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Bay } from '../world/hall';
 import { HALL_END_Z, HALL_START_Z } from '../world/hall';
 import { confineToBay, flightCurve, flightWaypoints, fovForAspect } from './space';
+import { lookDir, stateFromDir, walkLook, walkStep, type Obstacle, type WalkInput, type WalkState } from './walk';
 
-export type Mode = 'intro' | 'tour' | 'flying' | 'room';
+export type Mode = 'intro' | 'tour' | 'flying' | 'room' | 'walk';
 
 const TOUR_Z0 = HALL_START_Z - 3;
 const TOUR_Z1 = HALL_END_Z + 9;
@@ -36,6 +37,9 @@ export class Director {
   /** Bildwinkel für breite Fenster; der tatsächliche Winkel der Kamera folgt dem Seitenverhältnis */
   private baseFov: number;
   reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Blickwinkel beim freien Gehen (Taste Z) */
+  readonly walkState: WalkState = { yaw: 0, pitch: 0 };
+  private bob = 0;
 
   constructor(readonly camera: THREE.PerspectiveCamera, dom: HTMLElement) {
     this.baseFov = camera.fov;
@@ -126,6 +130,36 @@ export class Director {
     });
   }
 
+  /** Freies Gehen beginnen: die Kamera wird zur Spielfigur, Blickrichtung bleibt erhalten */
+  enterWalk() {
+    if (this.flight) this.skipFlight();
+    this.flight = null;
+    this.controls.enabled = false;
+    const dir = this.mode === 'room' ? this.controls.target.clone().sub(this.camera.position) : this.camera.getWorldDirection(new THREE.Vector3());
+    const s = stateFromDir(dir);
+    // Nicht zu steil starten: Im Raum blickt die Kamera oft von oben auf das Exponat
+    this.walkState.yaw = s.yaw;
+    this.walkState.pitch = THREE.MathUtils.clamp(s.pitch, -0.35, 0.35);
+    this.activeBay = null;
+    this.baseFov = 56;
+    this.mode = 'walk';
+  }
+
+  /** Vom freien Gehen in die Führung durch den Gang, an der Stelle, an der man steht */
+  leaveWalk(onDone?: () => void) {
+    this.progress = this.progressTarget = this.zToProgress(this.camera.position.z + 3);
+    const pos = new THREE.Vector3(), look = new THREE.Vector3();
+    this.tourPose(this.progress, pos, look);
+    this.fly(pos, look, 52, null, null, () => { this.mode = 'tour'; this.look.copy(look); onDone?.(); });
+  }
+
+  walkLook(dx: number, dy: number) { if (this.mode === 'walk') walkLook(this.walkState, dx, dy); }
+
+  /** Eingabe fürs freie Gehen; wird pro Bild gesetzt */
+  walkInput: WalkInput = { forward: 0, strafe: 0, turn: 0, run: false };
+  walkBays: readonly { side: 1 | -1; z: number }[] = [];
+  walkObstacles: readonly Obstacle[] = [];
+
   /** Kamera-Bildwinkel an Seitenverhältnis und Zielwinkel angleichen */
   private applyFov() {
     const fov = fovForAspect(this.baseFov, this.camera.aspect);
@@ -164,6 +198,18 @@ export class Director {
       this.camera.position.lerp(pos, 1 - Math.exp(-8 * dt));
       this.look.lerp(look, 1 - Math.exp(-6 * dt));
       this.camera.lookAt(this.look);
+      return;
+    }
+    if (this.mode === 'walk') {
+      const cam = this.camera.position;
+      const before = cam.clone();
+      walkStep(cam, this.walkState, this.walkInput, dt, this.walkBays, this.walkObstacles);
+      // Leichtes Wippen beim Gehen; mit «Bewegung reduzieren» aus
+      const moved = before.distanceTo(cam);
+      if (!this.reducedMotion && moved > 1e-4) this.bob += moved * 2.4;
+      const bobY = this.reducedMotion ? 0 : Math.sin(this.bob) * 0.025;
+      cam.y += bobY;
+      this.camera.lookAt(this.look.copy(cam).add(lookDir(this.walkState)));
       return;
     }
     if (this.mode === 'room') {

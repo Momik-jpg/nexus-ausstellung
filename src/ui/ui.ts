@@ -455,7 +455,14 @@ export class UI {
   }
 
   private tourHint() {
-    return this.touch ? 'Wischen zum Gehen · Raum antippen' : 'Scrollen oder ↑ ↓ zum Gehen · Raum anklicken oder Enter';
+    return this.touch ? 'Wischen zum Gehen · Raum antippen' : 'Scrollen oder ↑ ↓ zum Gehen · Raum anklicken oder Enter · Z frei laufen';
+  }
+
+  /** Freies Gehen (Taste Z): Hinweis zur Steuerung zeigen */
+  setWalk(on: boolean) {
+    this.root.classList.toggle('is-walking', on);
+    this.hint.textContent = on ? 'W A S D laufen · Ziehen oder Q E zum Drehen · Umschalt rennen · Z oder Esc beendet' : this.tourHint();
+    if (on) this.toast('Frei laufen: Z oder Esc bringt dich zurück zur Führung');
   }
 
   get dialogOpen() { return this.limits.open; }
@@ -733,7 +740,7 @@ export class UI {
     this.panel.inert = false;
     // Fokus ins Panel, ohne die Seite zu verschieben
     h2.focus({ preventScroll: true });
-    this.hint.textContent = this.touch ? 'Ziehen zum Umsehen' : 'Ziehen zum Umsehen · Esc zurück · ← → Nachbarräume';
+    this.hint.textContent = this.touch ? 'Ziehen zum Umsehen' : 'Ziehen zum Umsehen · Esc zurück · ← → Nachbarräume · Z frei laufen';
   }
 
   closeRoom(restoreFocus = true) {

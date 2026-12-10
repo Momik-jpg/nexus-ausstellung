@@ -28,7 +28,7 @@ export function toWorld(b: BayPose, l: THREE.Vector3, out = new THREE.Vector3())
 }
 
 /** Liegt der Punkt (Raumkoordinaten) im Raum oder in dessen Türöffnung? */
-export function insideBayLocal(l: THREE.Vector3, m = SPACE.margin): boolean {
+export function insideBayLocal(l: THREE.Vector3, m: number = SPACE.margin): boolean {
   if (l.y < m) return false;
   if (Math.abs(l.x) > SPACE.bayHalf - m) return false;
   // Band um den Sturz: hier gilt die Höhe der Türöffnung
@@ -36,7 +36,7 @@ export function insideBayLocal(l: THREE.Vector3, m = SPACE.margin): boolean {
   return l.z <= -SPACE.wall - m && l.z >= -SPACE.bayDepth + m && l.y <= SPACE.ceilBay - m;
 }
 
-export function insideCorridor(w: THREE.Vector3, m = SPACE.margin): boolean {
+export function insideCorridor(w: THREE.Vector3, m: number = SPACE.margin): boolean {
   return Math.abs(w.x) <= SPACE.corridorHalf - m && w.y >= m && w.y <= SPACE.ceilHall - m && w.z >= SPACE.hallEndZ + m;
 }
 
@@ -45,7 +45,7 @@ const outside = (w: THREE.Vector3) => w.z > SPACE.hallStartZ + 1 && w.y >= SPACE
 
 const tmp = new THREE.Vector3();
 /** Liegt der Punkt in begehbarem Raum (Korridor, Vorplatz oder einer der Räume)? */
-export function insideWorld(w: THREE.Vector3, bays: readonly BayPose[], m = SPACE.margin): boolean {
+export function insideWorld(w: THREE.Vector3, bays: readonly BayPose[], m: number = SPACE.margin): boolean {
   if (insideCorridor(w, m) || outside(w)) return true;
   for (const b of bays) if (insideBayLocal(toLocal(b, w, tmp), m)) return true;
   return false;

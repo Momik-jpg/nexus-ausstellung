@@ -15,6 +15,7 @@ import { PROJECTS } from './data/projects';
 import { AdaptiveQuality, frameStats, guessTier, isTouchDevice, renderMsaaFor, pixelRatioFor, resolutionReport, routeStats, settingsFor, type CompareRow, type RouteResult, type QualityMode, type Tier , mean, type DiagnoseResult, type DiagnoseRow } from './core/quality';
 import { GpuTimer } from './core/gputimer';
 import { Director } from './core/director';
+import { bayAt, type Obstacle } from './core/walk';
 import { Ambience } from './core/audio';
 import { createMaterials } from './world/materials';
 import { buildHall, setDustPixelRatio, type Bay } from './world/hall';
@@ -470,7 +471,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   };
   // Ausgangsansicht des aktiven Raums wiederherstellen (für «Ansicht zurücksetzen» in den Exponaten)
   resetRoomView = () => { if (activeIndex >= 0 && director.mode === 'room') director.enterBay(hall.bays[activeIndex]); };
-  const leaveRoom = (report = true) => {
+  const leaveRoom = (report = true, fly = true) => {
     if (activeIndex < 0) return;
     if (director.isFlying) director.skipFlight();
     hall.bays[activeIndex].exhibit?.onLeave?.();
@@ -480,7 +481,43 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     ui.closeRoom();
     audio.setRoom(false);
     if (report) o.onRoute(null);
-    director.enterTour();
+    if (fly) director.enterTour();
+  };
+  // ---------- Freies Gehen (Taste Z) ----------
+  // Sockel der Exponate: Die Spielfigur geht um sie herum statt hindurch. Einmal je gebautem Raum ermittelt.
+  const obstacleCache = new Map<number, Obstacle | null>();
+  const walkObstacles = (): Obstacle[] => {
+    const out: Obstacle[] = [];
+    hall.bays.forEach((b, i) => {
+      if (!b.exhibit) return;
+      if (!obstacleCache.has(i)) {
+        const box = new THREE.Box3().setFromObject(b.exhibit.root);
+        let o: Obstacle | null = null;
+        if (!box.isEmpty() && box.min.y < 1.6) {
+          const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+          o = { x: c.x, z: c.z, r: THREE.MathUtils.clamp(Math.max(sz.x, sz.z) / 2, 0.4, 2.4) };
+        }
+        obstacleCache.set(i, o);
+      }
+      const o = obstacleCache.get(i);
+      if (o) out.push(o);
+    });
+    return out;
+  };
+  const toggleWalk = () => {
+    if (director.mode === 'walk') {
+      ui.setWalk(false);
+      const i = bayAt(camera.position, hall.bays);
+      // Steht man schon im Raum, fährt die Kamera innerhalb des Raums zur Ausgangsansicht statt durch die Tür hinaus und zurück
+      if (i >= 0) { director.activeBay = hall.bays[i]; enterRoom(i); }
+      else director.leaveWalk();
+      return;
+    }
+    // Auch während einer Kamerafahrt: Z wirkt sofort, statt still ignoriert zu werden (auf dem Startbild nicht)
+    if (director.mode !== 'tour' && director.mode !== 'room' && !director.isFlying) return;
+    if (activeIndex >= 0) leaveRoom(true, false);
+    director.enterWalk();
+    ui.setWalk(true);
   };
   const start = () => {
     if (started) return;
@@ -544,6 +581,19 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   }
 
   const nearestBay = (): number | null => {
+    if (director.mode === 'walk') {
+      const inside = bayAt(camera.position, hall.bays);
+      if (inside >= 0) return inside;
+      // Im Gang: der Raum, auf dessen Öffnung man blickt und dem man nahe ist
+      const dir = camera.getWorldDirection(new THREE.Vector3());
+      let best: number | null = null, bd = 8;
+      hall.bays.forEach((b, i) => {
+        const to = b.doorstep.clone().sub(camera.position); to.y = 0;
+        const d = to.length();
+        if (d < bd && (d < 2.5 || to.normalize().dot(dir) > 0.35)) { bd = d; best = i; }
+      });
+      return best;
+    }
     if (director.mode !== 'tour') return null;
     const z = camera.position.z;
     let best: number | null = null, bd = 6.5;
@@ -557,6 +607,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   const hits = hall.bays.map((b) => b.hit);
   let pointerConsumed = false;
   let touchY: number | null = null;
+  /** Ziehen zum Umsehen beim freien Gehen */
+  let drag: { x: number; y: number; moved: number } | null = null;
   const setNdc = (e: PointerEvent | MouseEvent) => { ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); };
   const pickBay = (): Bay | null => {
     const h = ray.intersectObjects(hits, false)[0];
@@ -567,6 +619,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   canvas.addEventListener('pointerdown', (e) => {
     if (director.isFlying) { director.skipFlight(); return; }
     setNdc(e);
+    if (director.mode === 'walk') { drag = { x: e.clientX, y: e.clientY, moved: 0 }; canvas.setPointerCapture?.(e.pointerId); return; }
     const ex = activeExhibit();
     if (ex) {
       // Infotafel und Lichtschalter haben Vorrang vor der Demo des Raums
@@ -577,6 +630,16 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     }
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (director.mode === 'walk') {
+      setNdc(e);
+      if (drag) {
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        drag.moved += Math.abs(dx) + Math.abs(dy);
+        drag.x = e.clientX; drag.y = e.clientY;
+        director.walkLook(dx, dy);
+      } else ui.setHover(!!pickBay());
+      return;
+    }
     director.setParallax((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
     setNdc(e);
     const ex = activeExhibit();
@@ -597,13 +660,22 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     }
   });
   canvas.addEventListener('click', (e) => {
+    if (director.mode === 'walk') {
+      // Nur ein Klick ohne Ziehen öffnet einen Raum
+      const clicked = drag === null || drag.moved < 6;
+      drag = null;
+      setNdc(e);
+      const b = clicked ? pickBay() : null;
+      if (b) { ui.setWalk(false); enterRoom(hall.bays.indexOf(b)); }
+      return;
+    }
     if (director.mode !== 'tour') return;
     setNdc(e);
     const b = pickBay();
     if (b) enterRoom(hall.bays.indexOf(b));
   });
-  canvas.addEventListener('pointercancel', () => { touchY = null; });
-  window.addEventListener('pointerup', () => { touchY = null; });
+  canvas.addEventListener('pointercancel', () => { touchY = null; drag = null; });
+  window.addEventListener('pointerup', () => { touchY = null; if (drag && drag.moved >= 6) drag = null; });
   canvas.addEventListener('wheel', (e) => {
     if (director.mode === 'tour') director.scroll(e.deltaY * 0.00035);
   }, { passive: true });
@@ -618,9 +690,18 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     if (director.isFlying && (e.key === 'Escape' || e.key === ' ')) { director.skipFlight(); e.preventDefault(); return; }
     const ex = activeExhibit();
     if (ex?.key?.(e, true)) { e.preventDefault(); return; }
+    if (!started && e.key !== 'Escape') return;
+    const onButton = !!t.closest('button, a');
+    if ((e.key === 'z' || e.key === 'Z') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleWalk(); e.preventDefault(); return; }
+    if (director.mode === 'walk') {
+      if (e.key === 'Escape') { toggleWalk(); return; }
+      if (e.key === 'Enter' && !onButton) { const n = nearestBay(); if (n !== null) { ui.setWalk(false); enterRoom(n); } return; }
+      keys.add(e.key.toLowerCase());
+      if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault();
+      return;
+    }
     if (e.key === 'Escape') { if (activeIndex >= 0) leaveRoom(); return; }
     if (!started) return;
-    const onButton = !!t.closest('button, a');
     if (director.mode === 'tour') {
       if (e.key === 'Enter' && !onButton) { const n = nearestBay(); if (n !== null) enterRoom(n); return; }
       keys.add(e.key.toLowerCase());
@@ -666,6 +747,16 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     if (director.mode === 'tour') {
       const f = (keys.has('arrowup') || keys.has('w') ? 1 : 0) - (keys.has('arrowdown') || keys.has('s') ? 1 : 0);
       if (f) director.scroll(f * dt * 0.09);
+    } else if (director.mode === 'walk') {
+      const k = (...n: string[]) => (n.some((x) => keys.has(x)) ? 1 : 0);
+      director.walkBays = hall.bays;
+      director.walkObstacles = walkObstacles();
+      director.walkInput = {
+        forward: k('arrowup', 'w') - k('arrowdown', 's'),
+        strafe: k('d') - k('a'),
+        turn: k('arrowright', 'e') - k('arrowleft', 'q'),
+        run: keys.has('shift')
+      };
     }
     director.update(dt, t);
     // Im Raum den Bildmittelpunkt nach links schieben, damit das Objekt nicht hinter dem Panel liegt
