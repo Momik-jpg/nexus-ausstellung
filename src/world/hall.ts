@@ -505,7 +505,30 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     const rods = new THREE.InstancedMesh(new THREE.CylinderGeometry(rodRadius, rodRadius, DROP, 6), rodMat, lampZ.length * 2);
     const viewport = new THREE.Vector4();
     rods.onBeforeRender = (renderer) => { rodView.value = Math.max(1, renderer.getCurrentViewport(viewport).w); };
-    const globes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.84, 0.6).multiplyScalar(2.4) }), lampZ.length * 2);
+    // Ferne Kugeln werden nur wenige Pixel gross. Sehr hell und kleiner als zwei Pixel treffen sie die Abtastpunkte
+    // mal mehr, mal weniger, und der Glanz (Bloom) springt mit. Der Shader hält sie mindestens rund 2,5 Pixel
+    // breit und dunkelt sie im gleichen Mass ab, damit die Lichtmenge gleich bleibt.
+    const globeRadius = 0.16;
+    const globeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.84, 0.6).multiplyScalar(2.4) });
+    globeMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uViewH = rodView;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uViewH;\nvarying float vGlobeDim;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          {
+            vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+            float px = 2.0 * max(-c.z, 0.01) / (projectionMatrix[1][1] * uViewH);
+            float k = max(1.0, 1.25 * px / ${globeRadius.toFixed(3)});
+            transformed *= k;
+            vGlobeDim = 1.0 / (k * k);
+          }`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vGlobeDim;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= vGlobeDim;');
+    };
+    globeMat.customProgramCacheKey = () => 'hall-globe';
+    const globes = new THREE.InstancedMesh(new THREE.SphereGeometry(globeRadius, 20, 14), globeMat, lampZ.length * 2);
+    globes.onBeforeRender = rods.onBeforeRender;
     lampZ.forEach((z, i) => [-1, 1].forEach((sx, j) => {
       rods.setMatrixAt(i * 2 + j, m.makeTranslation(sx * 2.7, CEIL_HALL - 0.3 - DROP / 2, z));
       globes.setMatrixAt(i * 2 + j, m.makeTranslation(sx * 2.7, CEIL_HALL - 0.3 - DROP - 0.14, z));
@@ -643,15 +666,19 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     // Rückwand und Seitenwände
     const back = bAdd(slab(14, CEIL_BAY + 0.6, 1, mats.concrete));
     back.position.set(0, (CEIL_BAY + 0.6) / 2, -D - 0.5);
+    // Seitenwände und vordere Deckenplatte beginnen erst hinter der Hallenwand (0,6 m dick). Vorher lagen ihre
+    // Stirnflächen genau in der Innenfläche der Hallenwand: zwei Flächen in derselben Ebene, die Tiefe entschied
+    // je Pixel zufällig (z-fighting). Das zeigte sich als helle, senkrechte Striche, die beim Bewegen flackerten.
+    const WALL_T = 0.6;
     for (const s of [-1, 1]) {
-      const sw = bAdd(slab(1, CEIL_BAY + 0.6, D, mats.concrete));
-      sw.position.set(s * 6.5, (CEIL_BAY + 0.6) / 2, -D / 2);
+      const sw = bAdd(slab(1, CEIL_BAY + 0.6, D - WALL_T, mats.concrete));
+      sw.position.set(s * 6.5, (CEIL_BAY + 0.6) / 2, -(D + WALL_T) / 2);
     }
     // Decke mit Oberlicht quer zum Raum
     const slitZ = -4.8, slitW = 1.1, slitL = 8.6;
     const frontDepth = -(slitZ + slitW / 2);
-    const front = bAdd(slab(14, 0.6, frontDepth, mats.concrete));
-    front.position.set(0, CEIL_BAY + 0.3, -frontDepth / 2);
+    const front = bAdd(slab(14, 0.6, frontDepth - WALL_T, mats.concrete));
+    front.position.set(0, CEIL_BAY + 0.3, -(frontDepth + WALL_T) / 2);
     const rear = bAdd(slab(14, 0.6, D + 1 + slitZ - slitW / 2, mats.concrete));
     rear.position.set(0, CEIL_BAY + 0.3, (slitZ - slitW / 2 + (-D - 1)) / 2);
     for (const s of [-1, 1]) {

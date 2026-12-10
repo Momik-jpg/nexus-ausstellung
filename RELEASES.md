@@ -20,6 +20,13 @@
   das Pixel mittelt (`fwidth`), statt es abzutasten (`src/world/hall.ts`, `updateSlats`). Nahe Lamellen bleiben echte
   Geometrie.
 - Pendelstangen werden im Vertex-Shader auf mindestens rund ein Pixel verbreitert.
+- **Helle senkrechte Striche an den Wänden** (gemeldet nach dem ersten Stand dieses Eintrags): Die Seitenwände und
+  die vordere Deckenplatte jedes Raums endeten genau in der Innenfläche der Hallenwand. Zwei Flächen in derselben
+  Ebene: Je Pixel entschied die Tiefe zufällig (z-fighting), sichtbar als helle Striche, die beim Bewegen springen.
+  In der Cloud nur mit MSAA sichtbar. Jetzt beginnen diese Bauteile erst hinter der 0,6 m dicken Hallenwand.
+  Gezählte helle Strichpixel im Wandausschnitt über R04: 406 → 233 (der Rest sind die Pendelstangen davor).
+- **Lampenkugeln**: In der Ferne kleiner als zwei Pixel und sehr hell, sie blitzten mit ihrem Glanz auf. Der Shader
+  hält sie mindestens rund 2,5 Pixel breit und dunkelt sie im gleichen Mass ab (gleiche Lichtmenge).
 - Regression aus Eintrag 21 behoben: `warmShadows` zeichnete in ein 1 × 1-Ziel. Das Glas-Vorbild (Transmission)
   richtet sich nach dem aktuellen Ziel und bekam 0 Pixel; WebGL meldete rund 250 Mal «Framebuffer incomplete». Jetzt
   zeichnet `warmShadows` ins Zwischenbild des Composers.
@@ -33,6 +40,10 @@
 | Lamellen-Fläche + Stangen | 710 | 783 | 1'749 |
 
 Rest: Türkanten und Pflanzen. Auf echter Grafikkarte (Momiks PC) noch nicht nachgemessen.
+
+Zweiter Stand (Ultra, Blick wie Momiks Screenshot, gleiche Messung): gesamt 1'142 → 999, Decke 3'225 → 2'709,
+Lamellen 1'640 → 1'471. Ohne Umgebungsverdeckung kaum anders (920 / 2'660): Der Rest an der Decke sind die dünnen
+Stangen, die sich bewegen; das zählt die Messung mit.
 
 ## 9. Dezember 2026 · (21) Schatten-Shader beim Gehen
 
