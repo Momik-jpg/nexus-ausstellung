@@ -7,12 +7,14 @@ export interface Settings {
   fov: number;
   /** Lautstärke 0..1 */
   volume: number;
+  /** Musiklautstärke 0..1 (zusätzlich zur Gesamtlautstärke) */
+  music: number;
   /** Bilder pro Sekunde anzeigen */
   fps: boolean;
 }
 
 const KEY = 'wildkamm.settings';
-const DEFAULTS: Settings = { sens: 1, invertY: false, fov: 70, volume: 0.8, fps: false };
+const DEFAULTS: Settings = { sens: 1, invertY: false, fov: 70, volume: 0.8, music: 0.6, fps: false };
 
 function load(): Settings {
   try {

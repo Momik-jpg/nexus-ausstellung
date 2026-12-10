@@ -4,6 +4,7 @@ import { World } from './world.ts';
 import { Player, type Box } from './player.ts';
 import { Hud } from './hud.ts';
 import { settings } from './settings.ts';
+import { updateAmbience, footstep } from './ambience.ts';
 import { sfx } from './sfx.ts';
 import { type CreatureModel } from './models.ts';
 import { blockStructure, blockTool } from './blockprops.ts';
@@ -364,6 +365,7 @@ export class Game {
       const dt = Math.min(0.1, this.clock.getDelta());
       if (this.menu) this.menuStep(dt);
       else this.step(dt);
+      this.sound(dt);
       // Beim Sprinten weitet sich das Sichtfeld leicht
       const fovGoal = settings.fov + (!this.menu && this.player.sprinting && this.player.moving ? 7 : 0);
       if (Math.abs(this.camera.fov - fovGoal) > 0.01) {
@@ -1658,8 +1660,27 @@ export class Game {
     a.anim.update(dt);
   }
 
+  /** Klangkulisse und Musik nachführen: Meer in der Nähe, Höhe, Wetter, Tageszeit */
+  private seaNear = 0;
+  private seaT = 0;
+  private sound(dt: number): void {
+    this.seaT -= dt;
+    const c = this.menu ? this.camera.position : this.player.pos;
+    if (this.seaT <= 0) {
+      this.seaT = 0.5;
+      let wet = 0;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        for (const r of [12, 30]) if (this.world.groundAt(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r) < WATER_LEVEL) wet += r === 12 ? 1.4 : 0.6;
+      }
+      this.seaNear = Math.min(1, wet / 12);
+    }
+    updateAmbience(dt, { day: this.world.daylight, rain: this.world.rain, sea: this.seaNear, height: THREE.MathUtils.clamp((c.y - 4) / 40, 0, 1), menu: this.menu, paused: this.paused || this.dead });
+  }
+
   /** Staub beim Rennen, Aufprall nach Sprüngen, Spritzer im Wasser */
   private dustT = 0;
+  private stepT = 0;
   private wasInWater = false;
   private airT = 0;
   private footFx(dt: number, speed: number): void {
@@ -1677,6 +1698,15 @@ export class Game {
       this.dustT = p.inWater ? 0.35 : p.sprinting ? 0.16 : 0.45;
       const y = p.inWater ? WATER_LEVEL + 0.05 : p.pos.y + 0.05;
       this.world.burst(new THREE.Vector3(p.pos.x, y, p.pos.z), this.world.dustColors(p.pos.x, p.pos.z), p.sprinting ? 3 : 2);
+    }
+    // Schritte im Takt der Beine: Untergrund nach Gelände (Sand am Strand, Stein im Gebirge)
+    this.stepT -= dt;
+    if (this.stepT <= 0 && speed > 0.5 && (p.onGround || p.inWater)) {
+      this.stepT = p.inWater ? 0.55 : p.sprinting ? 0.27 : 0.42;
+      const g = this.world.groundAt(p.pos.x, p.pos.z);
+      const onBuild = p.pos.y > g + 0.3;
+      const surface = p.inWater ? 'wasser' : onBuild ? 'stein' : g < 2.6 ? 'sand' : g > 34 ? 'stein' : 'gras';
+      footstep(surface, p.sprinting);
     }
   }
 

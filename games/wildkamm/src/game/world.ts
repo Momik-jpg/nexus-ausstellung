@@ -101,6 +101,8 @@ export class World {
   private chipNext = 0;
   /** Regen: 0 = trocken, 1 = Gewitter (setzt das Spiel) */
   rain = 0;
+  /** 0 = Nacht, 1 = voller Tag (für Ton und Musik) */
+  daylight = 1;
   private rainMesh!: THREE.LineSegments;
   private rainPos!: Float32Array;
   private flash = 0;
@@ -892,6 +894,7 @@ export class World {
     this.sun.position.copy(center).addScaledVector(lightDir, 120);
     this.sun.target.position.copy(center);
     const day = THREE.MathUtils.smoothstep(el, -0.15, 0.25);
+    this.daylight = day;
     const dusk = Math.max(0, 1 - Math.abs(el) * 4) * (1 - this.rain * 0.8);
     const wet = this.rain;
     this.sun.intensity = el > -0.05 ? 0.2 + day * 2.6 : 0.55;
