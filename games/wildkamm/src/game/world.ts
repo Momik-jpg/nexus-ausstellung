@@ -7,12 +7,21 @@ import { fbm, rng } from '../logic/rng.ts';
 import { sunElevation } from '../logic/survival.ts';
 import { tex } from './pixels.ts';
 import { VoxBuilder, blockProp, PROP_RADIUS, TREE_VARIANTS, windTime } from './blockprops.ts';
+import { windStrength } from './wind.ts';
 
 const SIZE = WORLD_SIZE;
 const HALF = SIZE / 2;
 /** Kantenlänge eines Gelände-Stücks (eigenes Mesh, fern ausgeblendet) */
 const CHUNK = 64;
 const FLOOR = -16;
+/** Feiner Boden in Spielernähe: Blöcke von 0,25 m (Kante und Höhe) */
+const FQ = 4;
+/** Feine Stücke: 32 m Kante (128 × 128 feine Säulen) */
+const FN = 128;
+/** Bis zu diesem Abstand vom Spieler wird ein Gelände-Stück fein gebaut (m) */
+const FINE_R = 44;
+/** Texturkacheln pro Meter auf feinem Boden */
+const FK = 2;
 
 /** Blockarten des Geländes */
 const BLOCKS = ['', 'gras', 'gras2', 'sand', 'stein', 'schnee', 'erde', 'kies', 'kalk', 'glyphe', 'rot', 'inka', 'feld'] as const;
@@ -76,7 +85,19 @@ export class World {
   /** Oberkante jeder Blocksäule (ganze Meter) und ihre Blockart */
   private tops = new Int16Array(SIZE * SIZE);
   private kinds = new Uint8Array(SIZE * SIZE);
-  private instanced = new Map<string, { mesh: THREE.InstancedMesh; index: Map<number, number> }>();
+  /** Ungerundete Geländehöhe je Säule (für den feinen Boden) und Kennzeichen für Bauwerkssäulen */
+  private raw = new Float32Array(SIZE * SIZE);
+  private lm = new Uint8Array(SIZE * SIZE);
+  /** Grobe Gelände-Stücke je Stücknummer und die feinen Stücke, die sie in Spielernähe ersetzen */
+  private coarse = new Map<number, THREE.Mesh>();
+  private fine = new Map<number, { meshes: (THREE.Mesh | null)[]; ready: number }>();
+  private fineJobs: [number, number][] = [];
+  /**
+   * Rohstoffe je Modellvariante: `mesh` hält alle Lagen (wird nicht gezeichnet), `near`/`far` zeigen davon
+   * die nahen Bäume fein (0,25 m) und die fernen grob (0,5 m); syncLod verteilt sie neu.
+   */
+  private instanced = new Map<string, { mesh: THREE.InstancedMesh; index: Map<number, number>; near?: THREE.InstancedMesh; far?: THREE.InstancedMesh; ver: number }>();
+  private lodAt = new THREE.Vector3(1e9, 0, 0);
   /** Modellvariante je Knoten (Kapokbaum, Fruchtbaum, Tanne …) */
   private variant: string[] = [];
   /** Raster für Kollisionen mit Stämmen und Felsen: Zelle → Knoten-IDs */
@@ -159,7 +180,7 @@ export class World {
 
   /** Höhe und Blockart jeder Säule aus dem Gelände, dann Pyramiden und Ruinen hineinsetzen */
   private fillColumns(): void {
-    const raw = new Float32Array(SIZE * SIZE);
+    const raw = this.raw;
     for (let j = 0; j < SIZE; j++)
       for (let i = 0; i < SIZE; i++) raw[this.col(i, j)] = heightAt(i - HALF + 0.5, j - HALF + 0.5, this.seed);
     for (let j = 0; j < SIZE; j++)
@@ -190,6 +211,7 @@ export class World {
         const k = this.col(i, j);
         this.tops[k] = c.top;
         this.kinds[k] = B[c.block];
+        this.lm[k] = 1;
       }
   }
 
@@ -205,12 +227,45 @@ export class World {
     return { x, z };
   }
 
-  /** Bodenhöhe: Oberkante der Blocksäule unter dem Punkt */
+  /** Bodenhöhe: Oberkante der feinen Blocksäule (0,25 m) unter dem Punkt */
   groundAt(x: number, z: number): number {
-    const i = Math.floor(x + HALF);
-    const j = Math.floor(z + HALF);
-    if (i < 0 || j < 0 || i >= SIZE || j >= SIZE) return FLOOR;
-    return this.tops[j * SIZE + i];
+    return this.fineH(Math.floor((x + HALF) * FQ), Math.floor((z + HALF) * FQ)) / FQ;
+  }
+
+  /** Höhe einer feinen Säule in Vierteln: weich aus der Geländehöhe, Bauwerke behalten ihre ganzen Blöcke */
+  private fineH(fi: number, fj: number): number {
+    if (fi < 0 || fj < 0 || fi >= SIZE * FQ || fj >= SIZE * FQ) return FLOOR * FQ;
+    const ci = fi >> 2, cj = fj >> 2;
+    const k = cj * SIZE + ci;
+    if (this.lm[k]) {
+      const t = this.tops[k];
+      // Bauwerkstreppen: eine Säule, deren Nachbarn auf einer Achse einen Block höher und tiefer liegen,
+      // wird in vier feine Stufen zu 0,25 m geteilt
+      for (const [dx, dz] of [[1, 0], [0, 1]]) {
+        const lo = this.topAt(ci + dx, cj + dz), hi = this.topAt(ci - dx, cj - dz);
+        const lo2 = this.topAt(ci - dx, cj - dz), hi2 = this.topAt(ci + dx, cj + dz);
+        const f = dx ? fi & 3 : fj & 3;
+        if (lo === t - 1 && hi === t + 1) return t * FQ - f;
+        if (lo2 === t - 1 && hi2 === t + 1) return t * FQ - (3 - f);
+      }
+      return t * FQ;
+    }
+    const gx = Math.min(SIZE - 1.001, Math.max(0, (fi + 0.5) / FQ - 0.5));
+    const gz = Math.min(SIZE - 1.001, Math.max(0, (fj + 0.5) / FQ - 0.5));
+    const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j;
+    const r = this.raw, a = j * SIZE + i;
+    const h = (r[a] * (1 - fx) + r[a + 1] * fx) * (1 - fz) + (r[a + SIZE] * (1 - fx) + r[a + SIZE + 1] * fx) * fz;
+    return Math.max(FLOOR * FQ, Math.round(h * FQ));
+  }
+
+  /** Blockart einer feinen Säule: wie die grobe, aber Strand und Ufer folgen der feinen Höhe */
+  private fineKind(fi: number, fj: number, hq: number): number {
+    const k = (Math.min(SIZE * FQ - 1, Math.max(0, fj)) >> 2) * SIZE + (Math.min(SIZE * FQ - 1, Math.max(0, fi)) >> 2);
+    const b = this.kinds[k];
+    if (this.lm[k]) return b;
+    if ((b === B.gras || b === B.gras2 || b === B.feld) && hq < 1.6 * FQ) return B.sand;
+    if (hq <= 0 && b !== B.kies) return B.sand;
+    return b;
   }
 
   private topAt(i: number, j: number): number {
@@ -265,6 +320,8 @@ export class World {
               const h = this.tops[k];
               let hn = this.topAt(i0 + i + dx, j0 + j + dz);
               if (i0 + i + dx < 0 || j0 + j + dz < 0 || i0 + i + dx >= SIZE || j0 + j + dz >= SIZE) hn = Math.min(hn, h);
+              // Schürze am Stückrand: deckt Spalten zum feinen Boden daneben ab
+              else if (i + dx < 0 || j + dz < 0 || i + dx >= CHUNK || j + dz >= CHUNK) hn = Math.min(hn, h - 1);
               const b = this.kinds[k];
               if (hn >= h) {
                 flush(t);
@@ -285,7 +342,144 @@ export class World {
         mesh.name = 'terrain';
         this.scene.add(mesh);
         this.chunks.push({ obj: mesh, cx: i0 + CHUNK / 2 - HALF, cz: j0 + CHUNK / 2 - HALF });
+        this.coarse.set(cj * n + ci, mesh);
       }
+  }
+
+
+  /**
+   * Feines Gelände-Stück (32 m) aus 0,25-m-Säulen: Oberseiten gleicher Höhe und Art zu Rechtecken
+   * zusammengefasst, Seiten nur wo der Nachbar tiefer liegt, am Rand eine Schürze gegen Spalten.
+   */
+  private buildFine(fi0: number, fj0: number): THREE.Mesh {
+    const N = FN, W = N + 2;
+    const H = new Int16Array(W * W);
+    const K = new Uint8Array(W * W);
+    for (let j = -1; j <= N; j++)
+      for (let i = -1; i <= N; i++) {
+        const h = this.fineH(fi0 + i, fj0 + j);
+        H[(j + 1) * W + i + 1] = h;
+        K[(j + 1) * W + i + 1] = this.fineKind(fi0 + i, fj0 + j, h);
+      }
+    const at = (i: number, j: number) => (j + 1) * W + i + 1;
+    const v = new VoxBuilder({ variants: true });
+    const q = 1 / FQ;
+    const done = new Uint8Array(N * N);
+    for (let j = 0; j < N; j++)
+      for (let i = 0; i < N; i++) {
+        if (done[j * N + i]) continue;
+        const h = H[at(i, j)], b = K[at(i, j)];
+        let w = 1;
+        while (i + w < N && !done[j * N + i + w] && H[at(i + w, j)] === h && K[at(i + w, j)] === b) w++;
+        let d = 1;
+        grow: while (j + d < N) {
+          for (let a = 0; a < w; a++) if (done[(j + d) * N + i + a] || H[at(i + a, j + d)] !== h || K[at(i + a, j + d)] !== b) break grow;
+          d++;
+        }
+        for (let bb = 0; bb < d; bb++) for (let a = 0; a < w; a++) done[(j + bb) * N + i + a] = 1;
+        const x0 = (fi0 + i) * q - HALF, z0 = (fj0 + j) * q - HALF, y = h * q;
+        v.quad(FACES[BLOCKS[b]][0], [[x0, y, z0 + d * q], [x0 + w * q, y, z0 + d * q], [x0 + w * q, y, z0], [x0, y, z0]], [0, 1, 0], w * q * FK, d * q * FK, 1);
+      }
+    const dirs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (const [dx, dz] of dirs)
+      for (let a = 0; a < N; a++) {
+        let run: { s: number; h: number; hn: number; b: number } | null = null;
+        const flush = (end: number) => {
+          if (!run) return;
+          this.fineSide(v, dx, dz, a, run.s, end, fi0, fj0, run.h, run.hn, run.b);
+          run = null;
+        };
+        for (let t = 0; t < N; t++) {
+          const i = dx !== 0 ? a : t, j = dx !== 0 ? t : a;
+          const h = H[at(i, j)];
+          let hn = H[at(i + dx, j + dz)];
+          if (i + dx < 0 || j + dz < 0 || i + dx >= N || j + dz >= N) hn = Math.min(hn, h - FQ);
+          const b = K[at(i, j)];
+          if (hn >= h) { flush(t); continue; }
+          const cur = run as { s: number; h: number; hn: number; b: number } | null;
+          if (cur && cur.h === h && cur.hn === hn && cur.b === b) continue;
+          flush(t);
+          run = { s: t, h, hn, b };
+        }
+        flush(N);
+      }
+    const { geometry, materials } = v.build();
+    const mesh = new THREE.Mesh(geometry, materials);
+    mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    mesh.name = 'terrain-fein';
+    return mesh;
+  }
+
+  /** Seitenfläche im feinen Boden: oberste Viertelstufe mit Seitentextur (oben bündig), darunter Füllblöcke */
+  private fineSide(v: VoxBuilder, dx: number, dz: number, a: number, t0: number, t1: number, fi0: number, fj0: number, h: number, hn: number, b: number): void {
+    const [, sideTop, fill] = FACES[BLOCKS[b]];
+    const q = 1 / FQ;
+    const len = (t1 - t0) * q;
+    const shade = dx !== 0 ? 0.8 : 0.9;
+    const face = (y0: number, y1: number, mat: string, v0: number) => {
+      const vl = (y1 - y0) * FK;
+      if (dx !== 0) {
+        const x = (fi0 + a + (dx > 0 ? 1 : 0)) * q - HALF;
+        const z0 = (fj0 + t0) * q - HALF, z1 = z0 + len;
+        if (dx > 0) v.quad(mat, [[x, y0, z1], [x, y0, z0], [x, y1, z0], [x, y1, z1]], [1, 0, 0], len * FK, vl, shade, v0);
+        else v.quad(mat, [[x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0]], [-1, 0, 0], len * FK, vl, shade, v0);
+      } else {
+        const z = (fj0 + a + (dz > 0 ? 1 : 0)) * q - HALF;
+        const x0 = (fi0 + t0) * q - HALF, x1 = x0 + len;
+        if (dz > 0) v.quad(mat, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [0, 0, 1], len * FK, vl, shade, v0);
+        else v.quad(mat, [[x1, y0, z], [x0, y0, z], [x0, y1, z], [x1, y1, z]], [0, 0, -1], len * FK, vl, shade, v0);
+      }
+    };
+    const top = h * q, band = Math.max(hn * q, top - 0.5);
+    face(band, top, sideTop, 1 - (top - band) * FK);
+    if (band > hn * q) face(hn * q, band, fill, 0);
+  }
+
+  /** Feine Stücke in Spielernähe bauen (wenige pro Bild), ferne wieder freigeben; grobe Stücke darunter ausblenden */
+  private updateFine(center: THREE.Vector3): void {
+    const n = SIZE / CHUNK;
+    const dist = (ci: number, cj: number) => {
+      const x0 = ci * CHUNK - HALF, z0 = cj * CHUNK - HALF;
+      const dx = Math.max(x0 - center.x, 0, center.x - (x0 + CHUNK));
+      const dz = Math.max(z0 - center.z, 0, center.z - (z0 + CHUNK));
+      return Math.hypot(dx, dz);
+    };
+    for (let cj = 0; cj < n; cj++)
+      for (let ci = 0; ci < n; ci++) {
+        const id = cj * n + ci;
+        const d = dist(ci, cj);
+        const f = this.fine.get(id);
+        if (!f && d < FINE_R) {
+          this.fine.set(id, { meshes: [null, null, null, null], ready: 0 });
+          for (let s = 0; s < 4; s++) this.fineJobs.push([id, s]);
+        } else if (f && d > FINE_R + 28) {
+          for (const m of f.meshes) if (m) { this.scene.remove(m); m.geometry.dispose(); }
+          this.fine.delete(id);
+          this.fineJobs = this.fineJobs.filter((j) => j[0] !== id);
+        }
+      }
+    // Nächste zuerst; unter dem Spieler sofort alles, sonst höchstens ~6 ms pro Bild
+    this.fineJobs.sort((a, b) => dist(a[0] % n, Math.floor(a[0] / n)) - dist(b[0] % n, Math.floor(b[0] / n)));
+    const t0 = performance.now();
+    while (this.fineJobs.length) {
+      const [id, s] = this.fineJobs[0];
+      const ci = id % n, cj = Math.floor(id / n);
+      if (performance.now() - t0 > 6 && dist(ci, cj) > 0) break;
+      this.fineJobs.shift();
+      const f = this.fine.get(id)!;
+      const mesh = this.buildFine(ci * CHUNK * FQ + (s & 1) * FN, cj * CHUNK * FQ + (s >> 1) * FN);
+      mesh.visible = false;
+      this.scene.add(mesh);
+      f.meshes[s] = mesh;
+      f.ready++;
+    }
+    for (const [id, f] of this.fine) {
+      const on = f.ready === 4;
+      for (const m of f.meshes) if (m) m.visible = on;
+      const c = this.coarse.get(id);
+      if (c && on) c.visible = false;
+    }
   }
 
   /** Eine zusammengefasste Seitenfläche: oberster Block mit eigener Seitentextur, darunter Füllblöcke */
@@ -486,7 +680,7 @@ export class World {
       if (!kind) continue;
       used.add(k);
       q.setFromAxisAngle(up, Math.floor(r() * 4) * (Math.PI / 2));
-      m.compose(new THREE.Vector3(i - HALF + 0.5, h, j - HALF + 0.5), q, new THREE.Vector3(1, 1, 1));
+      m.compose(new THREE.Vector3(i - HALF + 0.5, this.groundAt(i - HALF + 0.5, j - HALF + 0.5), j - HALF + 0.5), q, new THREE.Vector3(1, 1, 1));
       const key = `${kind}|${Math.floor(i / CHUNK)}|${Math.floor(j / CHUNK)}`;
       if (!buckets.has(key)) buckets.set(key, []);
       buckets.get(key)!.push(m.clone());
@@ -568,7 +762,8 @@ export class World {
       // Auf das Blockraster: Mitte der Säule, Drehung in Vierteldrehungen
       n.x = Math.floor(n.x) + 0.5;
       n.z = Math.floor(n.z) + 0.5;
-      n.y = this.groundAt(n.x, n.z);
+      // Tiefster Boden unter dem Fuss: so steht nichts in der Luft, der Rest steckt im Boden
+      n.y = Math.min(this.groundAt(n.x, n.z), ...[[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]].map(([dx, dz]) => this.groundAt(n.x + dx, n.z + dz)));
       n.scale = 1;
       n.rot = Math.round(n.rot / (Math.PI / 2)) * (Math.PI / 2);
       let v: string = n.kind;
@@ -603,8 +798,23 @@ export class World {
         index.set(n.id, i);
       });
       mesh.computeBoundingSphere();
-      this.scene.add(mesh);
-      this.instanced.set(v, { mesh, index });
+      if (v.split(':')[0] in TREE_VARIANTS) {
+        // Bäume: nah fein, fern grob
+        const grob = blockProp(v + '|grob');
+        const near = new THREE.InstancedMesh(prop.geometry, prop.materials, list.length);
+        const far = new THREE.InstancedMesh(grob.geometry, grob.materials, list.length);
+        for (const x of [near, far]) {
+          x.castShadow = mesh.castShadow;
+          x.receiveShadow = true;
+          x.frustumCulled = false;
+          x.count = 0;
+          this.scene.add(x);
+        }
+        this.instanced.set(v, { mesh, index, near, far, ver: -1 });
+      } else {
+        this.scene.add(mesh);
+        this.instanced.set(v, { mesh, index, ver: -1 });
+      }
     }
   }
 
@@ -938,6 +1148,8 @@ export class World {
     const wu = (this.water.material as THREE.ShaderMaterial).uniforms;
     wu.uTime.value = performance.now() / 1000;
     windTime.value = wu.uTime.value;
+    // Bei Regen und Gewitter weht es kräftiger
+    windStrength.value += (1 + this.rain * 1.3 - windStrength.value) * 0.02;
     wu.uSunDir.value.copy(lightDir);
     wu.uSunCol.value.copy(this.sun.color).multiplyScalar(el > -0.05 ? 1 : 0.35);
     wu.uSky.value.copy(this.fog.color);
@@ -952,6 +1164,35 @@ export class World {
     // Ferne Gelände- und Pflanzenstücke ausblenden (hinter dem Nebel)
     const lim = viewDistance + CHUNK * 0.75;
     for (const d of this.chunks) d.obj.visible = Math.hypot(d.cx - center.x, d.cz - center.z) < lim;
+    this.updateFine(center);
+    this.syncLod(center);
+  }
+
+  /** Nahe Bäume ins feine, ferne ins grobe Modell; nur wenn sich der Spieler bewegt oder ein Baum sich ändert */
+  private syncLod(center: THREE.Vector3): void {
+    const moved = this.lodAt.distanceToSquared(center) > 16;
+    if (moved) this.lodAt.copy(center);
+    const R2 = 55 * 55;
+    for (const inst of this.instanced.values()) {
+      if (!inst.near || !inst.far) continue;
+      const src = inst.mesh.instanceMatrix;
+      if (!moved && src.version === inst.ver) continue;
+      inst.ver = src.version;
+      const a = src.array as Float32Array;
+      const na = inst.near.instanceMatrix.array as Float32Array;
+      const fa = inst.far.instanceMatrix.array as Float32Array;
+      let nn = 0, nf = 0;
+      for (let i = 0; i < inst.mesh.count; i++) {
+        const o = i * 16;
+        const dx = a[o + 12] - center.x, dz = a[o + 14] - center.z;
+        if (dx * dx + dz * dz < R2) { na.set(a.subarray(o, o + 16), nn * 16); nn++; }
+        else { fa.set(a.subarray(o, o + 16), nf * 16); nf++; }
+      }
+      inst.near.count = nn;
+      inst.far.count = nf;
+      inst.near.instanceMatrix.needsUpdate = true;
+      inst.far.instanceMatrix.needsUpdate = true;
+    }
   }
 }
 

@@ -32,7 +32,9 @@ export class Avatar {
     this.anim = v.anim;
     // Hand am rechten Arm: dort hängt das Werkzeug
     this.hand = new THREE.Object3D();
-    this.hand.position.set(0, -0.62, 0.04);
-    v.parts.get('armR')!.add(this.hand);
+    // Hand am rechten Unterarm (Drehpunkt am Ellbogen): dort hängt das Werkzeug
+    const fore = v.parts.get('handR');
+    this.hand.position.set(0, fore ? -0.31 : -0.62, 0.04);
+    (fore ?? v.parts.get('armR')!).add(this.hand);
   }
 }
