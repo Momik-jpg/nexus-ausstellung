@@ -221,7 +221,7 @@ export class World {
     const n = SIZE / CHUNK;
     for (let cj = 0; cj < n; cj++)
       for (let ci = 0; ci < n; ci++) {
-        const v = new VoxBuilder();
+        const v = new VoxBuilder({ variants: true });
         const i0 = ci * CHUNK;
         const j0 = cj * CHUNK;
         const done = new Uint8Array(CHUNK * CHUNK);
