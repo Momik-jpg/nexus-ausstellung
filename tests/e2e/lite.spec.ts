@@ -94,6 +94,13 @@ test.describe('Projektansicht', () => {
 
 test.describe('ohne JavaScript', () => {
   test.use({ javaScriptEnabled: false });
+  test('Wildkamm verlinkt das Spiel auch ohne JavaScript', async ({ page }) => {
+    await page.goto('/#wildkamm');
+    const link = page.locator('article#wildkamm').getByRole('link', { name: 'WILDKAMM im Browser spielen' });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('href', 'https://wildkamm.vercel.app/');
+  });
+
   test('die Projektansicht ist vollständig lesbar', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('article.lite-project')).toHaveCount(ROOMS.length);

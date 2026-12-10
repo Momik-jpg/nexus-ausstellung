@@ -8,6 +8,27 @@ test.beforeEach(async ({ page }) => {
   test.skip(!(await hasWebGL2(page)), 'Dieser Browser bietet in dieser Umgebung kein WebGL 2: Die 3D-Ansicht ist hier nicht prüfbar');
 });
 
+test('Wildkamm-Spielknopf übernimmt die gewählte Insel', async ({ page }) => {
+  test.setTimeout(150_000);
+  await enter(page, 'wildkamm');
+  await expect(page.locator('.panel-title')).toHaveText('WILDKAMM');
+
+  const testIsland = 'https://wildkamm.vercel.app/?insel=1337';
+  const link = page.getByRole('link', { name: /^Insel \d+ in WILDKAMM spielen$/ });
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', testIsland);
+
+  await page.getByRole('button', { name: 'Neue Insel', exact: true }).click();
+  const notice = page.locator('.toast');
+  await expect(notice).toHaveText(/^Insel \d+ gebaut$/);
+  const number = (await notice.innerText()).split(' ')[1];
+  await expect(link).toHaveAccessibleName(`Insel ${number} in WILDKAMM spielen`);
+  await expect(link).toHaveAttribute('href', `https://wildkamm.vercel.app/?insel=${number}`);
+
+  await page.getByRole('button', { name: 'Insel 1337 (Testinsel des Spiels)' }).click();
+  await expect(link).toHaveAttribute('href', testIsland);
+});
+
 for (const [id, name] of ROOMS) {
   test(`Raum ${id}: Direktlink öffnet den Raum mit dem richtigen Projekt und bedienbarer Demo`, async ({ page }) => {
     const problems = watch(page);
