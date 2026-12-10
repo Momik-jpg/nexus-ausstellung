@@ -14,7 +14,7 @@ import { Inventory, HOTBAR, type Slot } from '../logic/inventory.ts';
 import { freshVitals, tickVitals, eat, isNight, clockLabel, DAY_LENGTH, clamp, type Vitals } from '../logic/survival.ts';
 import { SPECIES, think, hurt, feed, spawnCreature, setUidBase, stats, tickUnconscious, MAX_WILD_LEVEL, type CreatureState, type SpeciesId } from '../logic/creatures.ts';
 import { freshProgress, gainXp, spendPoint, derived, STAT_NAME, type Progress, type StatId } from '../logic/progress.ts';
-import { snap, collider, GRID, GRID_KINDS, type Structure, type Placement } from '../logic/building.ts';
+import { snap, colliders, GRID, GRID_KINDS, type Structure, type Placement } from '../logic/building.ts';
 import { findSpawn, biomeAt, WORLD_SIZE, WATER_LEVEL, type Biome } from '../logic/terrain.ts';
 import { SAVE_KEY, SAVE_VERSION, serialize, type SaveData } from '../logic/save.ts';
 import { rng } from '../logic/rng.ts';
@@ -29,7 +29,7 @@ const QUALITY: Record<Quality, { pr: number; shadows: number; view: number }> = 
 const REACH = 3.4;
 const WILD_TARGET = 34;
 const NODE_LABEL = { baum: 'Baum', busch: 'Beerenbusch', faser: 'Faserpflanze', stein: 'Gestein', erz: 'Kupferader' } as const;
-const PLACE_LABEL: Record<PlaceKind, string> = { lagerfeuer: 'Lagerfeuer', werkbank: 'Werkbank', schmelzofen: 'Schmelzofen', truhe: 'Truhe', schlafmatte: 'Schlafmatte', fundament: 'Fundament', wand: 'Wand', tuerrahmen: 'Türrahmen', decke: 'Decke', zaun: 'Palisade' };
+const PLACE_LABEL: Record<PlaceKind, string> = { lagerfeuer: 'Lagerfeuer', werkbank: 'Werkbank', schmelzofen: 'Schmelzofen', truhe: 'Truhe', schlafmatte: 'Schlafmatte', fundament: 'Fundament', wand: 'Wand', tuerrahmen: 'Türrahmen', decke: 'Decke', zaun: 'Palisade', fenster: 'Fensterwand', treppe: 'Treppe', dach: 'Dach' };
 
 type Target =
   | { kind: 'node'; id: number; dist: number }
@@ -1056,7 +1056,7 @@ export class Game {
   }
 
   private underRoof(): boolean {
-    return this.structures.some((s) => s.kind === 'decke' && Math.abs(s.x - this.player.pos.x) < GRID / 2 && Math.abs(s.z - this.player.pos.z) < GRID / 2 && s.y > this.player.pos.y);
+    return this.structures.some((s) => (s.kind === 'decke' || s.kind === 'dach') && Math.abs(s.x - this.player.pos.x) < GRID / 2 && Math.abs(s.z - this.player.pos.z) < GRID / 2 && s.y > this.player.pos.y);
   }
 
   enqueue(r: Recipe): boolean {
@@ -1124,7 +1124,7 @@ export class Game {
     }
     const p = snap(kind, aim, this.player.yaw, this.rotStep, (x, z) => this.world.groundAt(x, z), this.structures);
     // Nicht in sich selbst bauen
-    if (p.ok && GRID_KINDS.includes(kind) && Math.abs(p.x - this.player.pos.x) < (kind === 'wand' || kind === 'zaun' ? 0.6 : GRID / 2 + 0.3) && Math.abs(p.z - this.player.pos.z) < (kind === 'wand' || kind === 'zaun' ? 0.6 : GRID / 2 + 0.3) && kind !== 'decke' && Math.abs(p.y - this.player.pos.y) < 2) {
+    if (p.ok && GRID_KINDS.includes(kind) && Math.abs(p.x - this.player.pos.x) < (kind === 'wand' || kind === 'zaun' || kind === 'fenster' ? 0.6 : GRID / 2 + 0.3) && Math.abs(p.z - this.player.pos.z) < (kind === 'wand' || kind === 'zaun' || kind === 'fenster' ? 0.6 : GRID / 2 + 0.3) && kind !== 'decke' && kind !== 'dach' && Math.abs(p.y - this.player.pos.y) < 2) {
       p.ok = false;
       p.reason = 'Du stehst im Weg';
     }
@@ -1186,8 +1186,7 @@ export class Game {
       this.world.scene.add(flame);
       this.flames.push(flame);
     }
-    const c = collider(s);
-    if (c) this.boxes.push(c);
+    this.boxes.push(...colliders(s));
   }
 
   private updateFires(dt: number): void {

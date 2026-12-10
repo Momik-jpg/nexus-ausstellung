@@ -265,6 +265,9 @@ export function structureGeometry(kind: PlaceKind): THREE.BufferGeometry {
       return merge([part(new THREE.BoxGeometry(1.1, 0.6, 0.7), WOOD, [0, 0.3, 0]), part(new THREE.BoxGeometry(1.14, 0.18, 0.74), WOOD_DARK, [0, 0.66, 0]), part(new THREE.BoxGeometry(0.16, 0.16, 0.05), 0xc87533, [0, 0.55, 0.37])]);
     case 'schlafmatte':
       return merge([part(new THREE.BoxGeometry(1.0, 0.12, 2.1), 0x7a8f5a, [0, 0.06, 0]), part(new THREE.BoxGeometry(0.8, 0.16, 0.4), 0xc9b48a, [0, 0.16, -0.75])]);
+     default:
+      // Neuere Bauteile gibt es nur im Blockstil (blockStructure)
+      return part(new THREE.BoxGeometry(GRID, 0.2, GRID), WOOD, [0, 0, 0]);
   }
 }
 

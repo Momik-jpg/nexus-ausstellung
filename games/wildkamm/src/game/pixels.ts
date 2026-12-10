@@ -454,6 +454,27 @@ export function tex(name: string): THREE.CanvasTexture {
         cobble([0xb8285a, 0xd03a6e, 0xe05282, 0xf0709a], 18, 0x7a1838, 0.4)(px, r);
         for (let i = 0; i < 14; i++) px(Math.floor(r() * H), Math.floor(r() * H), 0xf8e070);
       }, false, H);
+    case 'ziegel':
+    case 'ziegel_seite':
+      // Rote Tonziegel in versetzten Reihen (Dach), oben mit Licht, unten mit Schattenkante
+      return make(name, (px, r) => {
+        const n = layered(r);
+        const pal = [0x7a2a1c, 0x8e3422, 0xa0402a, 0xb04c30, 0xbe5a3a];
+        for (let y = 0; y < H; y++)
+          for (let x = 0; x < H; x++) {
+            const row = Math.floor(y / 8);
+            const off = row % 2 ? 4 : 0;
+            const u = (x + off) % 8;
+            const v = y % 8;
+            let c = rampC(pal, n(x, y) * 0.7 + (((x + off) >> 3) * 7 + row * 3) % 5 * 0.05);
+            if (v >= 6) c = shadeC(c, 0.72);
+            else if (v === 0) c = shadeC(c, 1.12);
+            if (u === 7) c = shadeC(c, 0.78);
+            if (name === 'ziegel_seite' && y < 3) c = 0x4a321c;
+            if (r() < 0.015) c = 0x6a7a4a;
+            px(x, y, c);
+          }
+      }, false, H);
     case 'planke':
       return make(name, (px, r) => {
         const n = layered(r);

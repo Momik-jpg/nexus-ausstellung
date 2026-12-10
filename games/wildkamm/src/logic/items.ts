@@ -4,7 +4,7 @@ export type ItemId =
   | 'holz' | 'stein' | 'faser' | 'beeren' | 'feuerstein' | 'erz' | 'metall' | 'fleisch' | 'braten' | 'fell' | 'harz'
   | 'steinaxt' | 'steinhacke' | 'speer' | 'metallaxt' | 'metallhacke' | 'feldflasche' | 'feldflasche_voll'
   | 'lagerfeuer' | 'werkbank' | 'schmelzofen' | 'truhe' | 'schlafmatte'
-  | 'fundament' | 'wand' | 'tuerrahmen' | 'decke' | 'zaun' | 'koeder'
+  | 'fundament' | 'wand' | 'tuerrahmen' | 'decke' | 'zaun' | 'fenster' | 'treppe' | 'dach' | 'koeder'
   | 'knueppel' | 'daemmerbeere' | 'sattel_bock' | 'sattel_glut' | 'blasrohr' | 'daemmerpfeil'
   | 'sattel_raptor' | 'sattel_rex' | 'sattel_para' | 'sattel_trike' | 'sattel_stego' | 'sattel_brachio'
   | 'sattel_feder' | 'sattel_kondor' | 'sattel_jaguar';
@@ -24,7 +24,7 @@ export interface ItemDef {
   place?: PlaceKind;
 }
 
-export type PlaceKind = 'lagerfeuer' | 'werkbank' | 'schmelzofen' | 'truhe' | 'schlafmatte' | 'fundament' | 'wand' | 'tuerrahmen' | 'decke' | 'zaun';
+export type PlaceKind = 'lagerfeuer' | 'werkbank' | 'schmelzofen' | 'truhe' | 'schlafmatte' | 'fundament' | 'wand' | 'tuerrahmen' | 'decke' | 'zaun' | 'fenster' | 'treppe' | 'dach';
 
 export const ITEMS: Record<ItemId, ItemDef> = {
   holz: { name: 'Holz', stack: 100, weight: 0.5 },
@@ -56,6 +56,9 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   tuerrahmen: { name: 'Türrahmen', stack: 50, place: 'tuerrahmen', weight: 5 },
   decke: { name: 'Holzdecke', stack: 50, place: 'decke', weight: 6 },
   zaun: { name: 'Palisade', stack: 50, place: 'zaun', weight: 4 },
+  fenster: { name: 'Fensterwand', stack: 50, place: 'fenster', weight: 5 },
+  treppe: { name: 'Holztreppe', stack: 20, place: 'treppe', weight: 7 },
+  dach: { name: 'Giebeldach', stack: 20, place: 'dach', weight: 8 },
   knueppel: { name: 'Holzknüppel', stack: 1, tool: { kind: 'knueppel', power: 1, damage: 4, durability: 90, torpor: 18 }, weight: 3 },
   daemmerbeere: { name: 'Dämmerbeere', stack: 50, food: { hunger: 2, thirst: 0, health: 0 }, weight: 0.1 },
   sattel_bock: { name: 'Moosbock-Sattel', stack: 1, weight: 8 },
@@ -101,6 +104,9 @@ export const RECIPES: Recipe[] = [
   { out: 'tuerrahmen', count: 1, needs: { holz: 8, faser: 2 }, station: 'werkbank', time: 1 },
   { out: 'decke', count: 1, needs: { holz: 10, faser: 2 }, station: 'werkbank', time: 1 },
   { out: 'zaun', count: 1, needs: { holz: 6 }, station: 'werkbank', time: 0.8 },
+  { out: 'fenster', count: 1, needs: { holz: 8, faser: 3 }, station: 'werkbank', time: 1 },
+  { out: 'treppe', count: 1, needs: { holz: 12, faser: 2 }, station: 'werkbank', time: 1.2 },
+  { out: 'dach', count: 1, needs: { holz: 12, faser: 4, stein: 2 }, station: 'werkbank', time: 1.5 },
   { out: 'truhe', count: 1, needs: { holz: 20, faser: 6 }, station: 'werkbank', time: 2 },
   { out: 'feldflasche', count: 1, needs: { fell: 3, faser: 6, harz: 2 }, station: 'werkbank', time: 2 },
   { out: 'schmelzofen', count: 1, needs: { stein: 40, holz: 10, feuerstein: 6 }, station: 'werkbank', time: 3 },

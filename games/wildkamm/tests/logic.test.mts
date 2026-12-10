@@ -7,7 +7,7 @@ import { ITEMS, RECIPES, harvestYield, type ItemId } from '../src/logic/items.ts
 import { freshVitals, tickVitals, eat, isNight, clockLabel } from '../src/logic/survival.ts';
 import { spawnCreature, think, hurt, feed, stats, tickUnconscious, tameBonus } from '../src/logic/creatures.ts';
 import { freshProgress, gainXp, spendPoint, derived, xpToNext, MAX_LEVEL } from '../src/logic/progress.ts';
-import { snap, type Structure } from '../src/logic/building.ts';
+import { snap, colliders, WALL_H, type Structure } from '../src/logic/building.ts';
 import { parseSave, serialize, SAVE_VERSION, type SaveData } from '../src/logic/save.ts';
 import { rng } from '../src/logic/rng.ts';
 
@@ -257,6 +257,33 @@ test('Bauteile rasten im Raster ein', () => {
   assert.ok(snap('decke', { x: 4, z: 0 }, 0, 0, flat, built).ok);
   const steep = (x: number) => x * 2;
   assert.ok(!snap('fundament', { x: 40, z: 0 }, 0, 0, steep, []).ok, 'zu steil');
+});
+
+test('Fensterwand, Treppe und Dach', () => {
+  const flat = () => 2;
+  const built: Structure[] = [];
+  const f = snap('fundament', { x: 0, z: 0 }, 0, 0, flat, built);
+  built.push({ uid: 1, kind: 'fundament', x: f.x, y: f.y, z: f.z, rot: 0 });
+  const top = f.y + 0.25;
+  assert.ok(!snap('dach', { x: 0, z: 0 }, 0, 0, flat, built).ok, 'Dach braucht Wände');
+  const fe = snap('fenster', { x: 1.9, z: 0 }, 0, 0, flat, built);
+  assert.ok(fe.ok);
+  built.push({ uid: 2, kind: 'fenster', x: fe.x, y: fe.y, z: fe.z, rot: fe.rot });
+  assert.ok(!snap('wand', { x: 1.9, z: 0 }, 0, 0, flat, built).ok, 'Kante schon belegt');
+  const w = snap('wand', { x: 0, z: 1.9 }, 0, 0, flat, built);
+  built.push({ uid: 3, kind: 'wand', x: w.x, y: w.y, z: w.z, rot: w.rot });
+  const d = snap('dach', { x: 0, z: 0 }, 0, 0, flat, built);
+  assert.ok(d.ok);
+  assert.ok(Math.abs(d.y - (top + WALL_H)) < 1e-6, 'Dach sitzt auf den Wänden');
+  const t = snap('treppe', { x: 0.3, z: 0.2 }, 0, 0, flat, built);
+  assert.ok(t.ok);
+  const steps = colliders({ uid: 4, kind: 'treppe', x: t.x, y: t.y, z: t.z, rot: 1 });
+  assert.equal(steps.length, 8);
+  // Jede Stufe höchstens 0,6 m höher als die vorige, die oberste auf Wandhöhe
+  for (let i = 1; i < steps.length; i++) assert.ok(steps[i].y + steps[i].hy - (steps[i - 1].y + steps[i - 1].hy) <= 0.6);
+  assert.ok(Math.abs(steps[7].y + steps[7].hy - (t.y + WALL_H)) < 1e-6);
+  // Gedreht (rot 1) steigt die Treppe entlang x
+  assert.ok(steps[7].x > steps[0].x && Math.abs(steps[7].z - steps[0].z) < 1e-6);
 });
 
 test('Spielstand: Hin und zurück, kaputte Stände werden verworfen', () => {

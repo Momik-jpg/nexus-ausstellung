@@ -507,6 +507,50 @@ export function blockStructure(kind: string): { geometry: THREE.BufferGeometry; 
     case 'decke':
       v.box(-2, -0.1, -2, 2, 0.1, 2, PL);
       break;
+    case 'fenster': {
+      // Wand mit zwei Fenstern: Brüstung, Sturz, Pfosten und Fensterkreuz aus dünnen Balken
+      v.box(-2, -1.6, -0.15, 2, -0.3, 0.15, PL);
+      v.box(-2, 0.9, -0.15, 2, 1.6, 0.15, PL);
+      for (const x of [-2, -0.2, 1.6]) v.box(x, -0.3, -0.15, x + 0.4, 0.9, 0.15, PL);
+      for (const cx of [-1.1, 0.7]) {
+        v.box(cx - 0.05, -0.3, -0.06, cx + 0.05, 0.9, 0.06, LOG);
+        v.box(cx - 0.9, 0.25, -0.06, cx + 0.9, 0.35, 0.06, LOG);
+      }
+      v.box(-2, -0.4, -0.25, 2, -0.3, 0.25, LOG);
+      v.box(-2, 1.0, -0.2, 2, 1.2, 0.2, LOG);
+      v.box(-2, -1.2, -0.2, 2, -1.0, 0.2, LOG);
+      break;
+    }
+    case 'treppe': {
+      // Acht Stufen zu 0,4 m, 2 m breit, mit Wangen und Geländerpfosten (Ursprung = Fundamentoberkante)
+      for (let i = 0; i < 8; i++) {
+        const z0 = -2 + i * 0.5;
+        v.box(-1, (i + 1) * 0.4 - 0.12, z0, 1, (i + 1) * 0.4, z0 + 0.5, PL);
+        v.box(-0.95, 0, z0 + 0.05, 0.95, (i + 1) * 0.4 - 0.12, z0 + 0.45, 'holz_oben');
+        for (const x of [-1.1, 1]) v.box(x, i * 0.4, z0, x + 0.1, (i + 1) * 0.4 + 0.1, z0 + 0.5, LOG);
+        if (i % 2 === 1) for (const x of [-1.1, 1]) v.box(x, (i + 1) * 0.4, z0 + 0.2, x + 0.1, (i + 1) * 0.4 + 0.9, z0 + 0.3, LOG);
+      }
+      for (const x of [-1.1, 1]) for (let i = 0; i < 8; i++) v.box(x, (i + 1) * 0.4 + 0.85, -2 + i * 0.5, x + 0.1, (i + 1) * 0.4 + 0.95, -1.5 + i * 0.5, LOG);
+      break;
+    }
+    case 'dach': {
+      // Giebeldach in Stufen aus Ziegelreihen (je 0,25 m), First entlang x, Giebel offen mit Balken
+      const steps = 8;
+      for (let i = 0; i < steps; i++) {
+        const z = 2.2 - i * 0.275;
+        const y = i * 0.25;
+        for (const sz of [1, -1]) v.box(-2.2, y, sz > 0 ? z - 0.3 : -z, 2.2, y + 0.25, sz > 0 ? z : -z + 0.3, { top: 'ziegel', side: 'ziegel_seite', bottom: 'planke' });
+      }
+      v.box(-2.25, steps * 0.25, -0.15, 2.25, steps * 0.25 + 0.2, 0.15, LOG);
+      for (const x of [-2, 2]) {
+        v.box(x - 0.1, 0, -0.1, x + 0.1, steps * 0.25, 0.1, LOG);
+        for (let i = 0; i < steps; i++) {
+          const w = 2.2 - i * 0.275 - 0.3;
+          if (w > 0) v.box(x - 0.08, i * 0.25, -w, x + 0.08, i * 0.25 + 0.25, w, PL);
+        }
+      }
+      break;
+    }
     case 'zaun':
       for (let i = 0; i < 7; i++) {
         const x = -2 + 0.3 + i * 0.57;
