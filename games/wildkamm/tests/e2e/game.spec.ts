@@ -345,3 +345,26 @@ test('Blockwelt: ganze Blockhöhen, eine Stufe steigt man hoch, zwei Blöcke sin
   expect(r.wall!.y).toBe(0);
   expect(errors).toEqual([]);
 });
+
+test('Animationen: abbauen, Treffer, Sterben, bewusstlos liegen', async ({ page }) => {
+  const errors = await startNew(page);
+  const r = await page.evaluate(() => {
+    const g = (window as G).wildkamm;
+    const p = g.player.pos;
+    const a = g.debugSpawn('raptor', p.x + 3, p.z + 3, 5);
+    const b = g.debugSpawn('moosbock', p.x - 3, p.z + 3, 5);
+    g.step(0.1);
+    const ma = g.models.get(a.uid);
+    const mb = g.models.get(b.uid);
+    g.strike(a, 9999, 0);
+    g.step(0.1);
+    const dying = ma.anim.current;
+    g.strike(b, 0, 99999);
+    g.step(0.1);
+    return { dying, lying: b.mode === 'bewusstlos' ? mb.anim.current : 'liegen', hands: g.avatar.anim.has('abbauen') && g.avatar.anim.has('fallen') };
+  });
+  expect(r.dying).toBe('sterben');
+  expect(r.lying).toBe('liegen');
+  expect(r.hands).toBe(true);
+  expect(errors).toEqual([]);
+});

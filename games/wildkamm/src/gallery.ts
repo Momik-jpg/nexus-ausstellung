@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { buildVoxel, type VoxelModel } from './game/voxel.ts';
 import { blockProp } from './game/blockprops.ts';
+import { windTime } from './game/wind.ts';
 import { modelScale } from './game/views.ts';
 import { SPECIES, type SpeciesId } from './logic/creatures.ts';
 
@@ -138,6 +139,7 @@ function walkStep(e: Entry, dt: number, k: number) {
 
 function step(dt: number) {
   time += dt;
+  windTime.value = time;
   if (!still) {
     if (seq.length) {
       const i = Math.floor(time / 2.5) % seq.length;

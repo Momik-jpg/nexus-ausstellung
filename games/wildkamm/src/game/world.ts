@@ -7,6 +7,7 @@ import { fbm, rng } from '../logic/rng.ts';
 import { sunElevation } from '../logic/survival.ts';
 import { tex } from './pixels.ts';
 import { VoxBuilder, blockProp, PROP_RADIUS, TREE_VARIANTS, windTime } from './blockprops.ts';
+import { windStrength } from './wind.ts';
 
 const SIZE = WORLD_SIZE;
 const HALF = SIZE / 2;
@@ -938,6 +939,8 @@ export class World {
     const wu = (this.water.material as THREE.ShaderMaterial).uniforms;
     wu.uTime.value = performance.now() / 1000;
     windTime.value = wu.uTime.value;
+    // Bei Regen und Gewitter weht es kräftiger
+    windStrength.value += (1 + this.rain * 1.3 - windStrength.value) * 0.02;
     wu.uSunDir.value.copy(lightDir);
     wu.uSunCol.value.copy(this.sun.color).multiplyScalar(el > -0.05 ? 1 : 0.35);
     wu.uSky.value.copy(this.fog.color);

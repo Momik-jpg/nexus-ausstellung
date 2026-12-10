@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { blockMat, spriteMat } from './pixels.ts';
 import { rng } from '../logic/rng.ts';
 
+import { WIND_LEAVES, windPlant, windUniforms } from './wind.ts';
 /** Gemeinsame Windzeit für wiegende Blätter (setzt die Welt jedes Bild) */
-export const windTime = { value: 0 };
+export { windTime } from './wind.ts';
 const LEAVES = new Set(['laub', 'laub2', 'nadel', 'palmblatt', 'bluete']);
 
 type Faces = string | { top: string; side: string; bottom?: string };
@@ -109,6 +110,7 @@ export function matFor(name: string): THREE.Material {
   const m = base.clone();
   m.vertexColors = true;
   if (!name.startsWith('sprite:')) macroTint(m, LEAVES.has(name));
+  else windPlant(m);
   if (LEAVES.has(name)) {
     (m as THREE.MeshLambertMaterial).alphaTest = 0.5;
     m.side = THREE.DoubleSide;
@@ -123,20 +125,12 @@ export function matFor(name: string): THREE.Material {
  */
 function macroTint(m: THREE.Material, wind = false): void {
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uWind = windTime;
+    windUniforms(sh);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCell;\nuniform float uWind;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCell;')
       .replace(
         '#include <project_vertex>',
-        `${wind ? `{
-          vec3 bp = vec3(0.0);
-          #ifdef USE_INSTANCING
-            bp = instanceMatrix[3].xyz;
-          #endif
-          float k = smoothstep(1.5, 9.0, transformed.y);
-          transformed.x += sin(uWind * 1.3 + bp.x * 0.21 + bp.z * 0.17 + transformed.y * 0.3) * 0.08 * k;
-          transformed.z += cos(uWind * 1.05 + bp.z * 0.19 + transformed.x * 0.2) * 0.06 * k;
-        }` : ''}
+        `${wind ? WIND_LEAVES : ''}
         #include <project_vertex>
         vec4 wpM = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
