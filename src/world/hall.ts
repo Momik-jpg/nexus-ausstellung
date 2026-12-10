@@ -44,7 +44,8 @@ export interface Hall {
   group: THREE.Group;
   bays: Bay[];
   sun: THREE.DirectionalLight;
-  update(dt: number, t: number, focus: THREE.Vector3): void;
+  /** `viewer`: Kameraposition; ferne Holzlamellen werden dann durch eine gefilterte Fläche ersetzt (gegen Moiré) */
+  update(dt: number, t: number, focus: THREE.Vector3, viewer?: THREE.Vector3): void;
   applyTier(s: TierSettings): void;
   /** Hängt einen fertig gebauten Raum in seine Nische */
   attach(index: number, ex: Exhibit, toast: (m: string) => void): void;
@@ -371,6 +372,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     wallPiece(cursor, HALL_END_Z, 0, CEIL_HALL);
     piers.push({ side, z0: cursor, z1: HALL_END_Z });
   }
+  let updateSlats: (viewer: THREE.Vector3) => void = () => undefined;
   // ---------- Leben im Gang: Eichenlamellen an den Wandstücken, davor Pflanzkübel ----------
   {
     // Breite Lamellen mit schmaler Fuge und holzfarbenem Grund: ruhiger als feine Streifen auf Schwarz
@@ -405,6 +407,61 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     // Stirnwand: zwei grosse Kübel flankieren die Gravur
     for (const sx of [-1, 1]) spots.push({ x: sx * 3.3, z: HALL_END_Z + 0.42, length: 2.4, growth: 1.6 });
     group.add(slats, backs);
+
+    // Ferne Lamellen flimmern: Ab rund 9 m liegen Lamelle und Fuge auf dem Bildschirm nur noch wenige Pixel
+    // auseinander, und jede kleine Kamerabewegung lässt das Streifenmuster springen (Moiré; gemessen in einer
+    // Bild-für-Bild-Kamerafahrt: an den Lamellen 44'000 Hell-Dunkel-Sprünge je Million Pixel und Bild, ohne
+    // Lamellen 3'300). Darum liegt hinter den Vorderseiten eine Fläche je Wandstück, die Lamellen und Fugen als
+    // Streifen zeichnet, und zwar über die Pixelbreite gemittelt (kein Aliasing). Lamellen weiter weg als
+    // SLAT_LOD werden ausgeblendet; nahe verdecken die Fläche bis auf die Fugen.
+    const SLAT_LOD = 9;
+    const panelMat = scanMaterial('oak', { roughness: 0.85, normal: 0.35 });
+    panelMat.color.setScalar(0.97);
+    panelMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vSlat;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          // Lamellenzähler entlang des Wandstücks: 0 am einen Ende, n am anderen (Breite = n × Teilung)
+          vSlat = (position.x + 0.5) * length(instanceMatrix[0].xyz) / ${PITCH.toFixed(3)};`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying float vSlat;
+          // Stammfunktion eines Streifens: Lamelle von 0,1 bis 0,9 jeder Teilung
+          float slatInt(float x) { return floor(x) * 0.8 + clamp(fract(x) - 0.1, 0.0, 0.8); }`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          float wS = max(fwidth(vSlat), 1e-4);
+          float slatMask = (slatInt(vSlat + 0.5 * wS) - slatInt(vSlat - 0.5 * wS)) / wS;
+          diffuseColor.rgb *= mix(0.45, 1.35, slatMask);`);
+    };
+    panelMat.customProgramCacheKey = () => 'slat-panel';
+    const panels = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, SLAT_H), panelMat, spans.length);
+    panels.receiveShadow = true;
+    spans.forEach((w, i) => {
+      const n = Math.floor(w.len / PITCH), mid = (w.z0 + w.z1) / 2;
+      // Auf halber Lamellentiefe, zur Gangmitte gedreht; die Breite (x) ist n × Teilung
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -w.side * Math.PI / 2);
+      panels.setMatrixAt(i, m.compose(new THREE.Vector3(w.side * (cw - 0.045), Y0 + SLAT_H / 2, mid), q, new THREE.Vector3(n * PITCH, 1, 1)));
+    });
+    group.add(panels);
+    const slatPos: THREE.Vector3[] = [];
+    const slatMatrix = new THREE.Matrix4(), hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let j = 0; j < count; j++) { slats.getMatrixAt(j, slatMatrix); slatPos.push(new THREE.Vector3().setFromMatrixPosition(slatMatrix)); }
+    // Begrenzungskugel jetzt mit allen Lamellen festlegen: three.js rechnet sie sonst beim ersten Zeichnen aus den
+    // dann sichtbaren aus, und später eingeblendete Lamellen lägen ausserhalb (ganzes Objekt fälschlich weggeschnitten)
+    slats.computeBoundingSphere();
+    const slatShown = slatPos.map(() => true);
+    updateSlats = (viewer) => {
+      let changed = false;
+      for (let j = 0; j < slatPos.length; j++) {
+        const p = slatPos[j];
+        const show = Math.hypot(p.x - viewer.x, p.z - viewer.z) < SLAT_LOD;
+        if (show === slatShown[j]) continue;
+        slatShown[j] = show;
+        slats.setMatrixAt(j, show ? slatMatrix.makeTranslation(p.x, p.y, p.z) : hidden);
+        changed = true;
+      }
+      if (changed) slats.instanceMatrix.needsUpdate = true;
+    };
     // Kübel abschnittsweise bauen: So zeichnet die Grafikkarte nur die Pflanzen im Blickfeld
     const chunks = new Map<number, PlanterSpot[]>();
     for (const sp of spots) { const key = Math.floor(sp.z / 21); chunks.set(key, [...(chunks.get(key) ?? []), sp]); }
@@ -427,7 +484,27 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     const DROP = 2.5;
     const lampZ: number[] = [];
     for (let z = HALL_START_Z - 17.5; z > HALL_END_Z + 2; z -= 7) lampZ.push(z);
-    const rods = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.008, 0.008, DROP, 6), mats.blackMetal, lampZ.length * 2);
+    // Die Stäbe sind 1,6 cm dick und werden ab rund 15 m schmaler als ein Pixel: Dann zerfallen sie in Punkte, die
+    // bei jeder Kamerabewegung springen. Der Shader verbreitert sie deshalb auf mindestens rund einen Pixel.
+    const rodRadius = 0.008;
+    const rodView = { value: 1000 };
+    const rodMat = mats.blackMetal.clone();
+    rodMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uViewH = rodView;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uViewH;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          {
+            vec4 axis = modelViewMatrix * instanceMatrix * vec4(0.0, transformed.y, 0.0, 1.0);
+            // Weltgrösse eines Pixels in dieser Tiefe (Perspektive: 2 · Tiefe / (P[1][1] · Bildhöhe))
+            float px = 2.0 * max(-axis.z, 0.01) / (projectionMatrix[1][1] * uViewH);
+            transformed.xz *= max(1.0, 0.6 * px / ${rodRadius.toFixed(4)});
+          }`);
+    };
+    rodMat.customProgramCacheKey = () => 'hall-rod';
+    const rods = new THREE.InstancedMesh(new THREE.CylinderGeometry(rodRadius, rodRadius, DROP, 6), rodMat, lampZ.length * 2);
+    const viewport = new THREE.Vector4();
+    rods.onBeforeRender = (renderer) => { rodView.value = Math.max(1, renderer.getCurrentViewport(viewport).w); };
     const globes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.84, 0.6).multiplyScalar(2.4) }), lampZ.length * 2);
     lampZ.forEach((z, i) => [-1, 1].forEach((sx, j) => {
       rods.setMatrixAt(i * 2 + j, m.makeTranslation(sx * 2.7, CEIL_HALL - 0.3 - DROP / 2, z));
@@ -781,7 +858,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       const rt = mirror.getRenderTarget();
       if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
     },
-    update(dt, t, focus) {
+    update(dt, t, focus, viewer) {
+      if (viewer) updateSlats(viewer);
       for (const s of shafts) s.uniforms.uTime.value = t;
       // Ferne Pflanzen im Gang nicht zeichnen: Sie liegen im Blickfeld, sind aber nur wenige Pixel gross.
       // Statt hart umzuschalten, wachsen sie zwischen 46 und 37 m Abstand aus der Erde; die Kübel selbst

@@ -312,10 +312,12 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
    * mit denen three.js die Schattenkarten zeichnet. Diese entstehen erst, wenn ein Schattenwerfer zum ersten Mal in
    * eine Schattenkamera gerät, und zwar blockierend mitten im Bild. Gemessen (WebGL-Mitschnitt beim Gang durch die
    * Halle, Stufe Hoch): nach dem Laden entstand genau ein Programm, eine Tiefenvariante für instanzierte Teile mit
-   * eigener Farbe je Instanz. Deshalb einmal die ganze Szene in ein 1 × 1-Ziel zeichnen, mit `object` ohne
-   * Sichtbarkeitsprüfung: Dabei entstehen alle Schattenvarianten seiner Teile (und die Schattenkarte des Raumspots).
+   * eigener Farbe je Instanz. Deshalb einmal die ganze Szene zeichnen, mit `object` ohne Sichtbarkeitsprüfung:
+   * Dabei entstehen alle Schattenvarianten seiner Teile (und die Schattenkarte des Raumspots).
+   * Ziel ist das Zwischenbild des Composers (volle Grösse, überschreibt der nächste Szenendurchgang ohnehin). Ein
+   * 1 × 1-Ziel war falsch: Das Glas-Vorbild richtet seine Grösse nach dem aktuellen Ziel (1 × 0,5 → 0 Pixel), WebGL
+   * meldete dann hunderte Fehler «Framebuffer is incomplete», und das Glas-Vorbild wurde jedes Mal neu angelegt.
    */
-  const warmTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 });
   const warmShadows = (object: THREE.Object3D) => {
     if (!renderer.shadowMap.enabled) return;
     const restore: (() => void)[] = [];
@@ -331,7 +333,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     if (stageSpot.castShadow) stageSpot.shadow.needsUpdate = true;
     hall.suspendMirror(true);
     try {
-      renderer.setRenderTarget(warmTarget);
+      renderer.setRenderTarget(composer.renderTarget1);
       renderer.render(scene, camera);
     } finally {
       renderer.setRenderTarget(null);
@@ -675,7 +677,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     if (Math.abs(viewShift) > 0.5) camera.setViewOffset(w, h, viewShift, 0, w, h);
     else if (camera.view?.enabled) camera.clearViewOffset();
     director.focusPoint(focus);
-    hall.update(dt, t, focus);
+    hall.update(dt, t, focus, camera.position);
     // Schatten nur bei Bedarf neu berechnen: im Raum jedes Bild (Exponate bewegen sich, das Schattentheater lebt davon),
     // im Gang und auf dem Startbild nur, wenn die Schattenkarte gewandert ist, sonst jedes vierte Bild
     shadowTick++;

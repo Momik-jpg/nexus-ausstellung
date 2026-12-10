@@ -1,8 +1,42 @@
 # Veröffentlichungen
 
+## 10. Dezember 2026 · (22) Flackern der Eichenlamellen und Deckenstangen
+
+- **Stand:** Branch `claude/project-thread-jd3mzb`, **nicht gemergt, nicht deployt**.
+
+### Zugeordnet
+
+- Aufnahme in der Cloud, Bild für Bild: Die Kamera wird über `parallax` in Schritten unter einem Pixel je Bild
+  verschoben, gezählt werden Pixel, deren Helligkeit sich zweimal hintereinander gegenläufig ändert (Schwelle 12).
+  Die Cloud hat keine Grafikkarte (SwiftShader); Zeiten sind dort nicht aussagekräftig, die Bilder selbst schon.
+- Ursache ist Kantenflimmern (Moiré) der Geometrie, kein Effekt: Die Eichenlamellen (20 cm Abstand) werden in der
+  Ferne schmaler als ein Pixel, ihre Kanten springen bei kleinster Bewegung. Ohne Lamellen fällt die Zählung im
+  Lamellenbereich fast ganz weg; einfarbige Lamellen, hellere Rückwand oder Lamellen ohne Schatten helfen nicht.
+  Zweite Quelle: die dünnen Pendelstangen der Deckenleuchten (unter einem Pixel breit).
+
+### Geändert
+
+- Lamellen weiter als 9 m vom Betrachter werden durch eine Fläche ersetzt, die das Streifenmuster rechnerisch über
+  das Pixel mittelt (`fwidth`), statt es abzutasten (`src/world/hall.ts`, `updateSlats`). Nahe Lamellen bleiben echte
+  Geometrie.
+- Pendelstangen werden im Vertex-Shader auf mindestens rund ein Pixel verbreitert.
+- Regression aus Eintrag 21 behoben: `warmShadows` zeichnete in ein 1 × 1-Ziel. Das Glas-Vorbild (Transmission)
+  richtet sich nach dem aktuellen Ziel und bekam 0 Pixel; WebGL meldete rund 250 Mal «Framebuffer incomplete». Jetzt
+  zeichnet `warmShadows` ins Zwischenbild des Composers.
+
+### Gemessen (Cloud, Hoch, Feinschwenk, Umkehrungen je Million Pixel)
+
+| Stand | Gesamt | Lamellen rechts | Decke |
+|---|---|---|---|
+| main | 1'293 | 8'445 | 2'070 |
+| nur Lamellen-Fläche | 775 | 802 | 2'111 |
+| Lamellen-Fläche + Stangen | 710 | 783 | 1'749 |
+
+Rest: Türkanten und Pflanzen. Auf echter Grafikkarte (Momiks PC) noch nicht nachgemessen.
+
 ## 9. Dezember 2026 · (21) Schatten-Shader beim Gehen
 
-- **Stand:** Branch `claude/project-thread-jd3mzb` (PR 16), **nicht gemergt, nicht deployt**.
+- **Stand:** PR 16, gemergt (c4ccf6f).
 
 ### Zugeordnet und geändert
 
