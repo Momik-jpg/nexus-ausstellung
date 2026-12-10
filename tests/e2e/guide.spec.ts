@@ -21,10 +21,10 @@ test.beforeEach(async ({ page }) => {
 test('Start im ersten Raum, «Weiter» geht zum nächsten, das Panel folgt', async ({ page }) => {
   const problems = watch(page);
   await start(page);
-  await expect(page.locator('.guide-now')).toHaveText('Führung · Raum 1 von 11 · Useless Mobs Reworked');
+  await expect(page.locator('.guide-now')).toHaveText('Führung · Raum 1 von 12 · Useless Mobs Reworked');
   await expect(page.locator('.panel-title')).toHaveText('Useless Mobs Reworked');
   await page.locator(`${bar} button`, { hasText: 'Weiter' }).click();
-  await expect(page.locator('.guide-now')).toHaveText('Führung · Raum 2 von 11 · Project Ferrum');
+  await expect(page.locator('.guide-now')).toHaveText('Führung · Raum 2 von 12 · Project Ferrum');
   await expect(page.locator('.panel-title')).toHaveText('Project Ferrum');
   expectClean(problems);
 });

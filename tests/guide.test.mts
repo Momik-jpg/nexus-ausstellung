@@ -11,8 +11,8 @@ check('Tab und Umschalttasten lassen die Führung laufen', () => {
 check('jede andere Taste übergibt die Steuerung', () => {
   for (const k of ['Escape', 'Enter', ' ', 'ArrowDown', 'ArrowRight', 'a', ',', 'k']) assert.equal(guideKeepsKey(k), false);
 });
-check('Verweildauer: elf Räume zu zwölf Sekunden sind 132 Sekunden ohne Fahrten', () => {
-  assert.equal(guideDwellSeconds(11, 12000), 132);
+check('Verweildauer: zwölf Räume zu zwölf Sekunden sind 144 Sekunden ohne Fahrten', () => {
+  assert.equal(guideDwellSeconds(12, 12000), 144);
   assert.equal(guideDwellSeconds(0, 12000), 0);
 });
 
