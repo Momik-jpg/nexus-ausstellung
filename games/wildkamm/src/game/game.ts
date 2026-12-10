@@ -384,6 +384,7 @@ export class Game {
       const dmg = tickVitals(this.vitals, { dt, sprinting: this.player.sprinting, moving: this.player.moving, cold: night && !this.underRoof(), nearFire, inWater: this.player.inWater, coldResist: pd.coldResist, healthScale: pd.maxHealth / 100, staminaScale: pd.maxStamina / 100, burning: this.burning > 0 && !this.player.inWater });
       if (dmg > 0) this.lastCause = this.burning > 0 ? 'Verbrannt.' : this.vitals.hunger <= 0 ? 'Verhungert.' : this.vitals.thirst <= 0 ? 'Verdurstet.' : 'Erfroren.';
       this.world.tickRegrow(dt);
+      this.world.tickFx(dt);
       this.tickCreatures(dt, night);
       this.tickCrafting(dt);
       this.attackCd = Math.max(0, this.attackCd - dt);
@@ -583,7 +584,7 @@ export class Game {
       if (tool) this.wearSelected();
       (n.kind === 'baum' ? sfx.wood : n.kind === 'busch' || n.kind === 'faser' ? sfx.leaves : sfx.stone)();
       this.xp(n.kind === 'erz' ? 3 : n.kind === 'baum' || n.kind === 'stein' ? 2 : 1);
-      if (this.world.hitNode(t.id) && n.kind === 'baum') this.hud.log('Der Baum fällt.', '');
+      if (this.world.hitNode(t.id, this.player.pos) && n.kind === 'baum') this.hud.log('Der Baum fällt.', '');
       if (!tool && (n.kind === 'stein' || n.kind === 'erz' || n.kind === 'baum') && this.rand() < 0.25) this.hurtPlayer(1, 'Mit blossen Händen …');
     } else if (t.kind === 'creature') {
       const c = t.c;

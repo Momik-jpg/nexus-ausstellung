@@ -37,6 +37,15 @@ const FACES: Record<Block, [string, string, string]> = {
 
 /** Treffer-Punkte je Knotenart (Schläge bis erschöpft) und Nachwachszeit in Sekunden */
 export const NODE_HITS: Record<NodeKind, number> = { baum: 6, busch: 2, faser: 1, stein: 5, erz: 6 };
+/** Farben der Splitter je Rohstoff */
+const CHIP_COLORS: Record<NodeKind | 'blatt', number[]> = {
+  baum: [0x6a4a2c, 0x8a6440, 0xb48c58, 0x4e3620],
+  blatt: [0x2f7a2c, 0x3a8c34, 0x4a9a3a, 0x24622a],
+  busch: [0x3f6b35, 0x4a7a3e, 0x6a2d92, 0x8a44b2],
+  faser: [0x9ab050, 0xd8d0a0, 0x7a9a40],
+  stein: [0x7e7e7a, 0x9a9a95, 0x5e5e5a, 0xb4b4ae],
+  erz: [0x7e7e7a, 0xc87533, 0xf0b060, 0x5e5e5a]
+};
 export const NODE_REGROW: Record<NodeKind, number> = { baum: 240, busch: 120, faser: 90, stein: 300, erz: 420 };
 
 export class World {
@@ -68,6 +77,14 @@ export class World {
   /** Gelände- und Pflanzenstücke, damit ferne ausgeblendet werden */
   private chunks: { obj: THREE.Object3D; cx: number; cz: number }[] = [];
   private clouds = new THREE.Group();
+  /** Wackelnde Knoten nach einem Schlag: Restzeit */
+  private shaking = new Map<number, number>();
+  /** Splitter: kleine Blöcke mit Geschwindigkeit, die herumfliegen und liegen bleiben */
+  private chipMesh!: THREE.InstancedMesh;
+  private chips: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; life: number; s: number }[] = [];
+  private chipNext = 0;
+  /** Fallende Bäume */
+  private falling: { mesh: THREE.Mesh; axis: THREE.Vector3; t: number; base: THREE.Vector3; landed: boolean; kind: string }[] = [];
   private decorDensity: number;
 
   constructor(readonly seed: number, decorDensity = 1) {
@@ -101,6 +118,7 @@ export class World {
     this.buildLandmarks();
     this.buildDecor();
     this.buildClouds();
+    this.buildChips();
   }
 
   private col(i: number, j: number): number {
@@ -603,14 +621,148 @@ export class World {
     inst.mesh.instanceMatrix.needsUpdate = true;
   }
 
-  /** Ein Schlag auf einen Knoten. Gibt true zurück, wenn er dabei erschöpft wurde. */
-  hitNode(id: number): boolean {
+  /**
+   * Ein Schlag auf einen Knoten: er wackelt, Splitter fliegen. Gibt true zurück, wenn er dabei erschöpft wurde.
+   * `from` ist die Position des Schlagenden (Bäume fallen von ihm weg).
+   */
+  hitNode(id: number, from?: THREE.Vector3): boolean {
     if (this.hits[id] <= 0) return false;
     this.hits[id] -= 1;
-    if (this.hits[id] > 0) return false;
-    this.regrow.set(id, NODE_REGROW[this.nodes[id].kind]);
+    const n = this.nodes[id];
+    const hitY = n.kind === 'baum' ? 1.3 : n.kind === 'stein' || n.kind === 'erz' ? 0.9 : 0.4;
+    this.burst(new THREE.Vector3(n.x, n.y + hitY, n.z), CHIP_COLORS[n.kind], this.hits[id] > 0 ? 7 : 16, from);
+    if (this.hits[id] > 0) {
+      this.shaking.set(id, 0.35);
+      return false;
+    }
+    this.shaking.delete(id);
+    this.regrow.set(id, NODE_REGROW[n.kind]);
+    if (n.kind === 'baum') this.fell(id, from);
     this.setNodeVisible(id, false);
     return true;
+  }
+
+  private buildChips(): void {
+    const g = new THREE.BoxGeometry(1, 1, 1);
+    const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    this.chipMesh = new THREE.InstancedMesh(g, m, 260);
+    this.chipMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.chipMesh.frustumCulled = false;
+    this.chipMesh.castShadow = false;
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < 260; i++) {
+      this.chipMesh.setMatrixAt(i, zero);
+      this.chipMesh.setColorAt(i, new THREE.Color(0xffffff));
+      this.chips.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3(), life: 0, s: 0 });
+    }
+    this.scene.add(this.chipMesh);
+  }
+
+  /** Splitter in den Farben des Materials, vom Schlagenden weg */
+  burst(at: THREE.Vector3, colors: number[], count: number, from?: THREE.Vector3): void {
+    const away = from ? new THREE.Vector3(at.x - from.x, 0, at.z - from.z).normalize() : new THREE.Vector3();
+    const c = new THREE.Color();
+    for (let k = 0; k < count; k++) {
+      const i = this.chipNext;
+      this.chipNext = (this.chipNext + 1) % this.chips.length;
+      const ch = this.chips[i];
+      ch.p.copy(at).add(new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.5));
+      ch.v.set((Math.random() - 0.5) * 4 - away.x * 2.5, 2 + Math.random() * 3.5, (Math.random() - 0.5) * 4 - away.z * 2.5);
+      ch.w.set(Math.random() * 12 - 6, Math.random() * 12 - 6, Math.random() * 12 - 6);
+      ch.life = 1.6 + Math.random() * 1.2;
+      ch.s = 0.07 + Math.random() * 0.1;
+      this.chipMesh.setColorAt(i, c.setHex(colors[Math.floor(Math.random() * colors.length)]));
+    }
+    if (this.chipMesh.instanceColor) this.chipMesh.instanceColor.needsUpdate = true;
+  }
+
+  /** Gefällter Baum: eine Kopie kippt vom Schlagenden weg, schlägt auf und versinkt */
+  private fell(id: number, from?: THREE.Vector3): void {
+    const n = this.nodes[id];
+    const prop = blockProp(this.variant[id]);
+    const mesh = new THREE.Mesh(prop.geometry, prop.materials);
+    mesh.castShadow = true;
+    mesh.position.set(n.x, n.y, n.z);
+    mesh.rotation.y = n.rot;
+    mesh.userData.rot = n.rot;
+    const dir = from ? new THREE.Vector3(n.x - from.x, 0, n.z - from.z) : new THREE.Vector3(1, 0, 0);
+    if (dir.lengthSq() < 1e-4) dir.set(1, 0, 0);
+    dir.normalize();
+    const axis = new THREE.Vector3(dir.z, 0, -dir.x);
+    this.scene.add(mesh);
+    this.falling.push({ mesh, axis, t: 0, base: mesh.position.clone(), landed: false, kind: this.variant[id] });
+  }
+
+  /** Wackeln, Splitter und fallende Bäume weiterrechnen */
+  tickFx(dt: number): void {
+    const m = new THREE.Matrix4();
+    for (const [id, t] of this.shaking) {
+      const left = t - dt;
+      const n = this.nodes[id];
+      const inst = this.instanced.get(this.variant[id]);
+      if (!inst) continue;
+      const i = inst.index.get(id)!;
+      if (left <= 0) {
+        this.shaking.delete(id);
+        inst.mesh.setMatrixAt(i, this.nodeMatrix(n, this.hits[id] > 0, m));
+      } else {
+        const a = Math.sin(left * 50) * left * 0.12;
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(a, n.rot, a * 0.7));
+        const sq = 1 - Math.sin((left / 0.35) * Math.PI) * 0.04;
+        m.compose(new THREE.Vector3(n.x, n.y, n.z), q, new THREE.Vector3(1 / sq, sq, 1 / sq));
+        inst.mesh.setMatrixAt(i, m);
+        this.shaking.set(id, left);
+      }
+      inst.mesh.instanceMatrix.needsUpdate = true;
+    }
+    // Splitter
+    const q = new THREE.Quaternion();
+    const sc = new THREE.Vector3();
+    let any = false;
+    for (let i = 0; i < this.chips.length; i++) {
+      const ch = this.chips[i];
+      if (ch.life <= 0) continue;
+      any = true;
+      ch.life -= dt;
+      ch.v.y -= 18 * dt;
+      ch.p.addScaledVector(ch.v, dt);
+      const g = this.groundAt(ch.p.x, ch.p.z) + ch.s / 2;
+      if (ch.p.y < g) {
+        ch.p.y = g;
+        ch.v.y = Math.abs(ch.v.y) * 0.3;
+        ch.v.x *= 0.5;
+        ch.v.z *= 0.5;
+        ch.w.multiplyScalar(0.5);
+      }
+      ch.r.x += ch.w.x * dt;
+      ch.r.y += ch.w.y * dt;
+      ch.r.z += ch.w.z * dt;
+      const s = ch.life > 0 ? ch.s * Math.min(1, ch.life * 2.5) : 0;
+      m.compose(ch.p, q.setFromEuler(ch.r), sc.set(s, s, s));
+      this.chipMesh.setMatrixAt(i, m);
+    }
+    if (any) this.chipMesh.instanceMatrix.needsUpdate = true;
+    // Fallende Bäume: beschleunigt kippen, aufschlagen, dann versinken
+    for (const f of this.falling) {
+      f.t += dt;
+      const fall = Math.min(1, (f.t / 1.5) ** 2);
+      const ang = fall * (Math.PI / 2 - 0.05);
+      const bounce = f.landed ? Math.sin(Math.min(1, (f.t - 1.5) / 0.35) * Math.PI) * 0.06 : 0;
+      f.mesh.quaternion.setFromAxisAngle(f.axis, ang - bounce).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), f.mesh.userData.rot ?? 0));
+      if (!f.landed && fall >= 1) {
+        f.landed = true;
+        // Aufprall: Blätter und Holz spritzen entlang des Stamms
+        const dir = new THREE.Vector3().crossVectors(f.axis, new THREE.Vector3(0, 1, 0));
+        for (let d = 2; d < 9; d += 2) this.burst(f.base.clone().addScaledVector(dir, d).add(new THREE.Vector3(0, 0.6, 0)), d > 4 ? CHIP_COLORS.blatt : CHIP_COLORS.baum, 6);
+      }
+      if (f.t > 3) {
+        const k = Math.min(1, (f.t - 3) / 1.2);
+        f.mesh.position.y = f.base.y - k * 2.5;
+        f.mesh.scale.setScalar(1 - k * 0.6);
+      }
+    }
+    for (const f of this.falling.filter((f) => f.t > 4.2)) this.scene.remove(f.mesh);
+    this.falling = this.falling.filter((f) => f.t <= 4.2);
   }
 
   depleteNode(id: number, seconds: number): void {
