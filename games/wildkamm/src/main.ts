@@ -71,6 +71,7 @@ function settingsUi(host: Element): void {
   range('sens', 'Mausempfindlichkeit', 0.3, 2.5, 0.05, (v) => `${Math.round(v * 100)} %`);
   range('fov', 'Sichtfeld', 55, 100, 1, (v) => `${v}°`);
   range('volume', 'Lautstärke', 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`);
+  range('music', 'Musik', 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`);
   check('invertY', 'Maus umkehren (oben/unten)');
   check('fps', 'Bilder pro Sekunde zeigen');
   host.append(box);
