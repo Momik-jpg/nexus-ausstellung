@@ -84,9 +84,9 @@ export interface CreatureModel {
   seat: number;
   /** Maulposition für den Feueratem (Modellmasse) */
   mouth: THREE.Vector3;
-  /** Nur Blender-Modelle: Skelett-Animationen */
-  anim?: import('./assets.ts').Animator;
-  /** Nur Blender-Modelle: Sitzpunkt am Knochen, bewegt sich mit dem Tier */
+  /** Block-Modelle: Animationen der Teile */
+  anim?: import('./voxel.ts').AnimLike;
+  /** Block-Modelle: Sitzpunkt am Rumpf, bewegt sich mit dem Tier */
   seatObj?: THREE.Object3D;
 }
 

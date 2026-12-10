@@ -3,12 +3,12 @@ import { fbm, rng } from './rng.ts';
 
 export const WORLD_SIZE = 640; // Kantenlänge der Insel in Metern
 export const WATER_LEVEL = 0;
-export const MAX_HEIGHT = 46;
+export const MAX_HEIGHT = 60;
 
 export type Biome = 'wasser' | 'strand' | 'wiese' | 'wald' | 'fels' | 'gipfel';
 
-/** Geländehöhe an einer Weltposition (Mitte der Insel bei 0/0) */
-export function heightAt(x: number, z: number, seed: number): number {
+/** Rohes Gelände ohne Terrassen und Tempelplätze */
+function rawHeight(x: number, z: number, seed: number): number {
   const half = WORLD_SIZE / 2;
   // Radialer Abfall zum Meer, leicht verbeult, damit die Küste nicht kreisrund ist
   const d = Math.hypot(x, z) / half;
@@ -16,10 +16,84 @@ export function heightAt(x: number, z: number, seed: number): number {
   const mask = 1 - smoothstep(0.4, 0.95, d + wobble);
   // Hügeliges Tiefland mit Wiesen und Wald
   const lowland = 2 + fbm(x * 0.012, z * 0.012, seed, 5) * 11;
-  // Grat: ein Höhenzug quer über das Innere der Insel (namensgebend)
+  // Grat: ein schroffer Höhenzug quer über das Innere der Insel, wie eine kleine Andenkette
   const r = 1 - Math.abs(fbm(x * 0.005 + 9, z * 0.005 + 3, seed + 31, 4) * 2 - 1);
-  const mountain = Math.pow(r, 4) * MAX_HEIGHT * (1 - smoothstep(0.15, 0.7, d + wobble));
+  const jag = 1 + (fbm(x * 0.03, z * 0.03, seed + 77, 3) - 0.5) * 0.5 * r;
+  const mountain = Math.pow(r, 4) * MAX_HEIGHT * jag * (1 - smoothstep(0.15, 0.7, d + wobble));
   return -16 + (lowland + mountain + 16) * mask;
+}
+
+/** Stufenhöhe der Anbauterrassen: ein Block, damit man jede Stufe hinaufsteigen kann */
+export const TERRACE_STEP = 1;
+
+/** Wie stark an dieser Stelle Terrassen in den Hang gebaut sind (0..1) */
+export function terraceAmount(x: number, z: number, seed: number, h = rawHeight(x, z, seed)): number {
+  const zone = smoothstep(0.5, 0.62, fbm(x * 0.008 - 50, z * 0.008 + 20, seed + 91, 3));
+  const band = smoothstep(5, 8, h) * (1 - smoothstep(26, 32, h));
+  return zone * band;
+}
+
+export interface Site {
+  kind: 'pyramide' | 'ruine';
+  x: number;
+  z: number;
+  /** Höhe des eingeebneten Platzes */
+  h: number;
+  /** Radius des ebenen Platzes */
+  r: number;
+  /** Drehung in Vierteldrehungen (0..3) */
+  rot: number;
+}
+
+const siteCache = new Map<number, Site[]>();
+
+/** Plätze für Stufenpyramiden und Ruinen: flaches, trockenes Tiefland, weit genug auseinander */
+export function sites(seed: number): Site[] {
+  const hit = siteCache.get(seed);
+  if (hit) return hit;
+  const r = rng(seed ^ 0x7e3a1e);
+  const out: Site[] = [];
+  const want: Site['kind'][] = ['pyramide', 'pyramide', 'pyramide', 'ruine', 'ruine', 'ruine', 'ruine', 'ruine'];
+  for (const kind of want) {
+    for (let t = 0; t < 400; t++) {
+      const x = (r() * 2 - 1) * WORLD_SIZE * 0.36;
+      const z = (r() * 2 - 1) * WORLD_SIZE * 0.36;
+      const h = rawHeight(x, z, seed);
+      if (h < 3.5 || h > 16) continue;
+      const rad = kind === 'pyramide' ? 22 : 10;
+      // Nicht zu steil: Höhenunterschied am Rand des Platzes
+      let span = 0;
+      for (let a = 0; a < 8; a++) span = Math.max(span, Math.abs(rawHeight(x + Math.cos(a) * rad, z + Math.sin(a) * rad, seed) - h));
+      if (span > 5) continue;
+      if (out.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + rad + 40)) continue;
+      // Auf das Blockraster: ganze Meter für Mitte und Bodenhöhe
+      out.push({ kind, x: Math.round(x), z: Math.round(z), h: Math.round(h), r: rad, rot: Math.floor(r() * 4) });
+      break;
+    }
+  }
+  siteCache.set(seed, out);
+  return out;
+}
+
+/** Geländehöhe an einer Weltposition (Mitte der Insel bei 0/0) */
+export function heightAt(x: number, z: number, seed: number): number {
+  let h = rawHeight(x, z, seed);
+  // Terrassen: ebene Stufen mit steilen Böschungen
+  const t = terraceAmount(x, z, seed, h);
+  if (t > 0) {
+    const k = h / TERRACE_STEP;
+    const f = k - Math.floor(k);
+    const stepped = (Math.floor(k) + smoothstep(0.72, 1, f)) * TERRACE_STEP;
+    h = h + (stepped - h) * t;
+  }
+  // Tempelplätze einebnen, mit weichem Übergang
+  for (const st of sites(seed)) {
+    const d = Math.hypot(x - st.x, z - st.z);
+    if (d > st.r + 14) continue;
+    const w = 1 - smoothstep(st.r, st.r + 14, d);
+    h = h + (st.h - h) * w;
+  }
+  return h;
 }
 
 /** Steigung als Länge des Gradienten (0 = flach, 1 = 45°) */
@@ -75,6 +149,8 @@ export function generateNodes(seed: number, attempts = 9000): ResourceNode[] {
     const key = `${Math.floor(x / cell)},${Math.floor(z / cell)}`;
     if (occupied.has(key)) continue;
     const biome = biomeAt(x, z, seed);
+    // Auf Tempelplätzen wächst nichts
+    if (sites(seed).some((st) => Math.hypot(st.x - x, st.z - z) < st.r + 3)) continue;
     const table = SPAWN[biome];
     let roll = r() * 1.6;
     for (const [kind, density] of Object.entries(table) as [NodeKind, number][]) {

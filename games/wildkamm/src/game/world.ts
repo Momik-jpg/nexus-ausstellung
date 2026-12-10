@@ -1,20 +1,38 @@
-// Die Insel als Three.js-Szene: Gelände, Wasser, Himmel, Licht und die Rohstoffknoten.
+// Die Insel als Three.js-Szene im Blockstil: Gelände aus Blocksäulen (1 m), Wasser, Himmel, Licht,
+// Bäume, Felsen und Pflanzen aus Blöcken, Pyramiden und Ruinen als Teil des Geländes.
 import * as THREE from 'three';
-import { heightAt, biomeAt, generateNodes, WORLD_SIZE, WATER_LEVEL, type ResourceNode, type NodeKind } from '../logic/terrain.ts';
+import { heightAt, generateNodes, sites, terraceAmount, WORLD_SIZE, WATER_LEVEL, type ResourceNode, type NodeKind } from '../logic/terrain.ts';
+import { landmarkBoxes, landmarkColumns, landmarkSolids, type LandmarkBox } from '../logic/landmarks.ts';
+import { fbm, rng } from '../logic/rng.ts';
 import { sunElevation } from '../logic/survival.ts';
-import { nodeGeometry, flatMat } from './models.ts';
-import { propGeometry } from './assets.ts';
+import { tex } from './pixels.ts';
+import { VoxBuilder, blockProp, PROP_RADIUS } from './blockprops.ts';
 
-const SEGMENTS = 200;
-const STEP = WORLD_SIZE / SEGMENTS;
+const SIZE = WORLD_SIZE;
+const HALF = SIZE / 2;
+/** Kantenlänge eines Gelände-Stücks (eigenes Mesh, fern ausgeblendet) */
+const CHUNK = 64;
+const FLOOR = -16;
 
-const BIOME_COLOR = {
-  wasser: 0xb9a77a,
-  strand: 0xd8c690,
-  wiese: 0x7aa04a,
-  wald: 0x4f7a37,
-  fels: 0x8a857a,
-  gipfel: 0xb8b5ad
+/** Blockarten des Geländes */
+const BLOCKS = ['', 'gras', 'gras2', 'sand', 'stein', 'schnee', 'erde', 'kies', 'kalk', 'glyphe', 'rot', 'inka', 'feld'] as const;
+type Block = (typeof BLOCKS)[number];
+const B = Object.fromEntries(BLOCKS.map((b, i) => [b, i])) as Record<Block, number>;
+/** Textur oben, an der Seite des obersten Blocks und darunter */
+const FACES: Record<Block, [string, string, string]> = {
+  '': ['stein', 'stein', 'stein'],
+  gras: ['gras', 'gras_seite', 'erde'],
+  gras2: ['gras2', 'gras2_seite', 'erde'],
+  sand: ['sand', 'sand', 'sand'],
+  stein: ['stein', 'stein', 'stein'],
+  schnee: ['schnee', 'schnee_seite', 'stein'],
+  erde: ['erde', 'erde', 'erde'],
+  kies: ['kies', 'kies', 'kies'],
+  kalk: ['kalk', 'kalk', 'kalk'],
+  glyphe: ['kalk', 'glyphe', 'kalk'],
+  rot: ['rot', 'rot', 'rot'],
+  inka: ['inka', 'inka', 'inka'],
+  feld: ['feld', 'erde', 'erde']
 };
 
 /** Treffer-Punkte je Knotenart (Schläge bis erschöpft) und Nachwachszeit in Sekunden */
@@ -30,9 +48,11 @@ export class World {
   readonly hits: number[];
   /** Sekunden bis zum Nachwachsen pro abgebautem Knoten */
   readonly regrow = new Map<number, number>();
-  private heights: Float32Array;
+  /** Oberkante jeder Blocksäule (ganze Meter) und ihre Blockart */
+  private tops = new Int16Array(SIZE * SIZE);
+  private kinds = new Uint8Array(SIZE * SIZE);
   private instanced = new Map<string, { mesh: THREE.InstancedMesh; index: Map<number, number> }>();
-  /** Modellvariante je Knoten (Laubbaum, zweiter Laubbaum, Tanne …) */
+  /** Modellvariante je Knoten (Kapokbaum, Fruchtbaum, Tanne …) */
   private variant: string[] = [];
   /** Raster für Kollisionen mit Stämmen und Felsen: Zelle → Knoten-IDs */
   private grid = new Map<number, number[]>();
@@ -40,17 +60,24 @@ export class World {
   private sky: THREE.Mesh;
   private stars: THREE.Points;
   private water: THREE.Mesh;
+  private waterTex: THREE.Texture;
   private skyColor = new THREE.Color();
   private fog: THREE.Fog;
+  /** Kollision der hohlen Bauwerksteile (Tempelhäuser) */
+  readonly landmarkBoxes: LandmarkBox[] = [];
+  /** Gelände- und Pflanzenstücke, damit ferne ausgeblendet werden */
+  private chunks: { obj: THREE.Object3D; cx: number; cz: number }[] = [];
+  private clouds = new THREE.Group();
+  private decorDensity: number;
 
-  constructor(readonly seed: number) {
-    // Höhenraster einmal berechnen; Spielerphysik und Mesh nutzen dieselben Werte
-    this.heights = new Float32Array((SEGMENTS + 1) * (SEGMENTS + 1));
-    for (let j = 0; j <= SEGMENTS; j++) for (let i = 0; i <= SEGMENTS; i++) this.heights[j * (SEGMENTS + 1) + i] = heightAt(-WORLD_SIZE / 2 + i * STEP, -WORLD_SIZE / 2 + j * STEP, seed);
+  constructor(readonly seed: number, decorDensity = 1) {
+    this.decorDensity = decorDensity;
+    this.fillColumns();
 
     this.fog = new THREE.Fog(0xa9c4dc, 60, 320);
     this.scene.fog = this.fog;
-    this.scene.add(this.buildTerrain());
+    this.buildTerrain();
+    this.waterTex = tex('wasser').clone();
     this.water = this.buildWater();
     this.scene.add(this.water);
     this.sky = this.buildSky();
@@ -71,62 +98,277 @@ export class World {
     this.nodes = generateNodes(seed);
     this.hits = this.nodes.map((n) => NODE_HITS[n.kind]);
     this.buildNodes();
+    this.buildLandmarks();
+    this.buildDecor();
+    this.buildClouds();
   }
 
-  /** Bodenhöhe genau so, wie das Mesh sie zeigt (Dreiecke des Rasters interpoliert) */
+  private col(i: number, j: number): number {
+    return j * SIZE + i;
+  }
+
+  /** Höhe und Blockart jeder Säule aus dem Gelände, dann Pyramiden und Ruinen hineinsetzen */
+  private fillColumns(): void {
+    const raw = new Float32Array(SIZE * SIZE);
+    for (let j = 0; j < SIZE; j++)
+      for (let i = 0; i < SIZE; i++) raw[this.col(i, j)] = heightAt(i - HALF + 0.5, j - HALF + 0.5, this.seed);
+    for (let j = 0; j < SIZE; j++)
+      for (let i = 0; i < SIZE; i++) {
+        const k = this.col(i, j);
+        const h = raw[k];
+        const top = Math.max(FLOOR, Math.round(h));
+        this.tops[k] = top;
+        const x = i - HALF + 0.5;
+        const z = j - HALF + 0.5;
+        const hx = raw[this.col(Math.min(SIZE - 1, i + 1), j)] - raw[this.col(Math.max(0, i - 1), j)];
+        const hz = raw[this.col(i, Math.min(SIZE - 1, j + 1))] - raw[this.col(i, Math.max(0, j - 1))];
+        const slope = Math.hypot(hx, hz) / 2;
+        let b: Block;
+        if (top <= 0) b = h < -5 ? 'kies' : 'sand';
+        else if (h < 1.6) b = 'sand';
+        else if (h + (fbm(x * 0.1, z * 0.1, this.seed + 5, 2) - 0.5) * 6 > 37) b = 'schnee';
+        else if (h > 22 || slope > 0.85) b = 'stein';
+        else if (terraceAmount(x, z, this.seed) > 0.6) b = 'feld';
+        else b = fbm(x * 0.015 + 100, z * 0.015, this.seed + 55, 3) > 0.52 ? 'gras2' : 'gras';
+        this.kinds[k] = B[b];
+      }
+    for (const st of sites(this.seed))
+      for (const c of landmarkColumns(st)) {
+        const i = c.i + HALF;
+        const j = c.j + HALF;
+        if (i < 0 || j < 0 || i >= SIZE || j >= SIZE) continue;
+        const k = this.col(i, j);
+        this.tops[k] = c.top;
+        this.kinds[k] = B[c.block];
+      }
+  }
+
+  /** Nächster freier Platz (kein Fels, kein Stamm, trocken) um einen Punkt, auf dem man stehen kann */
+  freeSpot(x: number, z: number): { x: number; z: number } {
+    for (let r = 0; r < 30; r += 0.75)
+      for (let a = 0; a < 16; a++) {
+        const px = x + Math.cos((a / 16) * Math.PI * 2) * r;
+        const pz = z + Math.sin((a / 16) * Math.PI * 2) * r;
+        if (this.groundAt(px, pz) >= 1 && this.blockingNode(px, pz, 0.6) < 0) return { x: px, z: pz };
+        if (r === 0) break;
+      }
+    return { x, z };
+  }
+
+  /** Bodenhöhe: Oberkante der Blocksäule unter dem Punkt */
   groundAt(x: number, z: number): number {
-    const fx = (x + WORLD_SIZE / 2) / STEP;
-    const fz = (z + WORLD_SIZE / 2) / STEP;
-    const i = Math.min(SEGMENTS - 1, Math.max(0, Math.floor(fx)));
-    const j = Math.min(SEGMENTS - 1, Math.max(0, Math.floor(fz)));
-    const u = Math.min(1, Math.max(0, fx - i));
-    const v = Math.min(1, Math.max(0, fz - j));
-    const W = SEGMENTS + 1;
-    const h00 = this.heights[j * W + i];
-    const h10 = this.heights[j * W + i + 1];
-    const h01 = this.heights[(j + 1) * W + i];
-    const h11 = this.heights[(j + 1) * W + i + 1];
-    // PlaneGeometry teilt jedes Feld entlang der Diagonale von (i, j+1) nach (i+1, j)
-    if (u + v <= 1) return h00 + (h10 - h00) * u + (h01 - h00) * v;
-    return h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
+    const i = Math.floor(x + HALF);
+    const j = Math.floor(z + HALF);
+    if (i < 0 || j < 0 || i >= SIZE || j >= SIZE) return FLOOR;
+    return this.tops[j * SIZE + i];
   }
 
-  private buildTerrain(): THREE.Mesh {
-    const g = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, SEGMENTS, SEGMENTS);
-    g.rotateX(-Math.PI / 2);
-    const pos = g.getAttribute('position');
-    const colors = new Float32Array(pos.count * 3);
-    const c = new THREE.Color();
-    for (let k = 0; k < pos.count; k++) {
-      const x = pos.getX(k);
-      const z = pos.getZ(k);
-      // Zeilen der PlaneGeometry laufen nach dem Drehen von -z nach +z, Spalten von -x nach +x
-      const i = Math.round((x + WORLD_SIZE / 2) / STEP);
-      const j = Math.round((z + WORLD_SIZE / 2) / STEP);
-      const h = this.heights[j * (SEGMENTS + 1) + i];
-      pos.setY(k, h);
-      c.setHex(BIOME_COLOR[biomeAt(x, z, this.seed)]);
-      const shade = 0.9 + ((Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1) * 0.08;
-      colors[k * 3] = c.r * shade;
-      colors[k * 3 + 1] = c.g * shade;
-      colors[k * 3 + 2] = c.b * shade;
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    g.computeVertexNormals();
-    const mesh = new THREE.Mesh(g, flatMat);
-    mesh.receiveShadow = true;
-    mesh.name = 'terrain';
-    return mesh;
+  private topAt(i: number, j: number): number {
+    if (i < 0 || j < 0 || i >= SIZE || j >= SIZE) return FLOOR;
+    return this.tops[j * SIZE + i];
+  }
+
+  /** Gelände in Stücken: Oberseiten zu Rechtecken zusammengefasst, Seiten nur wo eine Nachbarsäule tiefer ist */
+  private buildTerrain(): void {
+    const n = SIZE / CHUNK;
+    for (let cj = 0; cj < n; cj++)
+      for (let ci = 0; ci < n; ci++) {
+        const v = new VoxBuilder();
+        const i0 = ci * CHUNK;
+        const j0 = cj * CHUNK;
+        const done = new Uint8Array(CHUNK * CHUNK);
+        for (let j = 0; j < CHUNK; j++)
+          for (let i = 0; i < CHUNK; i++) {
+            if (done[j * CHUNK + i]) continue;
+            const k = this.col(i0 + i, j0 + j);
+            const h = this.tops[k];
+            const b = this.kinds[k];
+            let w = 1;
+            while (i + w < CHUNK && !done[j * CHUNK + i + w] && this.tops[k + w] === h && this.kinds[k + w] === b) w++;
+            let d = 1;
+            grow: while (j + d < CHUNK) {
+              for (let a = 0; a < w; a++) {
+                const kk = this.col(i0 + i + a, j0 + j + d);
+                if (done[(j + d) * CHUNK + i + a] || this.tops[kk] !== h || this.kinds[kk] !== b) break grow;
+              }
+              d++;
+            }
+            for (let bb = 0; bb < d; bb++) for (let a = 0; a < w; a++) done[(j + bb) * CHUNK + i + a] = 1;
+            const x0 = i0 + i - HALF;
+            const z0 = j0 + j - HALF;
+            v.quad(FACES[BLOCKS[b]][0], [[x0, h, z0 + d], [x0 + w, h, z0 + d], [x0 + w, h, z0], [x0, h, z0]], [0, 1, 0], w, d, 1);
+          }
+        // Seiten: je Richtung entlang der Kante zusammenfassen, solange Höhe, Nachbarhöhe und Blockart gleich bleiben
+        const dirs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        for (const [dx, dz] of dirs) {
+          for (let a = 0; a < CHUNK; a++) {
+            let run: { start: number; h: number; hn: number; b: number } | null = null;
+            const flush = (end: number) => {
+              if (!run) return;
+              this.sideFace(v, dx, dz, a, run.start, end, i0, j0, run.h, run.hn, run.b);
+              run = null;
+            };
+            for (let t = 0; t < CHUNK; t++) {
+              const i = dx !== 0 ? a : t;
+              const j = dx !== 0 ? t : a;
+              const k = this.col(i0 + i, j0 + j);
+              const h = this.tops[k];
+              let hn = this.topAt(i0 + i + dx, j0 + j + dz);
+              if (i0 + i + dx < 0 || j0 + j + dz < 0 || i0 + i + dx >= SIZE || j0 + j + dz >= SIZE) hn = Math.min(hn, h);
+              const b = this.kinds[k];
+              if (hn >= h) {
+                flush(t);
+                continue;
+              }
+              const cur = run as { start: number; h: number; hn: number; b: number } | null;
+              if (cur && cur.h === h && cur.hn === hn && cur.b === b) continue;
+              flush(t);
+              run = { start: t, h, hn, b };
+            }
+            flush(CHUNK);
+          }
+        }
+        const { geometry, materials } = v.build();
+        const mesh = new THREE.Mesh(geometry, materials);
+        mesh.receiveShadow = true;
+        mesh.castShadow = true;
+        mesh.name = 'terrain';
+        this.scene.add(mesh);
+        this.chunks.push({ obj: mesh, cx: i0 + CHUNK / 2 - HALF, cz: j0 + CHUNK / 2 - HALF });
+      }
+  }
+
+  /** Eine zusammengefasste Seitenfläche: oberster Block mit eigener Seitentextur, darunter Füllblöcke */
+  private sideFace(v: VoxBuilder, dx: number, dz: number, a: number, t0: number, t1: number, i0: number, j0: number, h: number, hn: number, b: number): void {
+    const [, sideTop, fill] = FACES[BLOCKS[b]];
+    const len = t1 - t0;
+    const shade = dx !== 0 ? 0.8 : 0.9;
+    const face = (y0: number, y1: number, mat: string) => {
+      if (dx !== 0) {
+        const x = i0 + a - HALF + (dx > 0 ? 1 : 0);
+        const z0 = j0 + t0 - HALF;
+        const z1 = z0 + len;
+        if (dx > 0) v.quad(mat, [[x, y0, z1], [x, y0, z0], [x, y1, z0], [x, y1, z1]], [1, 0, 0], len, y1 - y0, shade);
+        else v.quad(mat, [[x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0]], [-1, 0, 0], len, y1 - y0, shade);
+      } else {
+        const z = j0 + a - HALF + (dz > 0 ? 1 : 0);
+        const x0 = i0 + t0 - HALF;
+        const x1 = x0 + len;
+        if (dz > 0) v.quad(mat, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [0, 0, 1], len, y1 - y0, shade);
+        else v.quad(mat, [[x1, y0, z], [x0, y0, z], [x0, y1, z], [x1, y1, z]], [0, 0, -1], len, y1 - y0, shade);
+      }
+    };
+    face(h - 1, h, sideTop);
+    if (h - 1 > hn) face(hn, h - 1, fill);
   }
 
   private buildWater(): THREE.Mesh {
-    const g = new THREE.PlaneGeometry(WORLD_SIZE * 3, WORLD_SIZE * 3, 1, 1);
+    // Wasser rund um die Insel: Pixel-Wellen, Farbe nach Tiefe (türkis an der Küste, tiefblau draussen)
+    const N = 160;
+    const size = SIZE * 1.4;
+    const g = new THREE.PlaneGeometry(size, size, N, N);
     g.rotateX(-Math.PI / 2);
-    const m = new THREE.MeshStandardMaterial({ color: 0x2c6e8a, transparent: true, opacity: 0.78, roughness: 0.15, metalness: 0.1 });
+    const pos = g.getAttribute('position');
+    const col = new Float32Array(pos.count * 4);
+    const shallow = new THREE.Color(0x2fb3c8);
+    const deep = new THREE.Color(0x1a4a9a);
+    const c = new THREE.Color();
+    for (let k = 0; k < pos.count; k++) {
+      const depth = WATER_LEVEL - this.groundAt(pos.getX(k), pos.getZ(k));
+      c.copy(shallow).lerp(deep, THREE.MathUtils.smoothstep(depth, 0.5, 9));
+      col.set([c.r, c.g, c.b, THREE.MathUtils.clamp(0.6 + depth * 0.05, 0.6, 0.9)], k * 4);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    this.waterTex.repeat.set(size / 2, size / 2);
+    this.waterTex.needsUpdate = true;
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, map: this.waterTex, depthWrite: false });
     const mesh = new THREE.Mesh(g, m);
-    mesh.position.y = WATER_LEVEL;
+    mesh.position.y = WATER_LEVEL - 0.12;
     mesh.receiveShadow = true;
+    mesh.renderOrder = 1;
+    // Offenes Meer bis zum Horizont
+    const outer = new THREE.Mesh(new THREE.RingGeometry(size * 0.48, 3000, 64, 1).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x1a4a9a }));
+    outer.position.y = -0.02;
+    mesh.add(outer);
     return mesh;
+  }
+
+  /** Tempelhäuser auf den Pyramiden (der Rest der Bauwerke steckt in den Geländesäulen) */
+  private buildLandmarks(): void {
+    const v = new VoxBuilder();
+    for (const st of sites(this.seed)) {
+      for (const s of landmarkSolids(st)) v.centered(s.x, s.y, s.z, s.hx, s.hy, s.hz, s.block === 'glyphe' ? { top: 'kalk', side: 'glyphe' } : s.block);
+      this.landmarkBoxes.push(...landmarkBoxes(st));
+    }
+    const { geometry, materials } = v.build();
+    const mesh = new THREE.Mesh(geometry, materials);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.scene.add(mesh);
+  }
+
+  /** Gras, Blumen, Farne, Dschungelpflanzen und Mais: nur Schmuck, ohne Kollision */
+  private buildDecor(): void {
+    const r = rng(this.seed ^ 0xdec0);
+    const n = Math.round(9000 * this.decorDensity);
+    const buckets = new Map<string, THREE.Matrix4[]>();
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const used = new Set<number>();
+    for (const nd of this.nodes) used.add(Math.floor(nd.x + HALF) + Math.floor(nd.z + HALF) * SIZE);
+    for (let t = 0; t < n; t++) {
+      const i = Math.floor(r() * SIZE * 0.96 + SIZE * 0.02);
+      const j = Math.floor(r() * SIZE * 0.96 + SIZE * 0.02);
+      const k = this.col(i, j);
+      const h = this.tops[k];
+      const roll = r();
+      if (h < 1 || used.has(k)) continue;
+      const b = BLOCKS[this.kinds[k]];
+      let kind: string | null = null;
+      if (b === 'feld') kind = roll < 0.8 ? 'mais' : 'blumen';
+      else if (b === 'gras2') kind = roll < 0.4 ? 'farn' : roll < 0.7 ? 'blattpflanze' : 'gras';
+      else if (b === 'gras') kind = roll < 0.65 ? 'gras' : roll < 0.87 ? 'blumen' : 'farn';
+      else if (b === 'sand') kind = roll < 0.15 ? 'gras' : null;
+      if (!kind) continue;
+      used.add(k);
+      q.setFromAxisAngle(up, Math.floor(r() * 4) * (Math.PI / 2));
+      m.compose(new THREE.Vector3(i - HALF + 0.5, h, j - HALF + 0.5), q, new THREE.Vector3(1, 1, 1));
+      const key = `${kind}|${Math.floor(i / CHUNK)}|${Math.floor(j / CHUNK)}`;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key)!.push(m.clone());
+    }
+    for (const [key, list] of buckets) {
+      const [kind, ci, cj] = key.split('|');
+      const prop = blockProp(kind);
+      const mesh = new THREE.InstancedMesh(prop.geometry, prop.materials, list.length);
+      list.forEach((mm, i) => mesh.setMatrixAt(i, mm));
+      mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
+      this.scene.add(mesh);
+      this.chunks.push({ obj: mesh, cx: (Number(ci) + 0.5) * CHUNK - HALF, cz: (Number(cj) + 0.5) * CHUNK - HALF });
+    }
+  }
+
+  /** Flache, eckige Wolken aus Blöcken; sie ziehen langsam über die Insel */
+  private buildClouds(): void {
+    // Unbeleuchtet und leicht durchscheinend; die Unterseite etwas dunkler (Vertexfarben)
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false });
+    const v = new VoxBuilder();
+    const cell = 12;
+    for (let j = -75; j < 75; j++)
+      for (let i = -75; i < 75; i++) {
+        const nse = fbm(i * 0.11, j * 0.11, this.seed + 404, 3);
+        if (nse < 0.6) continue;
+        v.box(i * cell, 140, j * cell, (i + 1) * cell, 144, (j + 1) * cell, 'wolke');
+      }
+    const { geometry } = v.build();
+    geometry.clearGroups();
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 2;
+    this.clouds.add(mesh);
+    this.scene.add(this.clouds);
   }
 
   private buildSky(): THREE.Mesh {
@@ -170,18 +412,22 @@ export class World {
   private buildNodes(): void {
     const byVariant = new Map<string, ResourceNode[]>();
     for (const n of this.nodes) {
+      // Auf das Blockraster: Mitte der Säule, Drehung in Vierteldrehungen
+      n.x = Math.floor(n.x) + 0.5;
+      n.z = Math.floor(n.z) + 0.5;
+      n.y = this.groundAt(n.x, n.z);
+      n.scale = 1;
+      n.rot = Math.round(n.rot / (Math.PI / 2)) * (Math.PI / 2);
       let v: string = n.kind;
       if (n.kind === 'baum') {
-        const b = biomeAt(n.x, n.z, this.seed);
-        v = b === 'fels' || b === 'gipfel' ? 'tanne' : n.id % 3 === 0 ? 'baum2' : 'baum';
+        const b = BLOCKS[this.kinds[Math.floor(n.x + HALF) + Math.floor(n.z + HALF) * SIZE]];
+        v = b === 'stein' || b === 'schnee' || n.y > 20 ? 'tanne' : n.id % 3 === 0 ? 'baum2' : 'baum';
       }
-      if (!propGeometry(v)) v = n.kind;
       this.variant[n.id] = v;
       if (!byVariant.has(v)) byVariant.set(v, []);
       byVariant.get(v)!.push(n);
-      // Hindernis: Stamm oder Fels; Büsche und Fasern lassen sich durchqueren
-      const r = v === 'tanne' ? 0.32 : v === 'baum' || v === 'baum2' ? 0.42 : n.kind === 'stein' ? 0.95 : n.kind === 'erz' ? 1.0 : 0;
-      this.radius[n.id] = r * n.scale;
+      const r = PROP_RADIUS[v] ?? 0;
+      this.radius[n.id] = r;
       if (r > 0) {
         const key = this.cell(n.x, n.z);
         if (!this.grid.has(key)) this.grid.set(key, []);
@@ -189,17 +435,15 @@ export class World {
       }
     }
     const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
     for (const [v, list] of byVariant) {
-      const prop = propGeometry(v);
+      const prop = blockProp(v);
       const kind = list[0].kind;
-      const mesh = new THREE.InstancedMesh(prop?.geometry ?? nodeGeometry(kind), prop?.material ?? flatMat, list.length);
+      const mesh = new THREE.InstancedMesh(prop.geometry, prop.materials, list.length);
       mesh.castShadow = kind === 'baum' || kind === 'stein' || kind === 'erz';
       mesh.receiveShadow = true;
       const index = new Map<number, number>();
       list.forEach((n, i) => {
-        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), n.rot);
-        m.compose(new THREE.Vector3(n.x, this.groundAt(n.x, n.z) - 0.1, n.z), q, new THREE.Vector3(n.scale, n.scale, n.scale));
+        this.nodeMatrix(n, true, m);
         mesh.setMatrixAt(i, m);
         index.set(n.id, i);
       });
@@ -207,6 +451,11 @@ export class World {
       this.scene.add(mesh);
       this.instanced.set(v, { mesh, index });
     }
+  }
+
+  private nodeMatrix(n: ResourceNode, visible: boolean, out: THREE.Matrix4): THREE.Matrix4 {
+    const s = visible ? 1 : 0.0001;
+    return out.compose(new THREE.Vector3(n.x, n.y, n.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), n.rot), new THREE.Vector3(s, s, s));
   }
 
   private cell(x: number, z: number): number {
@@ -245,10 +494,7 @@ export class World {
     const n = this.nodes[id];
     const inst = this.instanced.get(this.variant[id])!;
     const i = inst.index.get(id)!;
-    const m = new THREE.Matrix4();
-    const s = visible ? n.scale : 0.0001;
-    m.compose(new THREE.Vector3(n.x, this.groundAt(n.x, n.z) - 0.1, n.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), n.rot), new THREE.Vector3(s, s, s));
-    inst.mesh.setMatrixAt(i, m);
+    inst.mesh.setMatrixAt(i, this.nodeMatrix(n, visible, new THREE.Matrix4()));
     inst.mesh.instanceMatrix.needsUpdate = true;
   }
 
@@ -311,9 +557,21 @@ export class World {
 
     this.skyColor.copy(u.horizon.value);
     this.fog.color.copy(this.skyColor);
-    this.fog.far = viewDistance;
-    this.fog.near = viewDistance * 0.25;
-    this.water.position.x = center.x;
-    this.water.position.z = center.z;
+    // Morgennebel: in der Dämmerung und am frühen Morgen liegt Dunst über der Insel
+    const mist = Math.exp(-Math.pow((time - 0.27) / 0.05, 2));
+    this.fog.far = viewDistance * (1 - 0.55 * mist);
+    this.fog.near = viewDistance * (0.25 - 0.22 * mist);
+    this.fog.color.lerp(new THREE.Color(0xd8dee6), mist * 0.5 * day);
+    // Pixel-Wellen ziehen langsam
+    const tw = performance.now() / 1000;
+    this.waterTex.offset.set((tw * 0.05) % 1, (Math.sin(tw * 0.3) * 0.15) % 1);
+    // Wolken ziehen mit dem Wind und nehmen die Farbe des Himmels an
+    this.clouds.position.x = ((performance.now() / 1000) * 2.2) % 1800 - 0;
+    const cm = (this.clouds.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
+    cm.color.setHex(0xffffff).lerp(new THREE.Color(0xffb38a), dusk * 0.5).multiplyScalar(0.18 + day * 0.82);
+    // Ferne Gelände- und Pflanzenstücke ausblenden (hinter dem Nebel)
+    const lim = viewDistance + CHUNK * 0.75;
+    for (const d of this.chunks) d.obj.visible = Math.hypot(d.cx - center.x, d.cz - center.z) < lim;
   }
 }
+

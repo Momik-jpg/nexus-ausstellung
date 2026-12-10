@@ -1,10 +1,6 @@
 // Einstieg: Startmenü, Qualitätswahl, Spielstand laden oder neue Insel erzeugen.
 import { Game, type Quality } from './game/game.ts';
 import { parseSave, SAVE_KEY } from './logic/save.ts';
-import { loadModels, CREATURE_MODELS, PROP_MODELS } from './game/assets.ts';
-
-// Blender-Modelle sofort laden, während das Startmenü offen ist
-const models = loadModels([...CREATURE_MODELS, ...PROP_MODELS]);
 
 const QUALITY_KEY = 'wildkamm.quality';
 const $ = (id: string) => document.getElementById(id)!;
@@ -47,8 +43,9 @@ async function begin(fromSave: boolean): Promise<void> {
   // ?insel=1234 erzeugt immer dieselbe Insel (zum Teilen und für Tests)
   const fixed = Number(new URLSearchParams(location.search).get('insel'));
   const seed = save?.seed ?? (Number.isInteger(fixed) && fixed > 0 ? fixed : Math.floor(Math.random() * 1e6));
-  $('start-note').textContent = 'Lade Modelle …';
-  await models;
+  $('start-note').textContent = 'Baue die Insel …';
+  // Kurz warten, damit der Hinweis erscheint, bevor das Bauen der Blöcke den Browser beschäftigt
+  await new Promise((r) => setTimeout(r, 30));
   $('start').hidden = true;
   $('hud').hidden = false;
   game = new Game($('gl') as HTMLCanvasElement, seed, quality.value as Quality, save);

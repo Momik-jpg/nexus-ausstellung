@@ -7,6 +7,8 @@ export interface Box { x: number; y: number; z: number; hx: number; hy: number; 
 const EYE = 1.65;
 const RADIUS = 0.35;
 const GRAVITY = 22;
+/** Ein Block wird von selbst erstiegen, höhere Stufen sind Wände */
+const STEP_UP = 1.05;
 
 export class Player {
   readonly pos = new THREE.Vector3();
@@ -23,6 +25,10 @@ export class Player {
   /** Abstand der Kamera hinter der Figur (Mausrad im Spiel ändert ihn nicht, damit die Schnellleiste bleibt) */
   camDist = 3.6;
   private groundFn: ((x: number, z: number) => number) | null = null;
+  /** Kamera gleitet nach einer Blockstufe weich nach (negativ = Kamera noch unten) */
+  private stepLag = 0;
+  /** Für die Kamera von hinten: steckt dieser Punkt in einem Hindernis (Felsen, Stamm, Bauteil)? */
+  camSolid: ((x: number, y: number, z: number) => boolean) | null = null;
 
   constructor(readonly camera: THREE.PerspectiveCamera) {}
 
@@ -73,21 +79,24 @@ export class Player {
     // Horizontal getrennt nach Achsen bewegen, damit man an Wänden entlanggleitet
     const next = this.pos.clone();
     next.x += this.vel.x * dt;
-    if (this.blocked(next, boxes) || solid?.(next.x, next.z, RADIUS)) next.x = this.pos.x;
+    if (this.blocked(next, boxes) || solid?.(next.x, next.z, RADIUS) || this.wall(next, ground)) next.x = this.pos.x;
     next.z += this.vel.z * dt;
-    if (this.blocked(next, boxes) || solid?.(next.x, next.z, RADIUS)) next.z = this.pos.z;
+    if (this.blocked(next, boxes) || solid?.(next.x, next.z, RADIUS) || this.wall(next, ground)) next.z = this.pos.z;
     next.y += this.vel.y * dt;
 
-    // Boden: Gelände oder Oberseite eines Bauteils unter den Füssen
-    let floor = ground(next.x, next.z);
+    // Boden: höchste Blocksäule unter dem Körper (man steht auch auf einer Kante) oder ein Bauteil
+    let floor = this.footFloor(next.x, next.z, ground);
     for (const b of boxes) {
       if (Math.abs(next.x - b.x) < b.hx + RADIUS * 0.5 && Math.abs(next.z - b.z) < b.hz + RADIUS * 0.5) {
         const top = b.y + b.hy;
         if (top <= this.pos.y + 0.6 && top > floor) floor = top;
       }
     }
+    const wasOnGround = this.onGround;
     this.onGround = false;
     if (next.y <= floor) {
+      // Stufe hinauf: Körper springt auf den Block, die Kamera folgt weich
+      if (wasOnGround && floor - this.pos.y > 0.2) this.stepLag -= floor - Math.max(next.y, this.pos.y);
       next.y = floor;
       if (this.vel.y < 0) this.vel.y = 0;
       this.onGround = true;
@@ -106,11 +115,26 @@ export class Player {
     next.x = THREE.MathUtils.clamp(next.x, -lim, lim);
     next.z = THREE.MathUtils.clamp(next.z, -lim, lim);
     this.pos.copy(next);
+    this.stepLag *= Math.exp(-dt * 14);
     this.syncCamera();
+  }
+
+  /** Höchste Säule unter dem Körper (Quadrat mit halber Breite RADIUS) */
+  private footFloor(x: number, z: number, ground: (x: number, z: number) => number): number {
+    const r = RADIUS * 0.85;
+    return Math.max(ground(x - r, z - r), ground(x + r, z - r), ground(x - r, z + r), ground(x + r, z + r));
+  }
+
+  /** Steht an der neuen Stelle eine Blockwand, die höher als eine Stufe über den Füssen ist? */
+  private wall(p: THREE.Vector3, ground: (x: number, z: number) => number): boolean {
+    // Aus dem Wasser kommt man auf jede Uferstufe bis einen Block über dem Wasserspiegel
+    if (this.inWater) return this.footFloor(p.x, p.z, ground) > Math.max(p.y + 1.6, WATER_LEVEL + 1.1);
+    return this.footFloor(p.x, p.z, ground) > Math.max(this.pos.y, p.y) + STEP_UP;
   }
 
   syncCamera(): void {
     this.camera.position.copy(this.eye());
+    this.camera.position.y += this.stepLag;
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
     if (this.view === 'third') this.pullBack(this.camDist, 0.45, 0.25);
   }
@@ -120,10 +144,24 @@ export class Player {
     const f = this.forward();
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     const p = this.camera.position;
-    p.addScaledVector(f, -dist).addScaledVector(right, side);
-    p.y += up;
-    const g = this.groundFn ? this.groundFn(p.x, p.z) : -Infinity;
-    if (p.y < g + 0.4) p.y = g + 0.4;
+    const from = p.clone();
+    const to = p.clone().addScaledVector(f, -dist).addScaledVector(right, side);
+    to.y += up;
+    // Nicht in Blöcke oder Felsen: vom Kopf aus zurückgehen, bis etwas im Weg ist
+    let t = 1;
+    if (this.groundFn || this.camSolid) {
+      const q = new THREE.Vector3();
+      for (let k = 1; k <= 24; k++) {
+        const s = k / 24;
+        q.lerpVectors(from, to, s);
+        const g = this.groundFn ? this.groundFn(q.x, q.z) : -Infinity;
+        if (q.y < g + 0.25 || this.camSolid?.(q.x, q.y, q.z)) {
+          t = Math.max(0.08, (k - 1.5) / 24);
+          break;
+        }
+      }
+    }
+    p.lerpVectors(from, to, t);
   }
 
   /** Steht der Spielerkörper an dieser Stelle in einem Bauteil? Stufen bis 0,6 m werden überstiegen. */

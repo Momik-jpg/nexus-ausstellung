@@ -4,8 +4,9 @@ import { World } from './world.ts';
 import { Player, type Box } from './player.ts';
 import { Hud } from './hud.ts';
 import { sfx } from './sfx.ts';
-import { creatureModel, structureGeometry, toolModel, flatMat, type CreatureModel } from './models.ts';
-import { gltfCreature, modelScale, Avatar } from './views.ts';
+import { type CreatureModel } from './models.ts';
+import { blockStructure, blockTool } from './blockprops.ts';
+import { voxelCreature, modelScale, Avatar } from './views.ts';
 import { NODE_REGROW } from './world.ts';
 import { ITEMS, harvestYield, type ItemId, type Recipe, type Station, type PlaceKind } from '../logic/items.ts';
 import { Inventory, HOTBAR, type Slot } from '../logic/inventory.ts';
@@ -70,7 +71,6 @@ export class Game {
 
   private models = new Map<number, CreatureModel>();
   private structMeshes = new Map<number, THREE.Mesh>();
-  private structGeo = new Map<PlaceKind, THREE.BufferGeometry>();
   private boxes: Box[] = [];
   private ghost: THREE.Mesh;
   private ghostKind: PlaceKind | null = null;
@@ -107,10 +107,18 @@ export class Game {
     this.renderer.shadowMap.enabled = this.q.shadows > 0;
     this.renderer.shadowMap.type = quality === 'ultra' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
 
-    this.world = new World(seed);
+    this.world = new World(seed, quality === 'niedrig' ? 0.35 : quality === 'hoch' ? 0.8 : 1.2);
+    // Pyramiden und Ruinen: begehbar wie Bauteile
+    this.boxes.push(...this.world.landmarkBoxes);
     this.world.sun.shadow.mapSize.set(this.q.shadows || 512, this.q.shadows || 512);
     this.world.scene.add(this.camera);
     this.player = new Player(this.camera);
+    // Kamera von hinten: nicht in Felsen, Stämme oder Bauteile
+    this.player.camSolid = (x, y, z) => {
+      const id = this.world.blockingNode(x, z, 0.15);
+      if (id >= 0 && y < this.world.nodes[id].y + (this.world.nodes[id].kind === 'baum' ? 7 : 2.1)) return true;
+      return this.boxes.some((b) => Math.abs(x - b.x) < b.hx + 0.1 && Math.abs(y - b.y) < b.hy + 0.1 && Math.abs(z - b.z) < b.hz + 0.1);
+    };
     this.rand = rng(seed + 99);
     this.avatar = new Avatar();
     this.world.scene.add(this.avatar.root);
@@ -157,7 +165,7 @@ export class Game {
   // ---------- Start, Laden, Speichern ----------
 
   private fresh(): void {
-    const s = findSpawn(this.seed);
+    const s = this.world.freeSpot(findSpawn(this.seed).x, findSpawn(this.seed).z);
     this.player.pos.set(s.x, this.world.groundAt(s.x, s.z), s.z);
     // Blick zur Inselmitte
     this.player.yaw = Math.atan2(s.x, s.z);
@@ -970,7 +978,8 @@ export class Game {
   }
 
   respawn(): void {
-    const p = this.bed ?? findSpawn(this.seed);
+    const sp = findSpawn(this.seed);
+    const p = this.bed ?? this.world.freeSpot(sp.x, sp.z);
     this.player.pos.set(p.x, this.world.groundAt(p.x, p.z) + 1, p.z);
     this.player.vel.set(0, 0, 0);
     this.vitals = { ...freshVitals(), hunger: 60, thirst: 60 };
@@ -980,7 +989,7 @@ export class Game {
   }
 
   private dropBag(x: number, z: number, items: Slot[]): void {
-    const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35, 0), new THREE.MeshStandardMaterial({ color: 0x8a5a2b, emissive: 0x552200, flatShading: true }));
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshStandardMaterial({ color: 0x8a5a2b, emissive: 0x552200, flatShading: true }));
     mesh.position.set(x, this.world.groundAt(x, z) + 0.3, z);
     this.world.scene.add(mesh);
     this.bags.push({ x, z, items: items.map((s) => ({ ...s })), mesh });
@@ -1110,18 +1119,13 @@ export class Game {
   }
 
   private geometryFor(kind: PlaceKind): THREE.BufferGeometry {
-    let g = this.structGeo.get(kind);
-    if (!g) {
-      g = structureGeometry(kind);
-      this.structGeo.set(kind, g);
-    }
-    return g;
+    return blockStructure(kind).geometry;
   }
 
   addStructure(s: Structure): void {
     this.uid = Math.max(this.uid, s.uid + 1);
     this.structures.push(s);
-    const mesh = new THREE.Mesh(this.geometryFor(s.kind), flatMat);
+    const mesh = new THREE.Mesh(this.geometryFor(s.kind), blockStructure(s.kind).materials);
     mesh.position.set(s.x, s.y, s.z);
     mesh.rotation.y = (s.rot * Math.PI) / 2;
     mesh.castShadow = true;
@@ -1129,7 +1133,7 @@ export class Game {
     this.world.scene.add(mesh);
     this.structMeshes.set(s.uid, mesh);
     if (s.kind === 'lagerfeuer') {
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.9, 5), new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.85 }));
+      const flame = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.8, 0.4), new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.85 }));
       flame.position.set(s.x, s.y + 0.55, s.z);
       this.world.scene.add(flame);
       this.flames.push(flame);
@@ -1165,7 +1169,7 @@ export class Game {
     if (key !== this.heldKey) {
       this.heldKey = key;
       this.held?.parent?.remove(this.held);
-      this.held = tool ? toolModel(tool.kind, sel!.id.startsWith('metall')) : null;
+      this.held = tool ? blockTool(tool.kind, sel!.id.startsWith('metall')) : null;
       this.heldIn = null;
     }
     // Werkzeug: in der Ansicht von hinten in der rechten Hand der Figur, sonst vor der Kamera
@@ -1264,7 +1268,7 @@ export class Game {
 
   addCreature(c: CreatureState): void {
     this.creatures.push(c);
-    const m = gltfCreature(c.species) ?? creatureModel(c.species);
+    const m = voxelCreature(c.species);
     if (c.tamed) (m.body.material as THREE.MeshStandardMaterial).emissive.setHex(0x1a2a10);
     this.models.set(c.uid, m);
     this.world.scene.add(m.root);
@@ -1448,6 +1452,8 @@ export class Game {
   private creatureBlocked(c: CreatureState, x: number, z: number): boolean {
     const size = SPECIES[c.species].size;
     const g = this.world.groundAt(x, z);
+    // Blockstufen: kleine Tiere steigen einen Block hoch, grosse zwei; höhere Stufen sind Wände
+    if ((c.alt ?? 0) <= 2 && g - this.world.groundAt(c.x, c.z) > (size >= 2 ? 2.05 : 1.05)) return true;
     if (this.boxes.some((b) => b.hy > 0.3 && Math.abs(x - b.x) < b.hx + 0.5 * size && Math.abs(z - b.z) < b.hz + 0.5 * size && b.y + b.hy > g + 0.6)) return true;
     if ((c.alt ?? 0) > 2) return false;
     const id = this.world.blockingNode(x, z, this.bodyRadius(c));
@@ -1574,7 +1580,11 @@ export class Game {
 
   private poseCreature(c: CreatureState, m: CreatureModel, speed: number, night: boolean, now: number, dt = 0, dist = 0): void {
     m.root.visible = true;
-    m.root.position.set(c.x, this.creatureBase(c), c.z);
+    // Auf Blockstufen weich hinauf- und hinuntergleiten statt zu springen
+    const base = this.creatureBase(c);
+    const y = m.root.userData.baseY as number | undefined;
+    m.root.userData.baseY = y === undefined || dt === 0 || Math.abs(base - y) > 3 ? base : y + (base - y) * Math.min(1, dt * 12);
+    m.root.position.set(c.x, m.root.userData.baseY, c.z);
     m.root.rotation.y = c.heading;
     if (m.anim) {
       const st = stats(c);

@@ -82,7 +82,7 @@ test('Sammeln, Fertigen, Bauen, Zähmen und Speichern', async ({ page }) => {
     g.player.yaw = Math.PI / 2;
     const bench = place('werkbank', -0.6);
     g.player.yaw = Math.PI;
-    const found = place('fundament', -0.45);
+    const found = place('fundament', -0.32);
     const wall = place('wand', -0.2);
     return { fire, bench, found, wall, kinds: g.structures.map((s: G) => s.kind), stations: [...g.stations()] };
   });
@@ -298,5 +298,50 @@ test('Federschlange zähmen und fliegen, Sagenwesen erscheinen', async ({ page }
   expect(r.flying).toBeGreaterThan(10);
   expect(r.riderY).toBeGreaterThan(8);
   expect(r.models).toEqual([true, true, true, true]);
+  expect(errors).toEqual([]);
+});
+
+test('Blockwelt: ganze Blockhöhen, eine Stufe steigt man hoch, zwei Blöcke sind eine Wand', async ({ page }) => {
+  const errors = await startNew(page);
+  const r = await page.evaluate(() => {
+    const g = (window as G).wildkamm;
+    for (const c of g.creatures) c.x += 600;
+    const w = g.world;
+    const free = (x: number, z: number) => w.blockingNode(x, z, 1.5) < 0;
+    // Stelle suchen, an der der Boden in +x-Richtung um genau `rise` Blöcke steigt und davor eben ist
+    const find = (rise: number) => {
+      for (let z = -200; z < 200; z += 3)
+        for (let x = -200; x < 200; x += 1) {
+          const h = w.groundAt(x + 0.5, z + 0.5);
+          if (h < 2) continue;
+          const ok = [-3, -2, -1].every((d) => w.groundAt(x + d + 0.5, z + 0.5) === h && w.groundAt(x + d + 0.5, z + 0.9) === h && w.groundAt(x + d + 0.5, z + 0.1) === h);
+          const up = [1, 2, 3].every((d) => w.groundAt(x + d + 0.5, z + 0.5) === h + rise && w.groundAt(x + d + 0.5, z + 0.1) === h + rise && w.groundAt(x + d + 0.5, z + 0.9) === h + rise);
+          if (ok && up && free(x, z) && free(x + 2, z)) return { x: x - 1.5, z: z + 0.5, h };
+        }
+      return null;
+    };
+    const walk = (s: { x: number; z: number; h: number }) => {
+      g.player.pos.set(s.x, s.h, s.z);
+      g.player.vel.set(0, 0, 0);
+      g.player.yaw = -Math.PI / 2;
+      g.player.keys.add('KeyW');
+      for (let i = 0; i < 30; i++) g.step(0.05);
+      g.player.keys.delete('KeyW');
+      return { x: g.player.pos.x - s.x, y: g.player.pos.y - s.h };
+    };
+    const integer = [0, 1, 2, 3].every((i) => Number.isInteger(w.groundAt(i * 37.3, i * -21.7)));
+    const one = find(1);
+    const two = find(2);
+    return { integer, step: one && walk(one), wall: two && walk(two) };
+  });
+  expect(r.integer).toBe(true);
+  expect(r.step).not.toBeNull();
+  // Eine Stufe: weitergelaufen und einen Block höher
+  expect(r.step!.x).toBeGreaterThan(3);
+  expect(r.step!.y).toBe(1);
+  expect(r.wall).not.toBeNull();
+  // Zwei Blöcke: vor der Wand stehen geblieben, unten
+  expect(r.wall!.x).toBeLessThan(2.5);
+  expect(r.wall!.y).toBe(0);
   expect(errors).toEqual([]);
 });
