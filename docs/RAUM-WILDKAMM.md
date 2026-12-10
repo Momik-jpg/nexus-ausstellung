@@ -21,7 +21,7 @@ einem runden Sockel, wie ein Architekturmodell:
 | Inselnummer 1337 | die feste Testinsel des Spiels (`?insel=1337`) |
 | Tageszeit: Tag, Dämmerung, Nacht | tönt die Insel; nachts leuchten Mähne und Lagerfeuer (Punktlicht des festen Lichtsatzes) |
 | Glutmähne: Streift umher, Ruht am Feuer | Weg der Katze |
-| Insel … in WILDKAMM spielen | öffnet https://wildkamm.vercel.app/ mit derselben Inselnummer (`?insel=`) in einem neuen Tab |
+| Insel … in WILDKAMM spielen | öffnet das Spiel mit derselben Inselnummer (`?insel=`); erscheint erst, wenn `WILDKAMM_URL` eine geprüfte Adresse hat |
 
 Direktlinks: `#wildkamm` öffnet den Raum, Stellen `nacht` und `insel1337`.
 
