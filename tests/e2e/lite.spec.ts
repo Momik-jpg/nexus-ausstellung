@@ -61,6 +61,12 @@ test.describe('Projektansicht', () => {
     await expect(target).toBeFocused();
   });
 
+  test('WILDKAMM verweist auf den Spielquellcode', async ({ page }) => {
+    await page.goto('/#wildkamm');
+    const source = page.locator('#wildkamm').getByRole('link', { name: 'WILDKAMM-Spielquellcode (PR #17)', exact: true });
+    await expect(source).toHaveAttribute('href', 'https://github.com/Momik-jpg/nexus/pull/17');
+  });
+
   test('unbekannte Projektadresse zeigt einen Hinweis statt stiller Startseite', async ({ page }) => {
     await page.goto('/#gibt-es-nicht');
     await expect(page.locator('#lite-unknown')).toBeVisible();

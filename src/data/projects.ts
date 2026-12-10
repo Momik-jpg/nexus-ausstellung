@@ -234,7 +234,7 @@ const RAW: ProjectInput[] = [
     stack: ['TypeScript', 'Three.js', 'Vite'],
     summary: 'Survival-Crafting-Spiel im Browser: prozedurale Insel mit sechs Biomen, sammeln, fertigen, bauen und Tiere zähmen.',
     repo: null,
-    caseStudy: { task: null, role: null, team: null, decision: null, result: null, limits: null, evidence: [{ label: 'WILDKAMM im Browser spielen', url: 'https://wildkamm.vercel.app/' }] },
+    caseStudy: { task: null, role: null, team: null, decision: null, result: null, limits: null, evidence: [{ label: 'WILDKAMM-Spielquellcode (PR #17)', url: 'https://github.com/Momik-jpg/nexus/pull/17' }] },
     demoNote: 'Die Insel entsteht mit demselben Geländeverfahren wie im Spiel, stark verkleinert. Basis, Glutmähne und Tageszeit sind ein Modell für NEXUS, nicht das Spiel selbst.'
   }
 ];

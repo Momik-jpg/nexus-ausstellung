@@ -9,7 +9,7 @@ import { button, note, readouts, segmented, el } from '../ui/controls';
 // (games/wildkamm/src/logic/terrain.ts und rng.ts), verkleinert und überhöht. Kein Spielcode, keine eigenen Lichter.
 
 /** Adresse des Spiels; null, solange WILDKAMM nicht online ist (dann erscheint kein Link). Der Link öffnet dieselbe Insel (?insel=). */
-export const WILDKAMM_URL: string | null = 'https://wildkamm.vercel.app/';
+export const WILDKAMM_URL: string | null = null;
 
 // --- Geländeverfahren aus WILDKAMM (gleiche Nummer, gleiche Insel) ---
 const WORLD_SIZE = 640;
