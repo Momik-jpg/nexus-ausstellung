@@ -8,8 +8,8 @@ import { button, note, readouts, segmented, el } from '../ui/controls';
 // WILDKAMM als Inselmodell auf einem Sockel. Das Gelände entsteht mit demselben Verfahren wie im Spiel
 // (games/wildkamm/src/logic/terrain.ts und rng.ts), verkleinert und überhöht. Kein Spielcode, keine eigenen Lichter.
 
-/** Adresse des Spiels; null, solange WILDKAMM nicht online ist (dann erscheint kein Link) */
-export const WILDKAMM_URL: string | null = null;
+/** Adresse des Spiels; null, solange WILDKAMM nicht online ist (dann erscheint kein Link). Der Link öffnet dieselbe Insel (?insel=). */
+export const WILDKAMM_URL: string | null = 'https://wildkamm.vercel.app/';
 
 // --- Geländeverfahren aus WILDKAMM (gleiche Nummer, gleiche Insel) ---
 const WORLD_SIZE = 640;
@@ -190,7 +190,7 @@ export function createWildkamm(project: Project, env: ExhibitEnv): Exhibit {
   const labelTex = new THREE.CanvasTexture(label);
   labelTex.colorSpace = THREE.SRGBColorSpace;
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshBasicMaterial({ map: labelTex, transparent: true }));
-  plate.position.set(0, 3.4, -10.38);
+  plate.position.set(0, 2.15, -10.38);
   root.add(plate);
 
   let island: Island | null = null;
@@ -203,6 +203,8 @@ export function createWildkamm(project: Project, env: ExhibitEnv): Exhibit {
   let catAngle = 0;
   const catPos = new THREE.Vector3();
   let states: ReturnType<typeof readouts> | null = null;
+  let playLink: HTMLAnchorElement | null = null;
+  const playHref = () => `${WILDKAMM_URL}?insel=${seed}`;
 
   function drawLabel() {
     lctx.clearRect(0, 0, 512, 128);
@@ -298,6 +300,7 @@ export function createWildkamm(project: Project, env: ExhibitEnv): Exhibit {
     drawLabel();
     states?.('seed', String(s));
     states?.('trees', String(island.trees));
+    if (playLink) { playLink.href = playHref(); playLink.textContent = `Insel ${s} in WILDKAMM spielen`; }
     void env.prepare(island.group);
   }
   setIsland(seed);
@@ -357,11 +360,12 @@ export function createWildkamm(project: Project, env: ExhibitEnv): Exhibit {
       segmented<Time>(host, 'Tageszeit', [{ value: 'day', label: 'Tag' }, { value: 'dusk', label: 'Dämmerung' }, { value: 'night', label: 'Nacht' }], time, setTime);
       segmented<'roam' | 'rest'>(host, 'Glutmähne', [{ value: 'roam', label: 'Streift umher' }, { value: 'rest', label: 'Ruht am Feuer' }], roam ? 'roam' : 'rest', (v) => { roam = v === 'roam'; });
       if (WILDKAMM_URL) {
-        const a = el('a', 'ctl-link', 'WILDKAMM spielen');
-        a.href = `${WILDKAMM_URL}?insel=${seed}`;
+        const a = el('a', 'btn btn-ghost', `Insel ${seed} in WILDKAMM spielen`);
+        a.href = playHref();
         a.target = '_blank';
         a.rel = 'noopener';
         host.append(a);
+        playLink = a;
       }
       note(host, 'Die Insel entsteht mit demselben Geländeverfahren wie im Spiel, verkleinert und überhöht. Basis, Glutmähne und Tageszeit sind ein Modell für NEXUS, nicht das Spiel selbst.');
       setTime(time);

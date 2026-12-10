@@ -21,7 +21,7 @@ einem runden Sockel, wie ein Architekturmodell:
 | Inselnummer 1337 | die feste Testinsel des Spiels (`?insel=1337`) |
 | Tageszeit: Tag, Dämmerung, Nacht | tönt die Insel; nachts leuchten Mähne und Lagerfeuer (Punktlicht des festen Lichtsatzes) |
 | Glutmähne: Streift umher, Ruht am Feuer | Weg der Katze |
-| WILDKAMM spielen | Link zum Spiel, erscheint erst, wenn die Adresse feststeht |
+| Insel … in WILDKAMM spielen | öffnet https://wildkamm.vercel.app/ mit derselben Inselnummer (`?insel=`) in einem neuen Tab |
 
 Direktlinks: `#wildkamm` öffnet den Raum, Stellen `nacht` und `insel1337`.
 
@@ -31,4 +31,4 @@ Direktlinks: `#wildkamm` öffnet den Raum, Stellen `nacht` und `insel1337`.
   3D-Engine (262 KB gzip) gilt weiter.
 - Keine eigenen Lichter: Lagerfeuer und Mähne nutzen das Punktlicht des festen Lichtsatzes (siehe `ExhibitEnv.stage`).
 - Die Halle wird um eine Raumbreite länger (Ende bei z = −89 statt −82), damit Raum 12 Platz hat.
-- Solange WILDKAMM nicht online ist, fehlt der Spiellink; im Katalog steht dann kein Repository.
+- Im Katalog steht kein eigenes Repository: WILDKAMM liegt unter `games/wildkamm` im NEXUS-Repository.
