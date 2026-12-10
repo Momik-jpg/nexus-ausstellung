@@ -40,15 +40,18 @@ summary { cursor: pointer; color: var(--ink); }
 #crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35); }
 #crosshair.hot { background: var(--accent); width: 10px; height: 10px; margin: -5px; }
 #vitals { position: absolute; left: 18px; bottom: 18px; display: grid; gap: 5px; width: 210px; }
-.bar { position: relative; height: 18px; background: rgba(0, 0, 0, 0.45); border-radius: 4px; overflow: hidden; font-size: 0.72rem; }
+.bar { position: relative; height: 20px; background: linear-gradient(#15110c, #2a241c); border: 2px solid #0e0b08; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 2px 0 rgba(0, 0, 0, 0.35); font-size: 0.74rem; font-weight: 700; letter-spacing: 0.02em; }
 .bar { padding-left: 24px; }
-.bar em { position: absolute; left: 2px; top: 0; width: 18px; height: 18px; z-index: 2; }
-.bar em .ic { width: 18px; height: 18px; }
-.bar i { position: absolute; left: 24px; right: 0; top: 0; bottom: 0; transform-origin: left; transition: transform 0.2s; }
-.bar .v { position: absolute; right: 6px; top: 1px; z-index: 1; font-variant-numeric: tabular-nums; }
-.bar[data-k='weight'] i { background: #8d8676; }
-.bar[data-k='weight'].over i { background: var(--bad); }
-.bar.fire i { background: #ff6a2a; }
+.bar em { position: absolute; left: 0; top: 0; width: 20px; height: 16px; z-index: 3; background: #0e0b08; display: grid; place-items: center; }
+.bar em .ic { width: 16px; height: 16px; image-rendering: pixelated; filter: drop-shadow(0 1px 0 #000); }
+.bar i, .bar .lag { position: absolute; left: 22px; right: 0; top: 0; bottom: 0; transform-origin: left; }
+.bar i { transition: transform 0.18s; background-image: linear-gradient(rgba(255, 255, 255, 0.35) 0 3px, rgba(255, 255, 255, 0.08) 3px 9px, rgba(0, 0, 0, 0.25) 13px) !important; z-index: 1; }
+.bar .lag { background: #fff3d6; opacity: 0.75; }
+.bar::after { content: ''; position: absolute; left: 22px; right: 0; top: 0; bottom: 0; z-index: 2; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), rgba(0, 0, 0, 0.45) calc(10% - 2px) 10%); }
+.bar .v { position: absolute; right: 6px; top: 1px; z-index: 4; font-variant-numeric: tabular-nums; text-shadow: 1px 1px 0 #000, -1px 1px 0 #000; }
+.bar[data-k='weight'] i { background-color: #8d8676; }
+.bar[data-k='weight'].over i { background-color: var(--bad); }
+.bar.fire i { background-color: #ff6a2a; }
 #level-badge { display: grid; grid-template-columns: 22px auto 1fr auto; align-items: center; gap: 6px; font-size: 0.85rem; }
 #level-badge .ic { width: 20px; height: 20px; }
 #level-badge .xp { height: 5px; background: rgba(0, 0, 0, 0.45); border-radius: 3px; overflow: hidden; }
@@ -56,10 +59,11 @@ summary { cursor: pointer; color: var(--ink); }
 #level-badge small { color: #e8c23a; font-weight: 700; }
 #mount { position: absolute; right: 18px; top: 70px; width: 220px; display: grid; gap: 5px; background: rgba(0, 0, 0, 0.35); padding: 8px; border-radius: 8px; font-size: 0.85rem; }
 #mount .bar i { background: #b8443a; }
-#mount .bar.fire i { background: #ff6a2a; }
+#mount .bar.fire i { background-color: #ff6a2a; }
 #mount kbd, #target kbd { border: 1px solid var(--ink); border-radius: 3px; padding: 0 4px; font-size: 0.75rem; }
 .trow { display: grid; grid-template-columns: 16px 1fr; gap: 6px; align-items: center; margin-top: 3px; }
-.trow em .ic { width: 16px; height: 16px; display: block; }
+.trow em .ic { width: 16px; height: 16px; display: block; filter: drop-shadow(0 1px 0 #000); }
+.tbar { border: 1px solid #0e0b08; }
 .tbar.torpor i { background: #8d7ad6; }
 .tbar.tame i { background: #7fb35a; }
 #target small { display: block; color: var(--dim); margin-top: 3px; }
@@ -69,13 +73,13 @@ summary { cursor: pointer; color: var(--ink); }
 #player-stats .row button { padding: 0 6px; line-height: 1.4rem; }
 .slot .ic { width: 38px; height: 38px; }
 #recipes .ic { width: 28px; height: 28px; }
-.bar[data-k='health'] i { background: #b8443a; }
-.bar[data-k='hunger'] i { background: #b5823a; }
-.bar[data-k='thirst'] i { background: #3a86b5; }
-.bar[data-k='stamina'] i { background: #6f9e45; }
-.bar[data-k='warmth'] i { background: #c9a227; }
+.bar[data-k='health'] i { background-color: #c8402f; }
+.bar[data-k='hunger'] i { background-color: #c7842e; }
+.bar[data-k='thirst'] i { background-color: #2f8fd0; }
+.bar[data-k='stamina'] i { background-color: #79b23f; }
+.bar[data-k='warmth'] i { background-color: #d9a21f; }
 .bar.low { animation: pulse 0.9s infinite alternate; }
-@keyframes pulse { to { box-shadow: 0 0 0 2px var(--bad); } }
+@keyframes pulse { to { border-color: var(--bad); box-shadow: 0 0 8px var(--bad); } }
 #clock { position: absolute; right: 18px; top: 14px; text-align: right; display: grid; }
 #clock b { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
 #clock span { color: var(--dim); font-size: 0.85rem; }

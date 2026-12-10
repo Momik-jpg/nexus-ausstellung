@@ -12,6 +12,164 @@ const COPPER = '#c87533';
 const handle = (c = DARK) => `<path d="M6 21 L16 7" stroke="${c}" stroke-width="2.6" stroke-linecap="round"/>`;
 const leaf = (x: number, y: number, r: number, c: string) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 0.6}" fill="${c}" ${O}/>`;
 
+
+/** Pixelsymbole (12×12) im Blockstil der Welt: jede Zeile ein String, jeder Buchstabe eine Farbe */
+function pix(rows: string[], pal: Record<string, string>): string {
+  let out = '';
+  rows.forEach((r, y) => {
+    for (let x = 0; x < r.length; x++) {
+      const c = pal[r[x]];
+      if (c) out += `<rect x="${x * 2}" y="${y * 2}" width="2.05" height="2.05" fill="${c}"/>`;
+    }
+  });
+  return `<g shape-rendering="crispEdges">${out}</g>`;
+}
+const K = '#1a140e';
+const PIX: Record<string, string> = {
+  leben: pix([
+    '............',
+    '.kkk...kkk..',
+    'kRRRk.kRRRk.',
+    'kRwwRkRRRRk.',
+    'kRwRRRRRRRk.',
+    'kRRRRRRRRdk.',
+    '.kRRRRRRdk..',
+    '..kRRRRdk...',
+    '...kRRdk....',
+    '....kdk.....',
+    '.....k......',
+    '............'
+  ].map((r) => ' ' + r.slice(0, 11)), { k: K, R: '#e0463c', w: '#ffb3a6', d: '#9e2a24' }),
+  hunger: pix([
+    '............',
+    '....kkkk....',
+    '...kMMMMk...',
+    '..kMwMMMMk..',
+    '..kMMMMMdk..',
+    '..kMMMMddk..',
+    '...kMddk....',
+    '....kkbk....',
+    '......kbk...',
+    '.....kbbbk..',
+    '......kbbk..',
+    '.......kk...'
+  ], { k: K, M: '#c8742e', w: '#f0b070', d: '#8a4a1c', b: '#f3ecdc' }),
+  durst: pix([
+    '.....kk.....',
+    '....kBBk....',
+    '....kBBk....',
+    '...kBBBBk...',
+    '..kBwBBBBk..',
+    '..kBwBBBBk..',
+    '.kBBwBBBBdk.',
+    '.kBBBBBBBdk.',
+    '.kBBBBBBddk.',
+    '..kBBBBddk..',
+    '...kkddkk...',
+    '.....kk.....'
+  ], { k: K, B: '#3d9be0', w: '#bfe6ff', d: '#1f5f9a' }),
+  ausdauer: pix([
+    '......kkkk..',
+    '.....kYYYk..',
+    '....kYwYk...',
+    '...kYwYk....',
+    '..kYYYkkkk..',
+    '.kYYYYYYYk..',
+    '.kkkkYYYk...',
+    '....kYYk....',
+    '...kYYk.....',
+    '...kYk......',
+    '..kYk.......',
+    '..kk........'
+  ], { k: K, Y: '#9bd64a', w: '#e2ffb0' }),
+  waerme: pix([
+    '.....k......',
+    '....kOk.....',
+    '....kOk..k..',
+    '...kOOOk.kk.',
+    '..kOOYOOkOk.',
+    '..kOYYYOOOk.',
+    '.kOOYwYYOOk.',
+    '.kOYYwwYYOk.',
+    '.kOYwwwwYOk.',
+    '..kOYwwYOk..',
+    '...kkkkkk...',
+    '............'
+  ], { k: K, O: '#e8562a', Y: '#ffb02a', w: '#fff0a0' }),
+  gewicht: pix([
+    '....kkkk....',
+    '...kgk.kgk..',
+    '...kgk.kgk..',
+    '..kkkkkkkk..',
+    '..kGGGGGGk..',
+    '.kGwGGGGGGk.',
+    '.kGwGGGGGGk.',
+    '.kGGGGGGGdk.',
+    'kGGGGGGGGGdk',
+    'kGGGGGGGGddk',
+    'kkkkkkkkkkkk',
+    '............'
+  ], { k: K, G: '#7a766e', w: '#bdb7aa', d: '#4e4a44', g: '#cfc6b0' }),
+  betaeubung: pix([
+    '..kkkkkkkk..',
+    '.kVVVVVVVVk.',
+    'kVwwwwwVVVVk',
+    'kVVVVwVVVVVk',
+    'kVVVwVVwwwVk',
+    'kVVwVVVVwVVk',
+    'kVwwwwVwVVVk',
+    'kVVVVVVwwwVk',
+    '.kVVVVVVVVk.',
+    '..kkVVkkkk..',
+    '....kVk.....',
+    '.....k......'
+  ], { k: K, V: '#6a55b0', w: '#ece4ff' }),
+  zaehmen: pix([
+    '............',
+    '.kkk...kkk..',
+    'kGGGk.kGGGk.',
+    'kGGGGkGGGGk.',
+    'kGGGGGGGwGk.',
+    'kGwGGGGwGGk.',
+    '.kGwGGwGGk..',
+    '..kGwwGGk...',
+    '...kGGGk....',
+    '....kGk.....',
+    '.....k......',
+    '............'
+  ].map((r) => ' ' + r.slice(0, 11)), { k: K, G: '#6fb04a', w: '#ffffff' }),
+  stufe: pix([
+    '.....kk.....',
+    '....kYYk....',
+    '....kYYk....',
+    'kkkkYwYYkkkk',
+    'kYYYwYYYYYdk',
+    '.kYYYYYYYdk.',
+    '..kYYYYYdk..',
+    '..kYYYYYYk..',
+    '.kYYYkkYYdk.',
+    '.kYdk..kddk.',
+    'kkkk....kkkk',
+    '............'
+  ], { k: K, Y: '#f2c93a', w: '#fff3b0', d: '#b8861c' }),
+  feuer: '',
+  kaelte: pix([
+    '.....kk.....',
+    '..k..kCk.k..',
+    '.kCk.kCkkCk.',
+    '..kCkkCkCk..',
+    '.kkkCCCCkkk.',
+    'kCCCCwwCCCCk',
+    'kCCCCwwCCCCk',
+    '.kkkCCCCkkk.',
+    '..kCkkCkCk..',
+    '.kCk.kCkkCk.',
+    '..k..kCk.k..',
+    '.....kk.....'
+  ], { k: K, C: '#9fd8ff', w: '#ffffff' })
+};
+PIX.feuer = PIX.waerme;
+
 const ICONS: Record<string, string> = {
   holz: `<rect x="3" y="9" width="16" height="7" rx="3.5" fill="${WOOD}" ${O}/><ellipse cx="19" cy="12.5" rx="2.4" ry="3.5" fill="#d9b27a" ${O}/><circle cx="19" cy="12.5" r="1" fill="${DARK}"/>`,
   stein: `<path d="M4 17 L6 9 L12 5 L19 8 L21 15 L15 20 L7 20 Z" fill="${STONE}" ${O}/><path d="M12 5 L13 12 L21 15 M13 12 L7 20" stroke="#77746e" fill="none"/>`,
@@ -67,7 +225,7 @@ const ICONS: Record<string, string> = {
 
 /** SVG-Markup für ein Symbol; unbekannte Namen ergeben ein neutrales Fragezeichen */
 export function icon(name: ItemId | string, size = 24): string {
-  const body = ICONS[name] ?? `<circle cx="12" cy="12" r="9" fill="#555" ${O}/><text x="8.5" y="16.5" font-size="11" fill="#fff" font-family="sans-serif">?</text>`;
+  const body = PIX[name] || ICONS[name] || `<circle cx="12" cy="12" r="9" fill="#555" ${O}/><text x="8.5" y="16.5" font-size="11" fill="#fff" font-family="sans-serif">?</text>`;
   return `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${body}</svg>`;
 }
 

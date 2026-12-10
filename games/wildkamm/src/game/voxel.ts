@@ -383,7 +383,8 @@ function boxGeometry(boxes: Bx[], origin: V3): THREE.BufferGeometry {
     c.setHex(b.c);
     const minD = Math.min(w, h, d);
     // Abgerundete Kanten: grössere Kästen bekommen eine Fase, kleine Details (Augen, Krallen) bleiben scharf
-    const bv = b.glow || b.eye || minD < 0.14 ? 0 : Math.min(minD * 0.24, 0.28);
+    void minD;
+    const bv = 0; // harte Blockkanten (Momiks Wunsch), Detail kommt aus feinen Würfeln (voxelGeometry)
     const xi0 = x0 + bv, xi1 = x1 - bv, yi0 = y0 + bv, yi1 = y1 - bv, zi0 = z0 + bv, zi1 = z1 - bv;
     // Gegenschattierung: oben heller, unten dunkler (wie Licht von oben und Schatten am Bauch)
     const tone = (y: number, shade: number) => (b.glow ? 1 : shade * (0.78 + 0.24 * ((y - y0) / Math.max(0.01, h))));
@@ -453,6 +454,142 @@ function boxGeometry(boxes: Bx[], origin: V3): THREE.BufferGeometry {
   g.computeBoundingSphere();
   return g;
 }
+
+/** Kantenlänge der feinen Würfel, aus denen Tiere und Spielfigur bestehen */
+export const VOX = 1 / 16;
+
+function vhash(x: number, y: number, z: number): number {
+  let h = (x * 374761393 + y * 668265263 + z * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/**
+ * Baut die Kästen eines Teils aus vielen kleinen Würfeln (VOX): jeder Würfel bekommt eine eigene, leicht
+ * schwankende Farbe, grosse Kästen verlieren ihre äussersten Kantenwürfel (Stufenkante statt Rundung),
+ * und es entstehen nur Flächen, die nach aussen zeigen.
+ */
+function voxelGeometry(boxes: Bx[], origin: V3): THREE.BufferGeometry {
+  const S = VOX;
+  let mnx = Infinity, mny = Infinity, mnz = Infinity, mxx = -Infinity, mxy = -Infinity, mxz = -Infinity;
+  for (const b of boxes) {
+    const hx = Math.max(b.s[0], S) / 2, hy = Math.max(b.s[1], S) / 2, hz = Math.max(b.s[2], S) / 2;
+    mnx = Math.min(mnx, b.p[0] - hx); mxx = Math.max(mxx, b.p[0] + hx);
+    mny = Math.min(mny, b.p[1] - hy); mxy = Math.max(mxy, b.p[1] + hy);
+    mnz = Math.min(mnz, b.p[2] - hz); mxz = Math.max(mxz, b.p[2] + hz);
+  }
+  const i0 = Math.floor(mnx / S), j0 = Math.floor(mny / S), k0 = Math.floor(mnz / S);
+  const nx = Math.ceil(mxx / S) - i0 + 1, ny = Math.ceil(mxy / S) - j0 + 1, nz = Math.ceil(mxz / S) - k0 + 1;
+  const grid = new Int32Array(nx * ny * nz).fill(-1);
+  const at = (i: number, j: number, k: number) => (i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz ? -1 : grid[(k * ny + j) * nx + i]);
+  boxes.forEach((b, bi) => {
+    // Dünne Teile (Augen, Streifen) mindestens einen Würfel dick, damit sie nicht verschwinden
+    const hx = Math.max(b.s[0], S * 1.01) / 2, hy = Math.max(b.s[1], S * 1.01) / 2, hz = Math.max(b.s[2], S * 1.01) / 2;
+    const big = Math.min(b.s[0], b.s[1], b.s[2]) >= 0.3 && !b.eye;
+    const a0 = Math.round((b.p[0] - hx) / S), a1 = Math.round((b.p[0] + hx) / S) - 1;
+    const b0 = Math.round((b.p[1] - hy) / S), b1 = Math.round((b.p[1] + hy) / S) - 1;
+    const c0 = Math.round((b.p[2] - hz) / S), c1 = Math.round((b.p[2] + hz) / S) - 1;
+    for (let k = c0; k <= Math.max(c0, c1); k++)
+      for (let j = b0; j <= Math.max(b0, b1); j++)
+        for (let i = a0; i <= Math.max(a0, a1); i++) {
+          if (big) {
+            // Stufenkante: Würfel, die auf zwei Achsen am Rand liegen, fallen weg (auf drei Achsen auch der zweitäusserste)
+            const ex = i === a0 || i === a1 ? 1 : 0, ey = j === b0 || j === b1 ? 1 : 0, ez = k === c0 || k === c1 ? 1 : 0;
+            if (ex + ey + ez >= 2) continue;
+          }
+          const gi = i - i0, gj = j - j0, gk = k - k0;
+          if (gi < 0 || gj < 0 || gk < 0 || gi >= nx || gj >= ny || gk >= nz) continue;
+          grid[(gk * ny + gj) * nx + gi] = bi;
+        }
+  });
+  // Fell, Schuppen und Moos: einzelne Würfel stehen aus der Fläche grosser Kästen heraus
+  const bumps: [number, number][] = [];
+  for (let gk = 1; gk < nz - 1; gk++)
+    for (let gj = 1; gj < ny - 1; gj++)
+      for (let gi = 1; gi < nx - 1; gi++) {
+        const bi = grid[(gk * ny + gj) * nx + gi];
+        if (bi < 0 || boxes[bi].eye || boxes[bi].glow) continue;
+        const bs = boxes[bi].s;
+        if (Math.min(bs[0], bs[2]) < 0.3) continue;
+        const h = vhash(gi + i0 + 7, gj + j0, gk + k0 + 3);
+        const up = (gk * ny + gj + 1) * nx + gi;
+        if (grid[up] < 0 && h < 0.12) bumps.push([up, bi]);
+        else if (h > 0.985 && Math.min(...bs) >= 0.3) {
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const n = (( gk + dz) * ny + gj) * nx + gi + dx;
+            if (grid[n] < 0) { bumps.push([n, bi]); break; }
+          }
+        }
+      }
+  for (const [n, bi] of bumps) grid[n] = bi;
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const c = new THREE.Color();
+  const FACES: [number, number, number, number[][], number][] = [
+    [0, 1, 0, [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], 1],
+    [0, -1, 0, [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], 0.62],
+    [0, 0, 1, [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], 0.9],
+    [0, 0, -1, [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]], 0.9],
+    [1, 0, 0, [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]], 0.82],
+    [-1, 0, 0, [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], 0.82]
+  ];
+  const yLo = mny, yHi = Math.max(mny + 0.01, mxy);
+  for (let gk = 0; gk < nz; gk++)
+    for (let gj = 0; gj < ny; gj++)
+      for (let gi = 0; gi < nx; gi++) {
+        const bi = grid[(gk * ny + gj) * nx + gi];
+        if (bi < 0) continue;
+        const b = boxes[bi];
+        const i = gi + i0, j = gj + j0, k = gk + k0;
+        const x = i * S - origin[0], y = j * S - origin[1], z = k * S - origin[2];
+        // Farbe pro Würfel: leichtes Rauschen, ab und zu ein dunklerer Fleck, oben heller als am Bauch
+        const r = vhash(i, j, k);
+        const spot = vhash(i >> 2, j >> 2, k >> 2) < 0.18 ? 0.88 : 1;
+        const hgt = 0.8 + 0.26 * ((j * S - yLo) / (yHi - yLo));
+        const tint = b.eye ? 1 : b.glow ? 0.85 + r * 0.3 : (0.84 + r * 0.3) * spot * hgt;
+        c.setHex(b.c);
+        for (const [fx, fy, fz, quad, shade] of FACES) {
+          const oi = gi + fx, oj = gj + fy, ok = gk + fz;
+          if (at(oi, oj, ok) >= 0) continue;
+          const base = pos.length / 3;
+          const aos: number[] = [];
+          for (const q of quad) {
+            // Würfel-Verdeckung je Ecke: Nachbarn in der Schicht vor der Fläche dunkeln Kerben und Ränder ab
+            const sx = fx !== 0 ? 0 : q[0] * 2 - 1, sy = fy !== 0 ? 0 : q[1] * 2 - 1, sz = fz !== 0 ? 0 : q[2] * 2 - 1;
+            const a = fx !== 0 ? [0, sy, 0] : [sx, 0, 0];
+            const bb = fz !== 0 ? [0, sy, 0] : fy !== 0 ? [0, 0, sz] : [0, 0, sz];
+            const s1 = at(oi + a[0], oj + a[1], ok + a[2]) >= 0 ? 1 : 0;
+            const s2 = at(oi + bb[0], oj + bb[1], ok + bb[2]) >= 0 ? 1 : 0;
+            const cr = at(oi + a[0] + bb[0], oj + a[1] + bb[1], ok + a[2] + bb[2]) >= 0 ? 1 : 0;
+            const occ = s1 && s2 ? 3 : s1 + s2 + cr;
+            const ao = 1 - occ * 0.14;
+            aos.push(ao);
+            const t = tint * shade * ao;
+            pos.push(x + q[0] * S, y + q[1] * S, z + q[2] * S);
+            nor.push(fx, fy, fz);
+            uv.push(0.5, 0.5);
+            col.push(c.r * t, c.g * t, c.b * t);
+          }
+          // Diagonale so legen, dass die Abdunklung nicht verzerrt
+          if (aos[0] + aos[2] < aos[1] + aos[3]) idx.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
+          else idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
+      }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** Fertige Würfelgeometrie je Tierart und Teil: alle Tiere einer Art teilen sie sich */
+const voxCache = new Map<string, THREE.BufferGeometry>();
 
 let litBase: THREE.MeshStandardMaterial | null = null;
 let glowMat: THREE.MeshBasicMaterial | null = null;
@@ -710,13 +847,21 @@ export function buildVoxel(id: SpeciesId | 'spieler'): VoxelModel {
     const solid = p.b.filter((b) => !b.glow && !(b.eye && spec.glowEyes));
     const glowing = p.b.filter((b) => b.glow);
     const eyeBoxes = p.b.filter((b) => b.eye && spec.glowEyes);
-    const mesh = new THREE.Mesh(boxGeometry(solid.length ? solid : [bx(0.01, 0.01, 0.01, p.at[0], p.at[1], p.at[2], 0)], p.at), lit);
+    const key = `${id}:${p.n}`;
+    let geo = voxCache.get(key);
+    if (!geo) {
+      geo = solid.length ? voxelGeometry(solid, p.at) : boxGeometry([bx(0.01, 0.01, 0.01, p.at[0], p.at[1], p.at[2], 0)], p.at);
+      voxCache.set(key, geo);
+    }
+    const mesh = new THREE.Mesh(geo, lit);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     obj.add(mesh);
     if (p.role === 'body' && !body) body = mesh;
     if (glowing.length) {
-      const gm = new THREE.Mesh(boxGeometry(glowing, p.at), glow);
+      let gg = voxCache.get(key + ':glow');
+      if (!gg) voxCache.set(key + ':glow', (gg = voxelGeometry(glowing, p.at)));
+      const gm = new THREE.Mesh(gg, glow);
       obj.add(gm);
       if (!mane || p.role === 'head') mane = gm;
     }

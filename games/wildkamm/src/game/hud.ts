@@ -32,6 +32,7 @@ export interface CreatureInfo {
 export class Hud {
   private picked: number | null = null;
   private bars = new Map<string, HTMLElement>();
+  private lag = new Map<string, { v: number; hold: number; t: number }>();
 
   constructor(private actions: HudActions) {
     for (const el of document.querySelectorAll<HTMLElement>('#vitals .bar')) this.bars.set(el.dataset.k!, el);
@@ -39,6 +40,9 @@ export class Hud {
     for (const el of document.querySelectorAll<HTMLElement>('[data-icon]')) {
       const em = el.querySelector('em');
       if (em) em.innerHTML = icon(el.dataset.icon!);
+      // Nachlaufender Balken: zeigt kurz, wie viel gerade verloren ging
+      const fill = el.querySelector(':scope > i');
+      if (fill && el.classList.contains('bar')) fill.insertAdjacentHTML('beforebegin', '<b class="lag"></b>');
     }
     $('lvl-icon').innerHTML = icon('stufe');
     const strip = $('compass-strip');
@@ -51,6 +55,18 @@ export class Hud {
     for (const [k, el] of this.bars) {
       const frac = k === 'weight' ? Math.min(1, weight / maxWeight) : v[k as keyof Vitals] / 100;
       (el.querySelector('i') as HTMLElement).style.transform = `scaleX(${frac})`;
+      const lag = el.querySelector('.lag') as HTMLElement | null;
+      if (lag) {
+        // Nachlauf: kleine, stetige Abnahme (Hunger) zeigt nichts, ein Treffer bleibt kurz hell stehen
+        const now = performance.now();
+        const st = this.lag.get(k) ?? { v: frac, hold: 0, t: now };
+        const dt = Math.min(0.1, (now - st.t) / 1000);
+        st.t = now;
+        if (frac >= st.v || st.v - frac < 0.015) { st.v = frac; st.hold = now + 450; }
+        else if (now > st.hold) st.v = Math.max(frac, st.v - dt * 0.5);
+        this.lag.set(k, st);
+        lag.style.transform = `scaleX(${st.v})`;
+      }
       const label = k === 'health' ? `${Math.ceil((v.health / 100) * maxHealth)}/${maxHealth}` : k === 'stamina' ? `${Math.round((v.stamina / 100) * maxStamina)}/${maxStamina}` : k === 'weight' ? `${weight.toFixed(0)}/${maxWeight}` : `${Math.round(v[k as keyof Vitals])}`;
       const vEl = el.querySelector('.v') as HTMLElement;
       if (vEl.textContent !== label) vEl.textContent = label;
