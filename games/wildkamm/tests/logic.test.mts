@@ -310,3 +310,32 @@ test('Spielstand: Hin und zurück, kaputte Stände werden verworfen', () => {
   assert.equal(up.creatures[0].health, 50);
   assert.equal(up.creatures[0].saddled, false);
 });
+
+test('Herden: Flucht vor Raubtieren, Alarm und Verteidigung', () => {
+  const r = () => 0.5;
+  // Stelzhuhn flieht vor einem Grathund, weg von ihm
+  const hen = spawnCreature('stelzhuhn', 0, 0);
+  const i1 = think(hen, { px: 100, pz: 100, night: false, threat: { x: 5, z: 0, d: 5 } }, 0.1, r);
+  assert.equal(hen.mode, 'fliehen');
+  assert.ok(i1.dx < 0, 'weg vom Raubtier');
+  // Ein fliehender Artgenosse steckt die Herde an
+  const hen2 = spawnCreature('stelzhuhn', 2, 2);
+  think(hen2, { px: 100, pz: 100, night: false, herd: { x: 0, z: 0, n: 1, alarm: { x: 5, z: 0, fight: false } } }, 0.1, r);
+  assert.equal(hen2.mode, 'fliehen');
+  // Wehrhafte Herde verteidigt sich gemeinsam
+  const bock = spawnCreature('moosbock', 0, 0);
+  const i3 = think(bock, { px: 10, pz: 0, night: false, herd: { x: 1, z: 0, n: 2, alarm: { x: 10, z: 0, fight: true } } }, 0.1, r);
+  assert.equal(bock.mode, 'jagen');
+  assert.ok(i3.dx > 0, 'auf den Spieler zu');
+  // Rennender Spieler erschreckt scheue Tiere, langsamer nicht
+  const h3 = spawnCreature('stelzhuhn', 0, 0);
+  think(h3, { px: 6, pz: 0, night: false }, 0.1, r);
+  assert.equal(h3.mode, 'wandern');
+  think(h3, { px: 6, pz: 0, night: false, loud: true }, 0.1, r);
+  assert.equal(h3.mode, 'fliehen');
+  // Weit von der Herde: aufschliessen
+  const lone = spawnCreature('moosbock', 0, 0);
+  lone.tx = 0.5; lone.tz = 30;
+  const i4 = think(lone, { px: 200, pz: 200, night: false, herd: { x: 30, z: 0, n: 3 } }, 0.001, () => 0.9);
+  assert.ok(i4.dx > 0.9, 'zur Herde');
+});

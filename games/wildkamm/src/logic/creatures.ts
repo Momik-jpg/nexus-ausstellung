@@ -94,7 +94,13 @@ export interface CreatureState {
   breathCd: number;
   /** Flughöhe über Boden oder Wasser (nur fliegende Arten) */
   alt?: number;
+  /** Wovor das Tier flieht (fehlt: vor dem Spieler) */
+  fleeX?: number;
+  fleeZ?: number;
 }
+
+/** Arten, die in Herden leben */
+export const HERD: Partial<Record<SpeciesId, [number, number]>> = { moosbock: [2, 4], stelzhuhn: [3, 5], parasaurolophus: [2, 4], triceratops: [1, 3], stegosaurus: [1, 2], brachiosaurus: [1, 2], grathund: [1, 3] };
 
 /** Werte einer Kreatur auf ihrer Stufe */
 export function stats(c: Pick<CreatureState, 'species' | 'level'>) {
@@ -116,6 +122,12 @@ export interface Senses {
   /** Ein Gegner in Reichweite, den gezähmte Begleiter angreifen */
   enemy?: CreatureState;
   night: boolean;
+  /** Herde: Mitte der Artgenossen in der Nähe, und ob einer flieht oder kämpft (mit Ort der Gefahr) */
+  herd?: { x: number; z: number; n: number; alarm?: { x: number; z: number; fight: boolean } };
+  /** Nächster wilder Jäger einer anderen Art in der Nähe */
+  threat?: { x: number; z: number; d: number };
+  /** Der Spieler rennt (erschreckt scheue Tiere auf grössere Entfernung) */
+  loud?: boolean;
 }
 
 export interface Intent {
@@ -181,19 +193,69 @@ export function think(c: CreatureState, s: Senses, dt: number, rand: () => numbe
     }
   }
 
-  if (c.mode === 'fliehen') {
-    if (dP > 28) c.mode = 'wandern';
-    return { dx: -toP.x / dP, dz: -toP.z / dP, speed: 1.3 };
+  // Herde: Gefahr für einen ist Gefahr für alle. Scheue Tiere fliehen mit, wehrhafte verteidigen die Herde.
+  if (c.mode === 'wandern' && s.herd?.alarm) {
+    const a = s.herd.alarm;
+    if (a.fight && sp.temper !== 'passiv' && dP < 30) c.mode = 'jagen';
+    else if (!a.fight || sp.temper === 'passiv') {
+      c.mode = 'fliehen';
+      c.fleeX = a.x;
+      c.fleeZ = a.z;
+    }
+    if (c.mode === 'jagen') return { dx: toP.x / dP, dz: toP.z / dP, speed: 1.15 };
+  }
+  // Scheue Tiere fliehen vor Raubtieren und vor einem rennenden Spieler
+  if (c.mode === 'wandern' && sp.temper === 'passiv') {
+    if (s.threat && s.threat.d < 12 + sp.size * 2) {
+      c.mode = 'fliehen';
+      c.fleeX = s.threat.x;
+      c.fleeZ = s.threat.z;
+    } else if (s.loud && dP < 9 && c.calm === 0) {
+      c.mode = 'fliehen';
+      c.fleeX = undefined;
+      c.fleeZ = undefined;
+    }
   }
 
-  // Wandern zu einem zufälligen Ziel in der Nähe
+  if (c.mode === 'fliehen') {
+    const fx = (c.fleeX ?? s.px) - c.x;
+    const fz = (c.fleeZ ?? s.pz) - c.z;
+    const dF = Math.hypot(fx, fz) || 1;
+    if (dF > 28 && dP > 20) {
+      c.mode = 'wandern';
+      c.fleeX = c.fleeZ = undefined;
+    }
+    // Im Zickzack weg von der Gefahr, leicht zur Herde hin
+    const wob = Math.sin(c.uid * 1.7 + c.x * 0.15) * 0.35;
+    let dx = -fx / dF + -fz / dF * wob;
+    let dz = -fz / dF + fx / dF * wob;
+    if (s.herd && s.herd.n > 0) {
+      const hx = s.herd.x - c.x, hz = s.herd.z - c.z;
+      const dh = Math.hypot(hx, hz) || 1;
+      if (dh > 4) { dx += (hx / dh) * 0.3; dz += (hz / dh) * 0.3; }
+    }
+    const dl = Math.hypot(dx, dz) || 1;
+    return { dx: dx / dl, dz: dz / dl, speed: 1.3 };
+  }
+
+  // Wandern zu einem zufälligen Ziel in der Nähe; Herdentiere bleiben beisammen
   const tdx = c.tx - c.x;
   const tdz = c.tz - c.z;
   const dt2 = Math.hypot(tdx, tdz);
   if (dt2 < 1.5 || rand() < dt * 0.05) {
-    c.tx = c.x + (rand() - 0.5) * 30;
-    c.tz = c.z + (rand() - 0.5) * 30;
+    const h = s.herd && s.herd.n > 0 ? s.herd : null;
+    const ox = h ? h.x : c.x;
+    const oz = h ? h.z : c.z;
+    const spread = h ? 12 : 30;
+    c.tx = ox + (rand() - 0.5) * spread;
+    c.tz = oz + (rand() - 0.5) * spread;
     return still();
+  }
+  if (s.herd && s.herd.n > 0 && Math.hypot(s.herd.x - c.x, s.herd.z - c.z) > 14) {
+    // Zu weit weg von der Herde: aufschliessen
+    const hx = s.herd.x - c.x, hz = s.herd.z - c.z;
+    const dh = Math.hypot(hx, hz);
+    return { dx: hx / dh, dz: hz / dh, speed: 0.7 };
   }
   return { dx: tdx / dt2, dz: tdz / dt2, speed: 0.35 };
 }

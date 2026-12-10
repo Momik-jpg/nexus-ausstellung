@@ -12,7 +12,7 @@ import { NODE_REGROW } from './world.ts';
 import { ITEMS, harvestYield, type ItemId, type Recipe, type Station, type PlaceKind } from '../logic/items.ts';
 import { Inventory, HOTBAR, type Slot } from '../logic/inventory.ts';
 import { freshVitals, tickVitals, eat, isNight, clockLabel, DAY_LENGTH, clamp, type Vitals } from '../logic/survival.ts';
-import { SPECIES, think, hurt, feed, spawnCreature, setUidBase, stats, tickUnconscious, MAX_WILD_LEVEL, type CreatureState, type SpeciesId } from '../logic/creatures.ts';
+import { SPECIES, think, hurt, feed, spawnCreature, setUidBase, stats, tickUnconscious, MAX_WILD_LEVEL, HERD, type Senses, type CreatureState, type SpeciesId } from '../logic/creatures.ts';
 import { freshProgress, gainXp, spendPoint, derived, STAT_NAME, type Progress, type StatId } from '../logic/progress.ts';
 import { snap, colliders, GRID, GRID_KINDS, type Structure, type Placement } from '../logic/building.ts';
 import { findSpawn, biomeAt, WORLD_SIZE, WATER_LEVEL, type Biome } from '../logic/terrain.ts';
@@ -1302,8 +1302,40 @@ export class Game {
       const sp = this.biomeSpecies(biomeAt(x, z, this.seed), isNight(this.time));
       if (!sp) continue;
       this.addCreature(spawnCreature(sp, x, z, this.wildLevel(sp)));
+      // Herdentiere kommen in Gruppen
+      const herd = HERD[sp];
+      if (herd) {
+        const n = herd[0] + Math.floor(this.rand() * (herd[1] - herd[0] + 1));
+        for (let k = 0; k < n; k++) {
+          const hx = x + (this.rand() - 0.5) * 14;
+          const hz = z + (this.rand() - 0.5) * 14;
+          if (this.world.groundAt(hx, hz) > 0.6) this.addCreature(spawnCreature(sp, hx, hz, this.wildLevel(sp)));
+        }
+      }
       return;
     }
+  }
+
+  /** Was ein wildes Tier über seine Herde und Raubtiere in der Nähe weiss */
+  private herdSenses(c: CreatureState): Pick<Senses, 'herd' | 'threat'> {
+    let sx = 0, sz = 0, n = 0;
+    let alarm: { x: number; z: number; fight: boolean } | undefined;
+    let threat: { x: number; z: number; d: number } | undefined;
+    const sp = SPECIES[c.species];
+    for (const o of this.creatures) {
+      if (o === c || o.tamed || o.mode === 'tot' || o.mode === 'bewusstlos') continue;
+      const d = Math.hypot(o.x - c.x, o.z - c.z);
+      if (d > 30) continue;
+      if (o.species === c.species) {
+        sx += o.x; sz += o.z; n++;
+        if (!alarm && d < 22 && (o.mode === 'fliehen' || o.mode === 'jagen')) {
+          alarm = o.mode === 'jagen' ? { x: this.player.pos.x, z: this.player.pos.z, fight: true } : { x: o.fleeX ?? this.player.pos.x, z: o.fleeZ ?? this.player.pos.z, fight: false };
+        }
+      } else if (sp.temper === 'passiv' && SPECIES[o.species].temper === 'jaeger' && (!threat || d < threat.d)) threat = { x: o.x, z: o.z, d };
+    }
+    // Jäger-Rudel jagen nicht wegen eines fliehenden Artgenossen
+    if (alarm && sp.temper === 'jaeger') alarm = undefined;
+    return { herd: n ? { x: sx / n, z: sz / n, n, alarm } : undefined, threat };
   }
 
   /** Setzt ein Tier an eine Stelle (Browser-Tests und Konsole) */
@@ -1399,7 +1431,7 @@ export class Game {
         continue;
       }
       const target = this.riding && c.mode === 'jagen' ? this.riding : null;
-      const intent = think(c, { px, pz, night, enemy: c.tamed ? enemy : undefined }, dt, this.rand);
+      const intent = think(c, { px, pz, night, enemy: c.tamed ? enemy : undefined, ...(c.tamed ? {} : this.herdSenses(c)), loud: this.player.sprinting }, dt, this.rand);
       // Fliegende Jäger greifen erst an, wenn sie heruntergestossen sind
       if (sp.flyer && (c.alt ?? 0) > 2.5) intent.attack = undefined;
       if (intent.attack || intent.breath) m.anim?.once(intent.breath && m.anim.has('feuer') ? 'feuer' : 'angriff');
