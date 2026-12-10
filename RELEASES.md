@@ -31,6 +31,15 @@
   richtet sich nach dem aktuellen Ziel und bekam 0 Pixel; WebGL meldete rund 250 Mal «Framebuffer incomplete». Jetzt
   zeichnet `warmShadows` ins Zwischenbild des Composers.
 
+### Unscharf und verpixelt (gemeldet als «Ultra»)
+
+- Momiks Info → Technik zeigte: **Niedrig (Automatik)**, 61 fps, p95 27 ms, Zeichenpuffer 1272 × 634 (67 % je Achse,
+  Bildschirm mit 150 % Skalierung), Kantenglättung keine. Es lief also gar nicht Ultra: Der Dev-Server hat eine eigene
+  Adresse und damit eine eigene gespeicherte Stufe (Automatik), und Auto war auf Niedrig gefallen.
+- Auto stieg nach einem Abstieg nie wieder auf, und «Reserve» verlangte p95 unter 22 ms. Jetzt steigt Auto nach
+  20 ruhigen Sekunden in Folge (mindestens 55 fps, p95 unter 34 ms) noch genau einmal eine Stufe auf.
+- Intel Iris Xe und Arc starten auf Hoch statt Mittel (gemessen in Eintrag 21: Hoch und Ultra ohne Bild über 100 ms).
+
 ### Gemessen (Cloud, Hoch, Feinschwenk, Umkehrungen je Million Pixel)
 
 | Stand | Gesamt | Lamellen rechts | Decke |
