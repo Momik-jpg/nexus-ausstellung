@@ -1,15 +1,23 @@
 // Tiere und Spielfigur aus Blöcken: jedes Wesen besteht aus Teilen (Rumpf, Kopf, Beine, Schwanz, Flügel …),
 // die an Gelenken hängen. Bewegungen (Gehen, Rennen, Fliegen, Angriff …) rechnet VoxelAnim aus, ganz ohne Knochen.
-// Alle Gestalten sind eigene Entwürfe; Koordinaten in Modellmetern, +z = vorne, y = oben, in der Ruhepose.
+// Die Gestalten selbst stehen in voxspecs.ts; hier entstehen daraus feine Würfel (VOX) und die Animation.
 import * as THREE from 'three';
 import { SPECIES, type SpeciesId } from '../logic/creatures.ts';
 import { tex } from './pixels.ts';
+import { SPECS, bx } from './voxspecs.ts';
 
-type V3 = [number, number, number];
-interface Bx { s: V3; p: V3; c: number; glow?: boolean; eye?: boolean }
-type Role = 'body' | 'head' | 'neck' | 'jaw' | 'tail' | 'seg' | 'leg' | 'arm' | 'wing' | 'wingtip' | 'stalk';
-interface PartSpec { n: string; at: V3; role: Role; parent?: string; front?: boolean; i?: number; b: Bx[] }
-interface Spec {
+export type V3 = [number, number, number];
+/** Verjüngung entlang einer Achse: Querschnitt am Anfang (u0, v0) und Ende (u1, v1) als Anteil, sy = Höhenversatz am Ende */
+export interface Taper { a: 0 | 1 | 2; u0: number; u1: number; v0?: number; v1?: number; sy?: number }
+/**
+ * Muster auf einem Kasten: Bauch, Rücken, Streifen, Flecken, Schuppen, Sprenkel, Ringe.
+ * f = Abstand/Grösse in m, d = Dichte, lo/hi = Höhenbereich (0 unten … 1 oben), a = Achse
+ */
+export interface Pat { k: 'bauch' | 'ruecken' | 'streifen' | 'flecken' | 'schuppen' | 'sprenkel' | 'ringe' | 'spitze'; c: number; f?: number; d?: number; lo?: number; hi?: number; a?: 0 | 1 | 2 }
+export interface Bx { s: V3; p: V3; c: number; glow?: boolean; eye?: boolean; tp?: Taper; pt?: Pat[]; hard?: boolean }
+export type Role = 'body' | 'head' | 'neck' | 'jaw' | 'tail' | 'seg' | 'leg' | 'arm' | 'wing' | 'wingtip' | 'stalk' | 'shin' | 'foot' | 'ear' | 'hand';
+export interface PartSpec { n: string; at: V3; role: Role; parent?: string; front?: boolean; i?: number; b: Bx[] }
+export interface Spec {
   parts: PartSpec[];
   seat?: { part: string; at: V3; w: number };
   mouth: V3;
@@ -18,347 +26,9 @@ interface Spec {
   anims: string[];
   /** Flügel in Ruhe nach hinten angelegt */
   foldBack?: boolean;
+  /** Fell: Anteil der Würfel, die aus grossen Flächen herausstehen (Standard 0.12) */
+  fur?: number;
 }
-
-const bx = (w: number, h: number, d: number, x: number, y: number, z: number, c: number, f?: 'glow' | 'eye'): Bx => ({ s: [w, h, d], p: [x, y, z], c, glow: f === 'glow', eye: f === 'eye' });
-/** Linkes und rechtes Exemplar eines Kastens (x und -x) */
-const pair = (w: number, h: number, d: number, x: number, y: number, z: number, c: number, f?: 'glow' | 'eye'): Bx[] => [bx(w, h, d, x, y, z, c, f), bx(w, h, d, -x, y, z, c, f)];
-const P = (n: string, at: V3, role: Role, b: (Bx | Bx[])[], o: Partial<PartSpec> = {}): PartSpec => ({ n, at, role, b: b.flat(), ...o });
-/** Beinpaar: gleicher Aufbau links und rechts; Kästen mit x = Abstand von der Mitte */
-function legs(name: string, x: number, top: number, z: number, b: (sx: number) => Bx[], o: Partial<PartSpec> = {}): PartSpec[] {
-  return [1, -1].map((s) => P(`${name}${s > 0 ? 'L' : 'R'}`, [s * x, top, z], 'leg', b(s * x), o));
-}
-function wings(x: number, y: number, z: number, inner: (s: number) => Bx[], tipAt: number, tip: (s: number) => Bx[]): PartSpec[] {
-  const out: PartSpec[] = [];
-  for (const s of [1, -1]) {
-    const side = s > 0 ? 'L' : 'R';
-    out.push(P(`wing${side}`, [s * x, y, z], 'wing', inner(s), { parent: 'body' }));
-    out.push(P(`tip${side}`, [s * tipAt, y, z], 'wingtip', tip(s), { parent: `wing${side}` }));
-  }
-  return out;
-}
-
-const BONE = 0xe8e0c8;
-const WHITE = 0xf0ece0;
-const DARK = 0x141414;
-
-const SPECS: Record<SpeciesId | 'spieler', () => Spec> = {
-  spieler: () => {
-    const tunic = 0xa0703c;
-    const skin = 0xc8946a;
-    return {
-      anims: ['stehen', 'gehen', 'rennen', 'sprung', 'schwimmen', 'reiten', 'schlag'],
-      mouth: [0, 1.8, 0.3],
-      biped: true,
-      parts: [
-        ...legs('leg', 0.125, 0.9, 0, (x) => [bx(0.24, 0.75, 0.26, x, 0.525, 0, 0x5a4632), bx(0.26, 0.17, 0.3, x, 0.085, 0.02, 0x3a2a1c)]),
-        P('body', [0, 0.9, 0], 'body', [bx(0.52, 0.68, 0.3, 0, 1.24, 0, tunic), bx(0.54, 0.1, 0.32, 0, 0.95, 0, 0x4a3220), bx(0.54, 0.08, 0.32, 0, 1.4, 0, 0x2c8a8a), bx(0.54, 0.05, 0.32, 0, 1.3, 0, 0xb83a2a)]),
-        P('head', [0, 1.58, 0], 'head', [bx(0.44, 0.44, 0.44, 0, 1.8, 0, skin), bx(0.46, 0.1, 0.46, 0, 2.03, 0, 0x2a1a10), bx(0.46, 0.32, 0.1, 0, 1.87, -0.19, 0x2a1a10), bx(0.465, 0.06, 0.465, 0, 1.96, 0, 0xb83a2a), pair(0.08, 0.06, 0.02, 0.1, 1.82, 0.225, DARK), bx(0.1, 0.05, 0.02, 0, 1.7, 0.225, 0x8a5a40)], { parent: 'body' }),
-        ...[1, -1].map((s) => P(s > 0 ? 'armL' : 'armR', [s * 0.34, 1.52, 0], 'arm', [bx(0.18, 0.3, 0.2, s * 0.34, 1.4, 0, tunic), bx(0.16, 0.36, 0.18, s * 0.34, 1.07, 0, skin)], { parent: 'body' }))
-      ]
-    };
-  },
-  moosbock: () => {
-    const fur = 0x7a6a48;
-    return {
-      anims: ['stehen', 'gehen', 'rennen', 'angriff', 'bruellen'],
-      mouth: [0, 1.66, 1.6],
-      seat: { part: 'body', at: [0, 1.79, -0.05], w: 0.9 },
-      parts: [
-        ...legs('legF', 0.3, 0.88, 0.55, (x) => [bx(0.22, 0.8, 0.22, x, 0.48, 0.55, 0x5a4a32), bx(0.24, 0.12, 0.26, x, 0.06, 0.56, 0x2a2018)], { front: true }),
-        ...legs('legB', 0.3, 0.88, -0.55, (x) => [bx(0.22, 0.8, 0.22, x, 0.48, -0.55, 0x5a4a32), bx(0.24, 0.12, 0.26, x, 0.06, -0.54, 0x2a2018)]),
-        P('body', [0, 1.2, 0], 'body', [bx(0.9, 0.75, 1.6, 0, 1.25, 0, fur), bx(0.8, 0.16, 1.3, 0, 1.7, -0.05, 0x4f7a37), bx(0.2, 0.12, 0.2, 0.2, 1.82, 0.3, 0x5c8a3e), bx(0.24, 0.12, 0.2, -0.22, 1.82, -0.4, 0x6a9a44), bx(0.82, 0.2, 1.3, 0, 0.9, 0, 0x9a8a68), bx(0.18, 0.2, 0.18, 0, 1.5, -0.85, 0x5a4a32)]),
-        P('head', [0, 1.5, 0.8], 'head', [
-          bx(0.4, 0.5, 0.4, 0, 1.55, 0.85, fur), bx(0.42, 0.42, 0.6, 0, 1.75, 1.15, fur), bx(0.3, 0.26, 0.2, 0, 1.66, 1.5, 0x5a4a32), pair(0.02, 0.06, 0.06, 0.215, 1.82, 1.25, DARK), bx(0.14, 0.2, 0.1, 0, 1.48, 1.4, 0x3a3020),
-          ...[1, -1].flatMap((s) => [bx(0.12, 0.4, 0.12, s * 0.15, 2.1, 1.05, BONE), bx(0.12, 0.12, 0.35, s * 0.17, 2.28, 0.85, BONE), bx(0.12, 0.35, 0.12, s * 0.2, 2.15, 0.66, BONE), bx(0.12, 0.12, 0.2, s * 0.22, 1.98, 0.74, BONE)])
-        ], { parent: 'body' })
-      ]
-    };
-  },
-  stelzhuhn: () => ({
-    anims: ['stehen', 'gehen', 'rennen'],
-    mouth: [0, 2.08, 0.7],
-    biped: true,
-    parts: [
-      ...legs('leg', 0.14, 1.15, 0, (x) => [bx(0.08, 1.1, 0.08, x, 0.6, 0, 0xe0a030), bx(0.12, 0.05, 0.3, x, 0.03, 0.08, 0xe0a030)]),
-      P('body', [0, 1.4, 0], 'body', [bx(0.55, 0.5, 0.8, 0, 1.4, 0, 0xd9b27a), bx(0.3, 0.4, 0.15, 0, 1.65, -0.45, 0x8c5a3c), bx(0.2, 0.25, 0.12, 0, 1.85, -0.5, 0x6a4028), bx(0.45, 0.1, 0.6, 0, 1.15, 0, 0xc9a26a)]),
-      ...[1, -1].map((s) => P(s > 0 ? 'wingL' : 'wingR', [s * 0.28, 1.55, 0.1], 'wing', [bx(0.06, 0.32, 0.6, s * 0.3, 1.42, 0, 0xc09a62)], { parent: 'body' })),
-      P('head', [0, 1.55, 0.3], 'head', [bx(0.16, 0.5, 0.16, 0, 1.8, 0.32, 0xd9b27a), bx(0.26, 0.26, 0.3, 0, 2.12, 0.38, 0xd9b27a), bx(0.1, 0.08, 0.18, 0, 2.08, 0.6, 0xe0a030), bx(0.06, 0.12, 0.2, 0, 2.3, 0.36, 0xc83a2a), pair(0.02, 0.05, 0.05, 0.135, 2.15, 0.42, DARK)], { parent: 'body' })
-    ]
-  }),
-  grathund: () => {
-    const c = 0x4a4f5c;
-    return {
-      anims: ['stehen', 'gehen', 'rennen', 'angriff', 'bruellen'],
-      mouth: [0, 1.02, 1.35],
-      glowEyes: true,
-      parts: [
-        ...legs('legF', 0.2, 0.7, 0.45, (x) => [bx(0.15, 0.68, 0.15, x, 0.34, 0.45, 0x2e3139)], { front: true }),
-        ...legs('legB', 0.2, 0.7, -0.45, (x) => [bx(0.15, 0.68, 0.15, x, 0.34, -0.45, 0x2e3139)]),
-        P('body', [0, 0.9, 0], 'body', [bx(0.55, 0.5, 1.3, 0, 0.92, 0, c), bx(0.45, 0.12, 1.0, 0, 0.66, 0, 0x3a3e48), ...[-0.45, -0.15, 0.15, 0.45].map((z, i) => bx(0.1, 0.18 + (i % 2) * 0.08, 0.1, 0, 1.25 + (i % 2) * 0.04, z, 0x9aa4b4))]),
-        P('head', [0, 1.05, 0.65], 'head', [bx(0.44, 0.4, 0.42, 0, 1.1, 0.85, 0x3a3e48), bx(0.26, 0.2, 0.3, 0, 1.02, 1.2, 0x2e3139), bx(0.1, 0.06, 0.04, 0, 1.1, 1.36, 0x111111), pair(0.1, 0.18, 0.08, 0.14, 1.38, 0.8, 0x2e3139), pair(0.08, 0.05, 0.02, 0.12, 1.17, 1.065, 0xffb347, 'eye'), bx(0.18, 0.04, 0.04, 0, 0.92, 1.3, WHITE)], { parent: 'body' }),
-        P('tail', [0, 1.05, -0.65], 'tail', [bx(0.14, 0.14, 0.55, 0, 1.12, -0.9, c), bx(0.1, 0.1, 0.12, 0, 1.12, -1.22, 0x9aa4b4)], { parent: 'body', i: 0 })
-      ]
-    };
-  },
-  panzerschnecke: () => ({
-    anims: ['stehen', 'gehen', 'rennen'],
-    mouth: [0, 0.3, 1.2],
-    parts: [
-      P('body', [0, 0.2, 0], 'body', [
-        bx(0.7, 0.3, 1.8, 0, 0.15, 0.1, 0xb09a78), bx(0.5, 0.4, 0.4, 0, 0.35, 0.95, 0xb09a78),
-        bx(1.0, 0.9, 1.0, 0, 0.75, -0.2, 0x9a6b4f), bx(1.04, 0.12, 1.04, 0, 0.55, -0.2, 0x6a4028), bx(0.7, 0.6, 0.7, 0, 1.25, -0.3, 0x7a5038), bx(0.74, 0.1, 0.74, 0, 1.12, -0.3, 0x5a3420), bx(0.4, 0.35, 0.4, 0, 1.6, -0.4, 0x9a6b4f),
-        pair(0.06, 0.5, 0.5, 0.52, 0.8, -0.15, 0x6a4028), pair(0.06, 0.25, 0.25, 0.54, 0.85, -0.15, 0xb08a60), bx(0.3, 0.12, 0.3, 0.25, 1.24, 0.1, 0x8a8780), bx(0.2, 0.1, 0.25, -0.2, 0.95, 0.32, 0x8a8780)
-      ]),
-      ...[1, -1].map((s) => P(s > 0 ? 'stalkL' : 'stalkR', [s * 0.12, 0.55, 1.0], 'stalk', [bx(0.06, 0.45, 0.06, s * 0.12, 0.78, 1.02, 0xb09a78), bx(0.1, 0.1, 0.1, s * 0.12, 1.02, 1.04, 0x222222)], { parent: 'body' }))
-    ]
-  }),
-  glutmaehne: () => {
-    const c = 0x6b3020;
-    return {
-      anims: ['stehen', 'gehen', 'rennen', 'angriff', 'bruellen', 'feuer'],
-      mouth: [0, 1.42, 1.85],
-      glowEyes: true,
-      seat: { part: 'body', at: [0, 1.58, -0.2], w: 0.85 },
-      parts: [
-        ...legs('legF', 0.28, 0.85, 0.65, (x) => [bx(0.24, 0.85, 0.26, x, 0.43, 0.65, 0x4a2016), bx(0.28, 0.12, 0.32, x, 0.06, 0.69, 0x3a1a10)], { front: true }),
-        ...legs('legB', 0.28, 0.85, -0.7, (x) => [bx(0.24, 0.85, 0.26, x, 0.43, -0.7, 0x4a2016), bx(0.28, 0.12, 0.32, x, 0.06, -0.66, 0x3a1a10)]),
-        P('body', [0, 1.15, 0], 'body', [bx(0.8, 0.7, 1.9, 0, 1.15, -0.05, c), bx(0.7, 0.08, 1.6, 0, 1.53, -0.1, 0x4a2016), pair(0.02, 0.08, 1.1, 0.41, 1.15, -0.1, 0xff6a1a, 'glow'), pair(0.02, 0.06, 0.5, 0.41, 0.98, 0.2, 0xff8a2a, 'glow'), bx(0.3, 0.2, 0.5, 0, 1.6, 0.45, 0xff6a1a, 'glow')]),
-        P('head', [0, 1.45, 0.9], 'head', [
-          bx(0.6, 0.55, 0.6, 0, 1.55, 1.2, 0x7a3b22), bx(0.4, 0.28, 0.32, 0, 1.42, 1.6, 0x4a2016), bx(0.14, 0.08, 0.04, 0, 1.52, 1.77, 0x1a0a06), pair(0.14, 0.18, 0.1, 0.2, 1.9, 1.05, 0x3a1a10),
-          pair(0.1, 0.06, 0.02, 0.16, 1.64, 1.505, 0xffd15a, 'eye'),
-          bx(0.95, 0.25, 0.25, 0, 1.95, 0.9, 0xff7a2a, 'glow'), pair(0.25, 0.8, 0.25, 0.45, 1.55, 0.9, 0xff5a1a, 'glow'), bx(0.8, 0.2, 0.25, 0, 1.15, 0.9, 0xffa040, 'glow'),
-          pair(0.15, 0.25, 0.15, 0.3, 2.15, 0.85, 0xffd060, 'glow'), bx(0.15, 0.3, 0.15, 0, 2.2, 0.8, 0xffd060, 'glow'), pair(0.15, 0.2, 0.15, 0.62, 1.75, 0.85, 0xffa040, 'glow')
-        ], { parent: 'body' }),
-        P('jaw', [0, 1.32, 1.4], 'jaw', [bx(0.36, 0.1, 0.3, 0, 1.25, 1.6, 0x3a1a10)], { parent: 'head' }),
-        P('tail', [0, 1.4, -1.0], 'tail', [bx(0.12, 0.12, 0.9, 0, 1.5, -1.45, c), bx(0.2, 0.2, 0.25, 0, 1.55, -1.95, 0xffd060, 'glow')], { parent: 'body', i: 0 })
-      ]
-    };
-  },
-  raptor: () => {
-    const c = 0xa8673a;
-    const fea = 0xd0602a;
-    return {
-      anims: ['stehen', 'gehen', 'rennen', 'angriff', 'bruellen'],
-      mouth: [0, 1.42, 1.2],
-      biped: true,
-      seat: { part: 'body', at: [0, 1.32, 0], w: 0.5 },
-      parts: [
-        ...legs('leg', 0.18, 1.0, -0.1, (x) => [bx(0.2, 0.45, 0.32, x, 0.8, -0.08, c), bx(0.12, 0.55, 0.12, x, 0.32, -0.12, 0x8a5530), bx(0.16, 0.06, 0.3, x, 0.03, 0, 0x5a3a20), bx(0.04, 0.1, 0.08, x, 0.1, 0.14, WHITE)]),
-        P('body', [0, 1.0, 0], 'body', [bx(0.45, 0.5, 1.0, 0, 1.05, 0, c), ...[-0.3, 0, 0.3].map((z) => bx(0.47, 0.08, 0.12, 0, 1.25, z, 0x5a3018)), bx(0.38, 0.1, 0.8, 0, 0.8, 0.05, 0xd8b080), bx(0.12, 0.12, 0.7, 0, 1.33, -0.05, fea)]),
-        P('head', [0, 1.2, 0.45], 'head', [bx(0.22, 0.35, 0.3, 0, 1.35, 0.6, c), bx(0.28, 0.28, 0.5, 0, 1.55, 0.9, c), bx(0.06, 0.15, 0.3, 0, 1.75, 0.78, fea), pair(0.02, 0.05, 0.05, 0.145, 1.6, 0.98, 0xf0d020), bx(0.2, 0.04, 0.3, 0, 1.4, 1.0, WHITE)], { parent: 'body' }),
-        P('jaw', [0, 1.45, 0.7], 'jaw', [bx(0.24, 0.08, 0.4, 0, 1.38, 0.95, 0x8a5530)], { parent: 'head' }),
-        ...[1, -1].map((s) => P(s > 0 ? 'armL' : 'armR', [s * 0.2, 1.05, 0.4], 'arm', [bx(0.07, 0.3, 0.08, s * 0.2, 0.92, 0.48, c), bx(0.04, 0.25, 0.2, s * 0.24, 0.95, 0.42, fea)], { parent: 'body' })),
-        P('tail1', [0, 1.1, -0.5], 'tail', [bx(0.3, 0.3, 0.8, 0, 1.12, -0.9, c), bx(0.32, 0.06, 0.12, 0, 1.28, -0.9, 0x5a3018)], { parent: 'body', i: 0 }),
-        P('tail2', [0, 1.12, -1.3], 'tail', [bx(0.16, 0.16, 0.9, 0, 1.14, -1.75, c), bx(0.04, 0.18, 0.3, 0, 1.2, -2.1, fea)], { parent: 'tail1', i: 1 })
-      ]
-    };
-  },
-  trex: () => {
-    const c = 0x74784a;
-    const d = 0x45482a;
-    return {
-      anims: ['stehen', 'gehen', 'rennen', 'angriff', 'bruellen'],
-      mouth: [0, 3.9, 3.6],
-      biped: true,
-      seat: { part: 'body', at: [0, 4.07, 0.5], w: 1.5 },
-      parts: [
-        ...legs('leg', 0.55, 2.9, -0.3, (x) => [bx(0.65, 1.4, 1.0, x, 2.3, -0.3, c), bx(0.45, 1.3, 0.5, x, 0.95, -0.45, c), bx(0.6, 0.25, 0.9, x, 0.13, -0.25, 0x4a4630), bx(0.1, 0.12, 0.16, x, 0.1, 0.25, WHITE)]),
-        P('body', [0, 3.0, 0], 'body', [bx(1.4, 1.7, 3.0, 0, 3.2, 0, c), bx(1.2, 0.3, 2.4, 0, 2.3, 0.2, 0xa09a70), ...[-1, -0.3, 0.4, 1.1].map((z) => bx(1.42, 0.2, 0.3, 0, 3.95, z, d)), ...[-0.8, 0, 0.8].map((z) => bx(0.2, 0.15, 0.3, 0, 4.12, z, d))]),
-        P('head', [0, 3.7, 1.4], 'head', [bx(1.0, 1.1, 0.9, 0, 3.9, 1.7, c), bx(1.1, 1.0, 1.8, 0, 4.35, 2.6, c), bx(0.9, 0.15, 1.2, 0, 4.9, 2.9, d), pair(0.02, 0.12, 0.12, 0.56, 4.55, 2.3, 0xf0c020), pair(0.12, 0.1, 0.3, 0.45, 4.85, 2.2, d), bx(0.9, 0.15, 1.4, 0, 3.8, 2.85, WHITE)], { parent: 'body' }),
-        P('jaw', [0, 3.9, 1.9], 'jaw', [bx(0.95, 0.35, 1.5, 0, 3.6, 2.65, 0x4a4630), bx(0.85, 0.12, 1.3, 0, 3.82, 2.7, WHITE)], { parent: 'head' }),
-        ...[1, -1].map((s) => P(s > 0 ? 'armL' : 'armR', [s * 0.6, 2.9, 1.2], 'arm', [bx(0.16, 0.5, 0.16, s * 0.6, 2.65, 1.35, c)], { parent: 'body' })),
-        P('tail1', [0, 3.4, -1.5], 'tail', [bx(1.0, 1.0, 2.2, 0, 3.4, -2.6, c), bx(1.02, 0.15, 0.3, 0, 3.85, -2.3, d)], { parent: 'body', i: 0 }),
-        P('tail2', [0, 3.35, -3.7], 'tail', [bx(0.55, 0.55, 2.4, 0, 3.3, -4.9, c), bx(0.57, 0.1, 0.3, 0, 3.55, -4.6, d)], { parent: 'tail1', i: 1 })
-      ]
-    };
-  },
-  parasaurolophus: () => {
-    const c = 0x5f7a3a;
-    const o = 0xb06a30;
-    return {
-      anims: ['stehen', 'gehen', 'rennen', 'bruellen', 'fressen'],
-      mouth: [0, 3.1, 2.9],
-      seat: { part: 'body', at: [0, 2.72, 0], w: 1.0 },
-      parts: [
-        ...legs('legB', 0.45, 2.0, -0.5, (x) => [bx(0.45, 1.0, 0.7, x, 1.6, -0.5, c), bx(0.32, 1.1, 0.35, x, 0.6, -0.6, c), bx(0.4, 0.15, 0.55, x, 0.08, -0.5, 0x4a5a2a)]),
-        ...legs('legF', 0.32, 1.65, 0.85, (x) => [bx(0.22, 1.6, 0.22, x, 0.82, 0.9, c), bx(0.28, 0.1, 0.3, x, 0.05, 0.95, 0x4a5a2a)], { front: true }),
-        P('body', [0, 2.0, 0], 'body', [bx(1.0, 1.1, 2.5, 0, 2.15, 0, c), bx(0.9, 0.2, 2.0, 0, 1.55, 0.1, 0xb0b080), ...[-0.8, -0.2, 0.4].map((z) => bx(1.02, 0.12, 0.25, 0, 2.68, z, o))]),
-        P('neck', [0, 2.4, 1.2], 'neck', [bx(0.4, 0.5, 0.9, 0, 2.6, 1.55, c), bx(0.36, 0.45, 0.5, 0, 2.95, 1.9, c), bx(0.4, 0.4, 0.7, 0, 3.2, 2.25, c), bx(0.3, 0.2, 0.3, 0, 3.08, 2.7, 0x8a7a50), bx(0.16, 0.18, 0.5, 0, 3.45, 2.05, o), bx(0.16, 0.18, 0.5, 0, 3.6, 1.65, o), bx(0.16, 0.18, 0.4, 0, 3.72, 1.25, 0xc87a38), pair(0.02, 0.06, 0.06, 0.205, 3.28, 2.3, DARK)], { parent: 'body' }),
-        P('tail1', [0, 2.3, -1.25], 'tail', [bx(0.6, 0.6, 2.0, 0, 2.3, -2.2, c), bx(0.62, 0.1, 0.25, 0, 2.6, -1.8, o)], { parent: 'body', i: 0 }),
-        P('tail2', [0, 2.25, -3.2], 'tail', [bx(0.3, 0.3, 1.6, 0, 2.2, -4.0, c)], { parent: 'tail1', i: 1 })
-      ]
-    };
-  },
-  triceratops: () => {
-    const c = 0x8a6a42;
-    return {
-      anims: ['stehen', 'gehen', 'rennen', 'angriff', 'bruellen'],
-      mouth: [0, 1.5, 3.0],
-      seat: { part: 'body', at: [0, 2.62, -0.3], w: 1.45 },
-      parts: [
-        ...legs('legF', 0.6, 1.2, 1.0, (x) => [bx(0.45, 1.2, 0.45, x, 0.6, 1.0, c), bx(0.5, 0.12, 0.55, x, 0.06, 1.05, 0x5a4630)], { front: true }),
-        ...legs('legB', 0.62, 1.4, -0.9, (x) => [bx(0.5, 1.4, 0.55, x, 0.7, -0.9, c), bx(0.55, 0.12, 0.6, x, 0.06, -0.85, 0x5a4630)]),
-        P('body', [0, 1.8, 0], 'body', [bx(1.6, 1.4, 3.0, 0, 1.85, -0.1, c), bx(1.4, 0.2, 2.4, 0, 1.15, 0, 0xb09a70), bx(1.5, 0.12, 2.6, 0, 2.58, -0.1, 0x6a5032)]),
-        P('head', [0, 1.8, 1.5], 'head', [
-          bx(1.0, 0.9, 1.1, 0, 1.75, 2.0, c), bx(0.5, 0.4, 0.5, 0, 1.5, 2.7, 0x5a4630), bx(0.14, 0.3, 0.14, 0, 1.95, 2.6, BONE),
-          bx(2.0, 1.5, 0.25, 0, 2.45, 1.5, 0xa85a30), bx(1.6, 1.1, 0.05, 0, 2.45, 1.64, 0xd8902a), bx(0.6, 0.5, 0.06, 0, 2.45, 1.67, 0x3a6a8a),
-          ...[-0.8, -0.4, 0, 0.4, 0.8].map((x) => bx(0.18, 0.18, 0.18, x, 3.22, 1.5, BONE)), pair(0.18, 0.18, 0.18, 1.05, 2.6, 1.5, BONE),
-          ...[1, -1].flatMap((s) => [bx(0.14, 0.14, 0.5, s * 0.3, 2.25, 2.3, BONE), bx(0.12, 0.12, 0.5, s * 0.3, 2.4, 2.75, BONE)]),
-          pair(0.02, 0.08, 0.08, 0.505, 1.95, 2.15, DARK)
-        ], { parent: 'body' }),
-        P('tail', [0, 1.9, -1.6], 'tail', [bx(0.6, 0.6, 1.8, 0, 1.85, -2.5, c)], { parent: 'body', i: 0 })
-      ]
-    };
-  },
-  stegosaurus: () => {
-    const c = 0x6a7452;
-    const pl = 0xc8602a;
-    const plates: Bx[] = [];
-    [-1.4, -0.95, -0.5, -0.05, 0.4, 0.85, 1.25].forEach((z, i) => {
-      const h = 0.4 + Math.sin(((i + 0.5) / 7) * Math.PI) * 0.45;
-      plates.push(bx(0.1, h, 0.45, i % 2 ? 0.2 : -0.2, 2.68 + h / 2, z, pl));
-    });
-    return {
-      anims: ['stehen', 'gehen', 'rennen', 'angriff'],
-      mouth: [0, 1.4, 2.8],
-      seat: { part: 'body', at: [0, 2.74, 0.1], w: 1.1 },
-      parts: [
-        ...legs('legF', 0.45, 1.1, 1.0, (x) => [bx(0.35, 1.1, 0.4, x, 0.55, 1.0, c)], { front: true }),
-        ...legs('legB', 0.55, 1.6, -0.8, (x) => [bx(0.5, 1.6, 0.55, x, 0.8, -0.8, c)]),
-        P('body', [0, 2.0, 0], 'body', [bx(1.3, 1.4, 3.0, 0, 2.0, -0.1, c), bx(1.1, 0.2, 2.4, 0, 1.32, 0, 0xa0a080), ...plates]),
-        P('head', [0, 1.7, 1.5], 'head', [bx(0.4, 0.4, 0.6, 0, 1.6, 1.8, c), bx(0.4, 0.36, 0.6, 0, 1.45, 2.3, c), bx(0.3, 0.2, 0.2, 0, 1.35, 2.65, 0x4a4630), pair(0.02, 0.06, 0.06, 0.205, 1.52, 2.35, DARK)], { parent: 'body' }),
-        P('tail1', [0, 2.2, -1.6], 'tail', [bx(0.6, 0.6, 1.6, 0, 2.1, -2.4, c), bx(0.08, 0.35, 0.35, 0, 2.55, -2.2, pl)], { parent: 'body', i: 0 }),
-        P('tail2', [0, 2.0, -3.2], 'tail', [bx(0.35, 0.35, 1.4, 0, 1.9, -3.9, c), pair(0.7, 0.08, 0.08, 0.5, 2.1, -4.1, BONE), pair(0.6, 0.08, 0.08, 0.45, 2.05, -4.5, BONE)], { parent: 'tail1', i: 1 })
-      ]
-    };
-  },
-  brachiosaurus: () => {
-    const c = 0x6f7f88;
-    return {
-      anims: ['stehen', 'gehen', 'rennen', 'fressen', 'bruellen'],
-      mouth: [0, 9.6, 4.7],
-      seat: { part: 'body', at: [0, 5.42, -0.3], w: 2.4 },
-      parts: [
-        ...legs('legF', 0.8, 3.4, 1.5, (x) => [bx(0.7, 3.4, 0.7, x, 1.7, 1.5, c), bx(0.8, 0.2, 0.8, x, 0.1, 1.55, 0x5a6a70)], { front: true }),
-        ...legs('legB', 0.8, 3.1, -1.6, (x) => [bx(0.75, 3.1, 0.8, x, 1.55, -1.6, c), bx(0.85, 0.2, 0.85, x, 0.1, -1.55, 0x5a6a70)]),
-        P('body', [0, 4.0, 0], 'body', [bx(2.2, 2.2, 4.4, 0, 4.3, 0, c), bx(2.0, 0.5, 1.6, 0, 5.6, 1.2, c), bx(2.0, 0.3, 3.6, 0, 3.25, 0, 0xa0aab0), ...[[0.5, -1.2], [-0.6, 0.3], [0.3, 1.4], [-0.4, -1.8]].map(([x, z]) => bx(0.5, 0.06, 0.6, x, 5.42, z, 0x55626a))]),
-        P('neck', [0, 5.2, 2.0], 'neck', [bx(0.8, 1.6, 0.8, 0, 6.0, 2.4, c), bx(0.7, 1.6, 0.7, 0, 7.4, 2.9, c), bx(0.6, 1.6, 0.6, 0, 8.8, 3.3, c), bx(0.7, 0.6, 1.2, 0, 9.8, 3.8, c), bx(0.5, 0.35, 0.4, 0, 9.65, 4.5, c), bx(0.5, 0.3, 0.5, 0, 10.2, 3.6, 0x5a6a70), pair(0.02, 0.08, 0.08, 0.355, 9.95, 3.8, DARK)], { parent: 'body' }),
-        P('tail1', [0, 4.4, -2.2], 'tail', [bx(1.0, 1.0, 2.4, 0, 4.2, -3.4, c)], { parent: 'body', i: 0 }),
-        P('tail2', [0, 4.0, -4.6], 'tail', [bx(0.5, 0.5, 2.6, 0, 3.6, -5.9, c)], { parent: 'tail1', i: 1 })
-      ]
-    };
-  },
-  federschlange: () => {
-    const g = 0x1fa070;
-    const t = 0x2ac0e0;
-    const r = 0xd03a2a;
-    const y = 0xf0c020;
-    const segs: PartSpec[] = [];
-    let parent = 'body';
-    let z = -0.1;
-    const sizes = [0.46, 0.42, 0.36, 0.3, 0.22];
-    sizes.forEach((s, i) => {
-      const yy = 0.8 - i * 0.05;
-      const b = [bx(s, s, 0.8, 0, yy - 0.02, z - 0.4, g)];
-      if (i % 2 === 0) b.push(bx(s + 0.02, 0.06, 0.2, 0, yy + s / 2 - 0.02, z - 0.4, y));
-      if (i === sizes.length - 1) b.push(bx(0.7, 0.06, 0.5, 0, yy, z - 1.0, t), bx(0.4, 0.06, 0.4, 0, yy + 0.02, z - 1.35, r));
-      segs.push(P(`seg${i + 1}`, [0, yy, z], 'seg', b, { parent, i }));
-      parent = `seg${i + 1}`;
-      z -= 0.8;
-    });
-    return {
-      anims: ['stehen', 'gehen', 'rennen', 'angriff', 'bruellen', 'fliegen'],
-      mouth: [0, 0.85, 1.7],
-      foldBack: true,
-      seat: { part: 'body', at: [0, 1.06, 0.25], w: 0.6 },
-      parts: [
-        P('body', [0, 0.8, 0.3], 'body', [bx(0.5, 0.5, 0.8, 0, 0.8, 0.3, g), bx(0.4, 0.1, 0.7, 0, 0.52, 0.3, 0xe8d060), bx(0.7, 0.7, 0.2, 0, 0.9, 0.75, r), bx(0.9, 0.15, 0.15, 0, 1.25, 0.75, y)]),
-        P('head', [0, 0.9, 0.8], 'head', [bx(0.45, 0.4, 0.6, 0, 0.95, 1.1, g), bx(0.35, 0.25, 0.3, 0, 0.88, 1.5, 0x178a5e), bx(0.1, 0.35, 0.5, 0, 1.32, 0.95, t), pair(0.08, 0.3, 0.4, 0.15, 1.25, 0.85, r), pair(0.02, 0.06, 0.06, 0.235, 1.02, 1.2, y), pair(0.04, 0.1, 0.04, 0.1, 0.72, 1.6, WHITE)], { parent: 'body' }),
-        P('jaw', [0, 0.82, 1.25], 'jaw', [bx(0.3, 0.1, 0.4, 0, 0.76, 1.45, 0x178a5e)], { parent: 'head' }),
-        ...segs,
-        ...wings(0.25, 0.95, 0.3, (s) => [bx(1.5, 0.08, 0.6, s * 1.0, 0.95, 0.3, g), bx(1.5, 0.06, 0.3, s * 1.0, 0.94, -0.1, t), bx(1.2, 0.05, 0.25, s * 0.9, 0.93, -0.35, r)], 1.75, (s) => [bx(1.2, 0.06, 0.5, s * 2.35, 0.95, 0.2, t), bx(1.0, 0.05, 0.3, s * 2.3, 0.94, -0.15, y)])
-      ]
-    };
-  },
-  kondor: () => {
-    const k = 0x16161a;
-    return {
-      anims: ['stehen', 'gehen', 'rennen', 'angriff', 'bruellen', 'fliegen'],
-      mouth: [0, 1.88, 1.25],
-      biped: true,
-      foldBack: true,
-      seat: { part: 'body', at: [0, 1.63, -0.1], w: 0.75 },
-      parts: [
-        ...legs('leg', 0.18, 0.8, 0, (x) => [bx(0.1, 0.75, 0.1, x, 0.42, 0, 0x8a8a80), bx(0.2, 0.06, 0.28, x, 0.03, 0.08, 0x6a6a60)]),
-        P('body', [0, 1.2, 0], 'body', [bx(0.75, 0.75, 1.2, 0, 1.25, 0, k), bx(0.6, 0.3, 0.25, 0, 1.55, 0.6, 0xf0f0ea), bx(0.6, 0.1, 0.6, 0, 1.15, -0.85, k)]),
-        P('head', [0, 1.6, 0.7], 'head', [bx(0.2, 0.3, 0.2, 0, 1.75, 0.78, 0xc06a5a), bx(0.26, 0.24, 0.34, 0, 1.95, 0.9, 0xc06a5a), bx(0.12, 0.14, 0.18, 0, 1.9, 1.12, 0xe0d8c0), bx(0.1, 0.08, 0.06, 0, 1.82, 1.2, 0x3a3a3a), bx(0.12, 0.08, 0.12, 0, 2.1, 0.92, 0x8a3a2a), pair(0.02, 0.05, 0.05, 0.135, 1.98, 0.95, 0x8a1a10)], { parent: 'body' }),
-        ...wings(0.38, 1.45, 0.1, (s) => [bx(1.4, 0.1, 0.9, s * 1.08, 1.45, 0.05, k), bx(1.3, 0.11, 0.25, s * 1.05, 1.46, -0.25, 0xe8e8e0)], 1.78, (s) => [bx(1.3, 0.08, 0.7, s * 2.43, 1.45, 0, k), ...[0.2, 0, -0.2, -0.4].map((z) => bx(0.5, 0.06, 0.12, s * 3.3, 1.45, z, 0x101014))])
-      ]
-    };
-  },
-  jaguargeist: () => {
-    const c = 0x1c1c26;
-    const sp = 0x2ae0d0;
-    return {
-      anims: ['stehen', 'gehen', 'rennen', 'angriff', 'bruellen'],
-      mouth: [0, 1.08, 1.45],
-      glowEyes: true,
-      seat: { part: 'body', at: [0, 1.29, -0.15], w: 0.6 },
-      parts: [
-        ...legs('legF', 0.2, 0.7, 0.55, (x) => [bx(0.18, 0.7, 0.2, x, 0.35, 0.55, c), bx(0.2, 0.08, 0.24, x, 0.04, 0.58, 0x101016)], { front: true }),
-        ...legs('legB', 0.2, 0.7, -0.55, (x) => [bx(0.18, 0.7, 0.2, x, 0.35, -0.55, c), bx(0.2, 0.08, 0.24, x, 0.04, -0.52, 0x101016)]),
-        P('body', [0, 0.95, 0], 'body', [
-          bx(0.6, 0.6, 1.6, 0, 0.98, 0, c),
-          ...[[1.05, -0.5], [0.9, -0.1], [1.1, 0.3], [0.85, 0.55]].flatMap(([y, z]) => pair(0.02, 0.14, 0.14, 0.305, y, z, sp, 'glow')),
-          ...[[0.12, -0.4], [-0.1, 0], [0.1, 0.45]].map(([x, z]) => bx(0.14, 0.02, 0.14, x, 1.285, z, sp, 'glow'))
-        ]),
-        P('head', [0, 1.15, 0.8], 'head', [bx(0.5, 0.45, 0.5, 0, 1.2, 1.0, 0x24242e), bx(0.3, 0.22, 0.25, 0, 1.08, 1.33, 0x2e2e3a), pair(0.12, 0.15, 0.08, 0.17, 1.5, 0.9, c), pair(0.09, 0.05, 0.02, 0.13, 1.28, 1.255, 0xffd040, 'eye'), bx(0.04, 0.18, 0.02, 0, 1.32, 1.255, sp, 'glow')], { parent: 'body' }),
-        P('jaw', [0, 1.0, 1.15], 'jaw', [bx(0.26, 0.08, 0.22, 0, 0.97, 1.32, 0x2e2e3a)], { parent: 'head' }),
-        P('tail1', [0, 1.15, -0.8], 'tail', [bx(0.12, 0.12, 0.8, 0, 1.2, -1.2, c)], { parent: 'body', i: 0 }),
-        P('tail2', [0, 1.2, -1.6], 'tail', [bx(0.1, 0.1, 0.6, 0, 1.25, -1.9, c), bx(0.14, 0.14, 0.14, 0, 1.25, -2.25, sp, 'glow')], { parent: 'tail1', i: 1 })
-      ]
-    };
-  },
-  ahuizotl: () => {
-    const c = 0x233848;
-    const hand = 0x6a5a5a;
-    return {
-      anims: ['stehen', 'gehen', 'rennen', 'angriff'],
-      mouth: [0, 0.6, 0.95],
-      glowEyes: true,
-      parts: [
-        ...legs('legF', 0.15, 0.42, 0.3, (x) => [bx(0.1, 0.42, 0.12, x, 0.21, 0.3, 0x1a2a36), bx(0.14, 0.05, 0.16, x, 0.025, 0.33, hand)], { front: true }),
-        ...legs('legB', 0.15, 0.42, -0.3, (x) => [bx(0.1, 0.42, 0.12, x, 0.21, -0.3, 0x1a2a36), bx(0.14, 0.05, 0.16, x, 0.025, -0.27, hand)]),
-        P('body', [0, 0.6, 0], 'body', [bx(0.45, 0.4, 0.9, 0, 0.6, 0, c), ...[-0.3, -0.05, 0.2].flatMap((z) => [bx(0.06, 0.14, 0.06, 0.1, 0.86, z, 0x34586e), bx(0.06, 0.12, 0.06, -0.1, 0.85, z + 0.1, 0x34586e)])]),
-        P('head', [0, 0.65, 0.45], 'head', [bx(0.36, 0.32, 0.36, 0, 0.68, 0.6, c), bx(0.2, 0.14, 0.2, 0, 0.6, 0.85, 0x1a2a36), pair(0.08, 0.12, 0.06, 0.12, 0.9, 0.55, c), pair(0.05, 0.04, 0.02, 0.1, 0.74, 0.785, 0xe0f040, 'eye')], { parent: 'body' }),
-        P('tail1', [0, 0.65, -0.45], 'tail', [bx(0.12, 0.12, 0.6, 0, 0.7, -0.75, c)], { parent: 'body', i: 0 }),
-        P('tail2', [0, 0.72, -1.05], 'tail', [bx(0.1, 0.1, 0.5, 0, 0.78, -1.3, c), bx(0.18, 0.06, 0.18, 0, 0.8, -1.62, hand), ...[-0.07, -0.025, 0.025, 0.07].map((x) => bx(0.03, 0.03, 0.14, x, 0.8, -1.78, hand)), bx(0.12, 0.03, 0.03, 0.12, 0.8, -1.58, hand)], { parent: 'tail1', i: 1 })
-      ]
-    };
-  },
-  amaru: () => {
-    const c = 0x6e6a62;
-    const cu = 0xc87533;
-    const cr = 0x2ae0d0;
-    return {
-      anims: ['stehen', 'gehen', 'rennen', 'angriff', 'bruellen'],
-      mouth: [0, 1.1, 2.6],
-      glowEyes: true,
-      parts: [
-        ...legs('legF', 0.5, 0.75, 0.7, (x) => [bx(0.3, 0.75, 0.35, x, 0.38, 0.75, 0x5e5a52), bx(0.36, 0.1, 0.42, x, 0.05, 0.8, 0x3a3632)], { front: true }),
-        P('body', [0, 1.0, 0.6], 'body', [bx(1.0, 1.0, 1.4, 0, 1.05, 0.6, c), bx(0.8, 0.12, 1.2, 0, 1.6, 0.6, cu), bx(0.18, 0.4, 0.18, 0, 1.85, 0.9, cr, 'glow'), bx(0.16, 0.3, 0.16, 0, 1.8, 0.3, cr, 'glow')]),
-        P('head', [0, 1.2, 1.3], 'head', [bx(0.8, 0.7, 0.9, 0, 1.3, 1.7, c), bx(0.6, 0.45, 0.5, 0, 1.15, 2.3, 0x5e5a52), pair(0.12, 0.5, 0.12, 0.3, 1.9, 1.5, 0xd8c080), pair(0.12, 0.12, 0.35, 0.3, 2.12, 1.3, 0xd8c080), pair(0.02, 0.1, 0.14, 0.405, 1.45, 1.9, cr, 'eye'), pair(0.5, 0.04, 0.04, 0.5, 1.1, 2.4, 0xd8c080)], { parent: 'body' }),
-        P('jaw', [0, 1.0, 1.9], 'jaw', [bx(0.55, 0.2, 0.55, 0, 0.92, 2.25, 0x5e5a52), bx(0.45, 0.06, 0.4, 0, 1.04, 2.3, WHITE)], { parent: 'head' }),
-        P('seg1', [0, 1.0, -0.1], 'seg', [bx(0.9, 0.9, 1.2, 0, 1.0, -0.7, c), bx(0.7, 0.1, 1.0, 0, 1.5, -0.7, cu), bx(0.16, 0.35, 0.16, 0, 1.7, -0.7, cr, 'glow')], { parent: 'body', i: 0 }),
-        ...legs('legB', 0.45, 0.7, -0.9, (x) => [bx(0.28, 0.7, 0.32, x, 0.35, -0.9, 0x5e5a52), bx(0.34, 0.1, 0.4, x, 0.05, -0.85, 0x3a3632)], { parent: 'seg1' }),
-        P('seg2', [0, 0.95, -1.3], 'seg', [bx(0.75, 0.75, 1.2, 0, 0.9, -1.9, c), bx(0.6, 0.1, 1.0, 0, 1.32, -1.9, cu), bx(0.14, 0.3, 0.14, 0, 1.5, -1.9, cr, 'glow')], { parent: 'seg1', i: 1 }),
-        P('seg3', [0, 0.85, -2.5], 'seg', [bx(0.55, 0.55, 1.2, 0, 0.8, -3.1, c), bx(0.45, 0.08, 1.0, 0, 1.1, -3.1, cu)], { parent: 'seg2', i: 2 }),
-        P('seg4', [0, 0.75, -3.7], 'seg', [bx(0.35, 0.35, 1.0, 0, 0.7, -4.2, c), bx(0.06, 0.9, 0.7, 0, 0.8, -4.9, 0x1f9e96), bx(0.06, 0.5, 0.4, 0, 0.8, -5.35, cr)], { parent: 'seg3', i: 3 })
-      ]
-    };
-  }
-};
 
 // ---------------------------------------------------------------------------------------------------------------
 // Geometrie
@@ -456,6 +126,7 @@ function boxGeometry(boxes: Bx[], origin: V3): THREE.BufferGeometry {
 }
 
 /** Kantenlänge der feinen Würfel, aus denen Tiere und Spielfigur bestehen */
+/** Kantenlänge der feinen Würfel, aus denen Tiere und Spielfigur bestehen */
 export const VOX = 1 / 16;
 
 function vhash(x: number, y: number, z: number): number {
@@ -464,124 +135,258 @@ function vhash(x: number, y: number, z: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+const PERP: [number, number][] = [[1, 2], [0, 2], [0, 1]];
+
+/** Farbe eines Würfels nach den Mustern seines Kastens (n = Lage im Kasten 0…1 je Achse, g = Würfelindex) */
+function patColor(b: Bx, n: V3, g: V3): number {
+  let c = b.c;
+  if (!b.pt) return c;
+  const S = VOX;
+  for (const p of b.pt) {
+    const lo = p.lo ?? 0, hi = p.hi ?? 1;
+    const a = p.a ?? 2;
+    if (p.k !== 'spitze' && (n[1] < lo || n[1] > hi)) continue;
+    const f = p.f ?? 0.3;
+    const cells = Math.max(1, Math.round(f / S));
+    let on = false;
+    switch (p.k) {
+      case 'bauch':
+        on = n[1] < f + (vhash(g[0], 5, g[2]) - 0.5) * 0.1;
+        break;
+      case 'ruecken':
+        on = n[1] > 1 - f + (vhash(g[0], 9, g[2]) - 0.5) * 0.1;
+        break;
+      case 'streifen': {
+        const wob = (vhash(g[a === 1 ? 0 : 1] >> 1, a, g[a === 0 ? 2 : 0] >> 2) - 0.5) * 0.35;
+        on = ((((g[a] / cells + wob) % 1) + 1) % 1) < (p.d ?? 0.4);
+        break;
+      }
+      case 'flecken': {
+        const q = (x: number) => Math.floor(x / cells);
+        const jx = vhash(g[1], g[2], 3) < 0.25 ? 1 : 0;
+        on = vhash(q(g[0] + jx), q(g[1]), q(g[2]) + 77) < (p.d ?? 0.25);
+        break;
+      }
+      case 'schuppen':
+        on = ((Math.floor(g[1] / cells) + Math.floor((g[0] + g[2] + (Math.floor(g[1] / cells) % 2) * cells) / (cells * 2))) % 2) === 0 && vhash(g[0], g[1], g[2]) < 0.85;
+        break;
+      case 'sprenkel':
+        on = vhash(g[0], g[1], g[2] + 13) < (p.d ?? 0.15);
+        break;
+      case 'ringe':
+        on = Math.floor(g[a] / cells) % 2 === 0;
+        break;
+      case 'spitze':
+        on = n[a] >= lo && n[a] <= hi;
+        break;
+    }
+    if (on) c = p.c;
+  }
+  return c;
+}
+
 /**
- * Baut die Kästen eines Teils aus vielen kleinen Würfeln (VOX): jeder Würfel bekommt eine eigene, leicht
- * schwankende Farbe, grosse Kästen verlieren ihre äussersten Kantenwürfel (Stufenkante statt Rundung),
- * und es entstehen nur Flächen, die nach aussen zeigen.
+ * Baut die Kästen eines Teils aus vielen kleinen Würfeln (VOX). Grosse Kästen verlieren ihre äussersten
+ * Kantenwürfel (Stufenkante statt Rundung), verjüngte Kästen werden Würfel für Würfel abgestuft, Muster färben
+ * einzelne Würfel. Danach entstehen nur Flächen, die nach aussen zeigen, und gleiche Nachbarflächen werden zu
+ * grossen Vierecken zusammengefasst (Greedy-Meshing); das Würfelrauschen rechnet der Shader (voxNoise).
+ * origin muss auf dem Würfelraster liegen.
  */
-function voxelGeometry(boxes: Bx[], origin: V3): THREE.BufferGeometry {
+function voxelGeometry(boxes: Bx[], origin: V3, fur = 0.12): THREE.BufferGeometry {
   const S = VOX;
   let mnx = Infinity, mny = Infinity, mnz = Infinity, mxx = -Infinity, mxy = -Infinity, mxz = -Infinity;
   for (const b of boxes) {
-    const hx = Math.max(b.s[0], S) / 2, hy = Math.max(b.s[1], S) / 2, hz = Math.max(b.s[2], S) / 2;
+    const hx = Math.max(b.s[0], S) / 2, hy = Math.max(b.s[1], S) / 2 + Math.abs(b.tp?.sy ?? 0) / 2, hz = Math.max(b.s[2], S) / 2;
     mnx = Math.min(mnx, b.p[0] - hx); mxx = Math.max(mxx, b.p[0] + hx);
     mny = Math.min(mny, b.p[1] - hy); mxy = Math.max(mxy, b.p[1] + hy);
     mnz = Math.min(mnz, b.p[2] - hz); mxz = Math.max(mxz, b.p[2] + hz);
   }
-  const i0 = Math.floor(mnx / S), j0 = Math.floor(mny / S), k0 = Math.floor(mnz / S);
-  const nx = Math.ceil(mxx / S) - i0 + 1, ny = Math.ceil(mxy / S) - j0 + 1, nz = Math.ceil(mxz / S) - k0 + 1;
-  const grid = new Int32Array(nx * ny * nz).fill(-1);
-  const at = (i: number, j: number, k: number) => (i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz ? -1 : grid[(k * ny + j) * nx + i]);
+  const i0 = Math.floor(mnx / S) - 1, j0 = Math.floor(mny / S) - 1, k0 = Math.floor(mnz / S) - 1;
+  const nx = Math.ceil(mxx / S) - i0 + 2, ny = Math.ceil(mxy / S) - j0 + 2, nz = Math.ceil(mxz / S) - k0 + 2;
+  const box = new Int32Array(nx * ny * nz).fill(-1);
+  const colr = new Int32Array(nx * ny * nz);
+  const id = (gi: number, gj: number, gk: number) => (gk * ny + gj) * nx + gi;
+  const solid = (gi: number, gj: number, gk: number) => gi >= 0 && gj >= 0 && gk >= 0 && gi < nx && gj < ny && gk < nz && box[id(gi, gj, gk)] >= 0;
+  const put = (b: Bx, bi: number, i: number, j: number, k: number, n: V3) => {
+    const gi = i - i0, gj = j - j0, gk = k - k0;
+    if (gi < 0 || gj < 0 || gk < 0 || gi >= nx || gj >= ny || gk >= nz) return;
+    const q = id(gi, gj, gk);
+    box[q] = bi;
+    colr[q] = patColor(b, n, [i, j, k]);
+  };
   boxes.forEach((b, bi) => {
     // Dünne Teile (Augen, Streifen) mindestens einen Würfel dick, damit sie nicht verschwinden
-    const hx = Math.max(b.s[0], S * 1.01) / 2, hy = Math.max(b.s[1], S * 1.01) / 2, hz = Math.max(b.s[2], S * 1.01) / 2;
-    const big = Math.min(b.s[0], b.s[1], b.s[2]) >= 0.3 && !b.eye;
-    const a0 = Math.round((b.p[0] - hx) / S), a1 = Math.round((b.p[0] + hx) / S) - 1;
-    const b0 = Math.round((b.p[1] - hy) / S), b1 = Math.round((b.p[1] + hy) / S) - 1;
-    const c0 = Math.round((b.p[2] - hz) / S), c1 = Math.round((b.p[2] + hz) / S) - 1;
-    for (let k = c0; k <= Math.max(c0, c1); k++)
-      for (let j = b0; j <= Math.max(b0, b1); j++)
-        for (let i = a0; i <= Math.max(a0, a1); i++) {
+    const h: V3 = [Math.max(b.s[0], S * 1.01) / 2, Math.max(b.s[1], S * 1.01) / 2, Math.max(b.s[2], S * 1.01) / 2];
+    if (b.tp) {
+      const t = b.tp;
+      const [u, v] = PERP[t.a];
+      const sy = t.a === 1 ? 0 : t.sy ?? 0;
+      const lo = [0, 1, 2].map((ax) => Math.floor((b.p[ax] - h[ax] - (ax === 1 ? Math.abs(sy) / 2 : 0)) / S));
+      const hi = [0, 1, 2].map((ax) => Math.ceil((b.p[ax] + h[ax] + (ax === 1 ? Math.abs(sy) / 2 : 0)) / S));
+      const d: V3 = [0, 0, 0];
+      for (let k = lo[2]; k < hi[2]; k++)
+        for (let j = lo[1]; j < hi[1]; j++)
+          for (let i = lo[0]; i < hi[0]; i++) {
+            d[0] = (i + 0.5) * S - b.p[0];
+            d[1] = (j + 0.5) * S - b.p[1];
+            d[2] = (k + 0.5) * S - b.p[2];
+            const f = (d[t.a] + h[t.a]) / (2 * h[t.a]);
+            if (f < 0 || f > 1) continue;
+            d[1] -= (f - 0.5) * sy;
+            const su = t.u0 + (t.u1 - t.u0) * f;
+            const sv = (t.v0 ?? t.u0) + ((t.v1 ?? t.u1) - (t.v0 ?? t.u0)) * f;
+            const eu = Math.max(h[u] * su, S * 0.5), ev = Math.max(h[v] * sv, S * 0.5);
+            if (Math.abs(d[u]) > eu + 1e-6 || Math.abs(d[v]) > ev + 1e-6) continue;
+            const n: V3 = [0, 0, 0];
+            n[t.a] = f;
+            n[u] = (d[u] + eu) / (2 * eu);
+            n[v] = (d[v] + ev) / (2 * ev);
+            put(b, bi, i, j, k, n);
+          }
+      return;
+    }
+    const big = !b.hard && Math.min(b.s[0], b.s[1], b.s[2]) >= 0.3 && !b.eye;
+    const a0 = Math.round((b.p[0] - h[0]) / S), a1 = Math.max(a0, Math.round((b.p[0] + h[0]) / S) - 1);
+    const b0 = Math.round((b.p[1] - h[1]) / S), b1 = Math.max(b0, Math.round((b.p[1] + h[1]) / S) - 1);
+    const c0 = Math.round((b.p[2] - h[2]) / S), c1 = Math.max(c0, Math.round((b.p[2] + h[2]) / S) - 1);
+    for (let k = c0; k <= c1; k++)
+      for (let j = b0; j <= b1; j++)
+        for (let i = a0; i <= a1; i++) {
           if (big) {
-            // Stufenkante: Würfel, die auf zwei Achsen am Rand liegen, fallen weg (auf drei Achsen auch der zweitäusserste)
+            // Stufenkante: Würfel, die auf zwei Achsen am Rand liegen, fallen weg
             const ex = i === a0 || i === a1 ? 1 : 0, ey = j === b0 || j === b1 ? 1 : 0, ez = k === c0 || k === c1 ? 1 : 0;
             if (ex + ey + ez >= 2) continue;
           }
-          const gi = i - i0, gj = j - j0, gk = k - k0;
-          if (gi < 0 || gj < 0 || gk < 0 || gi >= nx || gj >= ny || gk >= nz) continue;
-          grid[(gk * ny + gj) * nx + gi] = bi;
+          put(b, bi, i, j, k, [(i - a0 + 0.5) / (a1 - a0 + 1), (j - b0 + 0.5) / (b1 - b0 + 1), (k - c0 + 0.5) / (c1 - c0 + 1)]);
         }
   });
   // Fell, Schuppen und Moos: einzelne Würfel stehen aus der Fläche grosser Kästen heraus
-  const bumps: [number, number][] = [];
-  for (let gk = 1; gk < nz - 1; gk++)
-    for (let gj = 1; gj < ny - 1; gj++)
-      for (let gi = 1; gi < nx - 1; gi++) {
-        const bi = grid[(gk * ny + gj) * nx + gi];
-        if (bi < 0 || boxes[bi].eye || boxes[bi].glow) continue;
-        const bs = boxes[bi].s;
-        if (Math.min(bs[0], bs[2]) < 0.3) continue;
-        const h = vhash(gi + i0 + 7, gj + j0, gk + k0 + 3);
-        const up = (gk * ny + gj + 1) * nx + gi;
-        if (grid[up] < 0 && h < 0.12) bumps.push([up, bi]);
-        else if (h > 0.985 && Math.min(...bs) >= 0.3) {
-          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            const n = (( gk + dz) * ny + gj) * nx + gi + dx;
-            if (grid[n] < 0) { bumps.push([n, bi]); break; }
+  const bumps: number[] = [];
+  if (fur > 0)
+    for (let gk = 1; gk < nz - 1; gk++)
+      for (let gj = 1; gj < ny - 1; gj++)
+        for (let gi = 1; gi < nx - 1; gi++) {
+          const q = id(gi, gj, gk);
+          const bi = box[q];
+          if (bi < 0 || boxes[bi].eye || boxes[bi].glow || boxes[bi].hard) continue;
+          const bs = boxes[bi].s;
+          if (Math.min(bs[0], bs[2]) < 0.3) continue;
+          const hh = vhash(gi + i0 + 7, gj + j0, gk + k0 + 3);
+          const up = id(gi, gj + 1, gk);
+          if (box[up] < 0 && hh < fur) bumps.push(up, q);
+          else if (hh > 0.985 && Math.min(...bs) >= 0.3) {
+            for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const o = id(gi + dx, gj, gk + dz);
+              if (box[o] < 0) { bumps.push(o, q); break; }
+            }
           }
         }
-      }
-  for (const [n, bi] of bumps) grid[n] = bi;
+  for (let t = 0; t < bumps.length; t += 2) {
+    box[bumps[t]] = box[bumps[t + 1]];
+    colr[bumps[t]] = colr[bumps[t + 1]];
+  }
+
   const pos: number[] = [];
   const nor: number[] = [];
-  const uv: number[] = [];
   const col: number[] = [];
   const idx: number[] = [];
   const c = new THREE.Color();
-  const FACES: [number, number, number, number[][], number][] = [
-    [0, 1, 0, [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], 1],
-    [0, -1, 0, [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], 0.62],
-    [0, 0, 1, [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], 0.9],
-    [0, 0, -1, [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]], 0.9],
-    [1, 0, 0, [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]], 0.82],
-    [-1, 0, 0, [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], 0.82]
-  ];
   const yLo = mny, yHi = Math.max(mny + 0.01, mxy);
-  for (let gk = 0; gk < nz; gk++)
-    for (let gj = 0; gj < ny; gj++)
-      for (let gi = 0; gi < nx; gi++) {
-        const bi = grid[(gk * ny + gj) * nx + gi];
-        if (bi < 0) continue;
-        const b = boxes[bi];
-        const i = gi + i0, j = gj + j0, k = gk + k0;
-        const x = i * S - origin[0], y = j * S - origin[1], z = k * S - origin[2];
-        // Farbe pro Würfel: leichtes Rauschen, ab und zu ein dunklerer Fleck, oben heller als am Bauch
-        const r = vhash(i, j, k);
-        const spot = vhash(i >> 2, j >> 2, k >> 2) < 0.18 ? 0.88 : 1;
-        const hgt = 0.8 + 0.26 * ((j * S - yLo) / (yHi - yLo));
-        const tint = b.eye ? 1 : b.glow ? 0.85 + r * 0.3 : (0.84 + r * 0.3) * spot * hgt;
-        c.setHex(b.c);
-        for (const [fx, fy, fz, quad, shade] of FACES) {
-          const oi = gi + fx, oj = gj + fy, ok = gk + fz;
-          if (at(oi, oj, ok) >= 0) continue;
-          const base = pos.length / 3;
-          const aos: number[] = [];
-          for (const q of quad) {
+  const dims = [nx, ny, nz];
+  const g0 = [i0, j0, k0];
+  const AO = [1, 0.86, 0.72, 0.58];
+  const cell = [0, 0, 0];
+  const corner = [0, 0, 0];
+  const v4 = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (let d = 0; d < 3; d++) {
+    const u = (d + 1) % 3, w = (d + 2) % 3;
+    const W = dims[u], H = dims[w];
+    const key = new Float64Array(W * H);
+    const aoq = new Int8Array(W * H * 4);
+    for (const dir of [1, -1]) {
+      const n = [0, 0, 0];
+      n[d] = dir;
+      const shade = d === 1 ? (dir > 0 ? 1 : 0.62) : d === 0 ? 0.82 : 0.9;
+      for (let s = 0; s < dims[d]; s++) {
+        key.fill(-1);
+        for (let b = 0; b < H; b++)
+          for (let a = 0; a < W; a++) {
+            cell[d] = s; cell[u] = a; cell[w] = b;
+            const q = id(cell[0], cell[1], cell[2]);
+            if (box[q] < 0) continue;
+            const o = [cell[0], cell[1], cell[2]];
+            o[d] += dir;
+            if (solid(o[0], o[1], o[2])) continue;
             // Würfel-Verdeckung je Ecke: Nachbarn in der Schicht vor der Fläche dunkeln Kerben und Ränder ab
-            const sx = fx !== 0 ? 0 : q[0] * 2 - 1, sy = fy !== 0 ? 0 : q[1] * 2 - 1, sz = fz !== 0 ? 0 : q[2] * 2 - 1;
-            const a = fx !== 0 ? [0, sy, 0] : [sx, 0, 0];
-            const bb = fz !== 0 ? [0, sy, 0] : fy !== 0 ? [0, 0, sz] : [0, 0, sz];
-            const s1 = at(oi + a[0], oj + a[1], ok + a[2]) >= 0 ? 1 : 0;
-            const s2 = at(oi + bb[0], oj + bb[1], ok + bb[2]) >= 0 ? 1 : 0;
-            const cr = at(oi + a[0] + bb[0], oj + a[1] + bb[1], ok + a[2] + bb[2]) >= 0 ? 1 : 0;
-            const occ = s1 && s2 ? 3 : s1 + s2 + cr;
-            const ao = 1 - occ * 0.14;
-            aos.push(ao);
-            const t = tint * shade * ao;
-            pos.push(x + q[0] * S, y + q[1] * S, z + q[2] * S);
-            nor.push(fx, fy, fz);
-            uv.push(0.5, 0.5);
-            col.push(c.r * t, c.g * t, c.b * t);
+            let same = true;
+            for (let k = 0; k < 4; k++) {
+              const su = k === 1 || k === 2 ? 1 : -1, sw = k >= 2 ? 1 : -1;
+              const p1 = [o[0], o[1], o[2]]; p1[u] += su;
+              const p2 = [o[0], o[1], o[2]]; p2[w] += sw;
+              const p3 = [o[0], o[1], o[2]]; p3[u] += su; p3[w] += sw;
+              const s1 = solid(p1[0], p1[1], p1[2]) ? 1 : 0, s2 = solid(p2[0], p2[1], p2[2]) ? 1 : 0, s3 = solid(p3[0], p3[1], p3[2]) ? 1 : 0;
+              const occ = s1 && s2 ? 3 : s1 + s2 + s3;
+              aoq[(b * W + a) * 4 + k] = occ;
+              if (k && occ !== aoq[(b * W + a) * 4]) same = false;
+            }
+            const glowish = boxes[box[q]].glow ? 1 : 0;
+            key[b * W + a] = same ? colr[q] * 8 + aoq[(b * W + a) * 4] * 2 + glowish : -2 - q;
           }
-          // Diagonale so legen, dass die Abdunklung nicht verzerrt
-          if (aos[0] + aos[2] < aos[1] + aos[3]) idx.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
-          else idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-        }
+        for (let b = 0; b < H; b++)
+          for (let a = 0; a < W; ) {
+            const m = key[b * W + a];
+            if (m === -1) { a++; continue; }
+            let wa = 1, hb = 1;
+            const ao4 = [aoq[(b * W + a) * 4], aoq[(b * W + a) * 4 + 1], aoq[(b * W + a) * 4 + 2], aoq[(b * W + a) * 4 + 3]];
+            if (m >= 0) {
+              while (a + wa < W && key[b * W + a + wa] === m) wa++;
+              outer: while (b + hb < H) {
+                for (let k = 0; k < wa; k++) if (key[(b + hb) * W + a + k] !== m) break outer;
+                hb++;
+              }
+            }
+            for (let y = 0; y < hb; y++) for (let k = 0; k < wa; k++) key[(b + y) * W + a + k] = -1;
+            cell[d] = s; cell[u] = a; cell[w] = b;
+            const q = id(cell[0], cell[1], cell[2]);
+            c.setHex(colr[q]);
+            const glow = boxes[box[q]].glow;
+            for (let k = 0; k < 4; k++) {
+              corner[d] = s + (dir > 0 ? 1 : 0);
+              corner[u] = a + (k === 1 || k === 2 ? wa : 0);
+              corner[w] = b + (k >= 2 ? hb : 0);
+              const vv = v4[k];
+              for (let ax = 0; ax < 3; ax++) vv[ax] = (corner[ax] + g0[ax]) * S - origin[ax];
+            }
+            // Windung gegen den Uhrzeigersinn von aussen
+            const e1 = [v4[1][0] - v4[0][0], v4[1][1] - v4[0][1], v4[1][2] - v4[0][2]];
+            const e2 = [v4[3][0] - v4[0][0], v4[3][1] - v4[0][1], v4[3][2] - v4[0][2]];
+            const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+            const flip = cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] < 0;
+            const base = pos.length / 3;
+            const aov = ao4.map((o) => AO[o]);
+            for (let k = 0; k < 4; k++) {
+              const vv = v4[k];
+              pos.push(vv[0], vv[1], vv[2]);
+              nor.push(n[0], n[1], n[2]);
+              // Oben heller als am Bauch (Gegenschattierung)
+              const hgt = glow ? 1 : 0.8 + 0.26 * ((vv[1] + origin[1] - yLo) / (yHi - yLo));
+              const t = shade * aov[k] * hgt;
+              col.push(c.r * t, c.g * t, c.b * t);
+            }
+            // Diagonale so legen, dass die Abdunklung nicht verzerrt
+            const rot = aov[0] + aov[2] < aov[1] + aov[3];
+            const tri = rot ? [1, 2, 3, 1, 3, 0] : [0, 1, 2, 0, 2, 3];
+            if (flip) tri.reverse();
+            for (const t of tri) idx.push(base + t);
+            a += wa;
+          }
       }
+    }
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2).fill(0.5), 2));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   g.computeBoundingSphere();
@@ -591,15 +396,38 @@ function voxelGeometry(boxes: Bx[], origin: V3): THREE.BufferGeometry {
 /** Fertige Würfelgeometrie je Tierart und Teil: alle Tiere einer Art teilen sie sich */
 const voxCache = new Map<string, THREE.BufferGeometry>();
 
+/** Würfelrauschen im Shader: jeder feine Würfel bekommt seine eigene Helligkeit, grössere Flecken etwas dunkler */
+function voxNoise(m: THREE.Material, glow: boolean): void {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vVoxP;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvVoxP = (position - normal * ${(VOX * 0.5).toFixed(5)}) * ${(1 / VOX).toFixed(1)};`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vVoxP;\nfloat hashV(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          vec3 vc = floor(vVoxP + 0.001);
+          float r = hashV(vc);
+          ${glow ? 'diffuseColor.rgb *= 0.85 + r * 0.3;' : 'float sp = hashV(floor(vc * 0.25) + 17.0) < 0.18 ? 0.88 : 1.0;\n          diffuseColor.rgb *= (0.84 + r * 0.3) * sp;'}
+        }`
+      );
+  };
+  m.customProgramCacheKey = () => (glow ? 'vox-noise-glow' : 'vox-noise');
+}
+
 let litBase: THREE.MeshStandardMaterial | null = null;
 let glowMat: THREE.MeshBasicMaterial | null = null;
 function materials() {
   if (!litBase) {
     litBase = new THREE.MeshStandardMaterial({ map: tex('rauschen'), vertexColors: true, roughness: 0.68, metalness: 0 });
     litBase.color.setScalar(1.35);
+    voxNoise(litBase, false);
     glowMat = new THREE.MeshBasicMaterial({ map: tex('rauschen'), vertexColors: true });
     glowMat.toneMapped = false;
     glowMat.color.setScalar(1.3);
+    voxNoise(glowMat, true);
   }
   return { lit: litBase, glow: glowMat! };
 }
@@ -829,6 +657,8 @@ export function buildVoxel(id: SpeciesId | 'spieler'): VoxelModel {
   const { lit: base, glow } = materials();
   // Eigenes Material pro Tier, damit Zähm- und Brandschimmer nur dieses Tier färben
   const lit = base.clone();
+  lit.onBeforeCompile = base.onBeforeCompile;
+  lit.customProgramCacheKey = base.customProgramCacheKey;
   const root = new THREE.Group();
   const parts = new Map<string, THREE.Object3D>();
   const pivots = new Map<string, V3>();
@@ -848,20 +678,24 @@ export function buildVoxel(id: SpeciesId | 'spieler'): VoxelModel {
     const glowing = p.b.filter((b) => b.glow);
     const eyeBoxes = p.b.filter((b) => b.eye && spec.glowEyes);
     const key = `${id}:${p.n}`;
+    // Ursprung auf das Würfelraster legen, damit das Rauschen im Shader genau auf den Würfeln sitzt
+    const snap = p.at.map((x) => Math.round(x / VOX) * VOX) as V3;
     let geo = voxCache.get(key);
     if (!geo) {
-      geo = solid.length ? voxelGeometry(solid, p.at) : boxGeometry([bx(0.01, 0.01, 0.01, p.at[0], p.at[1], p.at[2], 0)], p.at);
+      geo = solid.length ? voxelGeometry(solid, snap, spec.fur) : boxGeometry([bx(0.01, 0.01, 0.01, p.at[0], p.at[1], p.at[2], 0)], snap);
       voxCache.set(key, geo);
     }
     const mesh = new THREE.Mesh(geo, lit);
+    mesh.position.set(snap[0] - p.at[0], snap[1] - p.at[1], snap[2] - p.at[2]);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     obj.add(mesh);
     if (p.role === 'body' && !body) body = mesh;
     if (glowing.length) {
       let gg = voxCache.get(key + ':glow');
-      if (!gg) voxCache.set(key + ':glow', (gg = voxelGeometry(glowing, p.at)));
+      if (!gg) voxCache.set(key + ':glow', (gg = voxelGeometry(glowing, snap, 0)));
       const gm = new THREE.Mesh(gg, glow);
+      gm.position.copy(mesh.position);
       obj.add(gm);
       if (!mane || p.role === 'head') mane = gm;
     }
