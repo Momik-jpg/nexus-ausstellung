@@ -25,6 +25,11 @@
   Ebene: Je Pixel entschied die Tiefe zufällig (z-fighting), sichtbar als helle Striche, die beim Bewegen springen.
   In der Cloud nur mit MSAA sichtbar. Jetzt beginnen diese Bauteile erst hinter der 0,6 m dicken Hallenwand.
   Gezählte helle Strichpixel im Wandausschnitt über R04: 406 → 233 (der Rest sind die Pendelstangen davor).
+- **Dunkler Bogen auf der Lamellenwand** (gemeldet mit Screenshot, aus der Nähe): Alle Lamellen zeigten denselben
+  schmalen Streifen der Eichentextur. Ein dunkler Ast darin lag auf jeder Lamelle an derselben Stelle und ergab über die
+  Wand einen grossen Bogen. Jetzt verschiebt der Shader den Ausschnitt je Lamelle (zufällig, fest je Instanz).
+- **Ausleger-Schilder** grösser (1,5 × 0,72 m statt 1,15 × 0,54 m), feinere Textur, Name grösser und bei Bedarf
+  zweizeilig; Schilder mit voller anisotroper Filterung.
 - **Lampenkugeln**: In der Ferne kleiner als zwei Pixel und sehr hell, sie blitzten mit ihrem Glanz auf. Der Shader
   hält sie mindestens rund 2,5 Pixel breit und dunkelt sie im gleichen Mass ab (gleiche Lichtmenge).
 - Regression aus Eintrag 21 behoben: `warmShadows` zeichnete in ein 1 × 1-Ziel. Das Glas-Vorbild (Transmission)

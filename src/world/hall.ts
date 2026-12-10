@@ -407,7 +407,29 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     for (let i = 0; i < suv.count; i++) suv.setXY(i, suv.getX(i) * 0.1, suv.getY(i) * 1.5);
     const spans = piers.map((w) => ({ ...w, len: w.z0 - w.z1 - 0.5 })).filter((w) => w.len > 0.8);
     const count = spans.reduce((n, w) => n + Math.floor(w.len / PITCH), 0);
-    const slats = new THREE.InstancedMesh(slatGeo, scanMaterial('oak', { roughness: 0.85, normal: 0.7 }), count);
+    // Jede Lamelle bekommt einen eigenen Ausschnitt der Maserung. Vorher zeigten alle Lamellen denselben Streifen
+    // der Textur; ein dunkler Ast darin lag auf jeder Lamelle an derselben Stelle und setzte sich über die Wand zu
+    // einem grossen dunklen Bogen zusammen (gemeldet mit Screenshot, wirkte wie Moiré).
+    const slatMat = scanMaterial('oak', { roughness: 0.85, normal: 0.7 });
+    slatMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+        {
+          float h1 = fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453);
+          float h2 = fract(sin(float(gl_InstanceID) * 78.233 + 1.7) * 24634.6345);
+          vec2 jitter = vec2(floor(h1 * 9.0) * 0.1, h2);
+          #ifdef USE_MAP
+            vMapUv += jitter;
+          #endif
+          #ifdef USE_NORMALMAP
+            vNormalMapUv += jitter;
+          #endif
+          #ifdef USE_ROUGHNESSMAP
+            vRoughnessMapUv += jitter;
+          #endif
+        }`);
+    };
+    slatMat.customProgramCacheKey = () => 'slat-grain';
+    const slats = new THREE.InstancedMesh(slatGeo, slatMat, count);
     const backs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.02, SLAT_H, 1), new THREE.MeshStandardMaterial({ color: 0x4a3828, roughness: 0.9 }), spans.length);
     slats.castShadow = true; slats.receiveShadow = true;
     const m = new THREE.Matrix4(), c = new THREE.Color();
