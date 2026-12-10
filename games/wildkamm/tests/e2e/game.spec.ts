@@ -154,3 +154,67 @@ test('Tod hinterlässt einen Beutel, Aufwachen am Schlafplatz', async ({ page })
   expect(state.holz).toBe(0);
   expect(errors).toEqual([]);
 });
+
+test('Glutmähne betäuben, zähmen, satteln, reiten und Feuer speien', async ({ page }) => {
+  const errors = await startNew(page);
+  const r = await page.evaluate(() => {
+    const g = (window as G).wildkamm;
+    // Wilde Tiere fernhalten, damit nur die Glutmähne zählt
+    for (const c of g.creatures) c.x += 600;
+    const p = g.player.pos;
+    g.time = 0.4;
+    g.inv.add('knueppel', 1);
+    g.inv.add('braten', 20);
+    g.inv.add('sattel_glut', 1);
+    g.hot = g.inv.slots.findIndex((s: G) => s?.id === 'knueppel');
+    const cat = g.debugSpawn('glutmaehne', p.x, p.z - 2.6, 6);
+    g.player.yaw = 0;
+    const aim = () => {
+      cat.x = p.x; cat.z = p.z - 2.6; cat.calm = 99; cat.breathCd = 99; cat.attackCd = 99;
+      const eyeY = p.y + 1.65;
+      g.player.pitch = Math.atan2(g.world.groundAt(cat.x, cat.z) + 1.1 - eyeY, 2.6);
+    };
+    let hits = 0;
+    while (cat.mode !== 'bewusstlos' && hits < 80) { aim(); g.step(0.05); g.primary(); g.vitals.health = 100; g.step(0.5); hits++; }
+    const ko = cat.mode;
+    aim(); g.step(0.05);
+    const prompt = document.getElementById('prompt')!.textContent;
+    const panel = !document.getElementById('target-tame-row')!.hidden;
+    for (let i = 0; i < 12; i++) { aim(); g.step(0.05); g.interact(); }
+    for (let t = 0; t < 60 && !cat.tamed; t++) g.step(0.5);
+    const tamed = cat.tamed;
+    // Sattel anlegen und aufsteigen
+    cat.mode = 'warten';
+    aim(); g.step(0.05); g.interact();
+    const saddled = cat.saddled;
+    aim(); g.step(0.05); g.interact();
+    const riding = g.riding === cat;
+    // Vorwärts reiten
+    const start = { x: cat.x, z: cat.z };
+    g.player.keys.add('KeyW');
+    for (let i = 0; i < 10; i++) g.step(0.1);
+    g.player.keys.delete('KeyW');
+    const moved = Math.hypot(cat.x - start.x, cat.z - start.z);
+    // Feuer auf einen Grathund davor
+    const dir = { x: Math.sin(cat.heading), z: Math.cos(cat.heading) };
+    const dog = g.debugSpawn('grathund', cat.x + dir.x * 6, cat.z + dir.z * 6, 1);
+    const hp = dog.health;
+    g.rideBreath();
+    for (let i = 0; i < 5; i++) g.step(0.1);
+    const burnt = dog.health < hp;
+    g.dismount();
+    return { hits, ko, prompt, panel, tamed, level: cat.level, saddled, riding, moved, burnt, ridingAfter: g.riding, xp: g.progress.level };
+  });
+  expect(r.ko).toBe('bewusstlos');
+  expect(r.panel).toBe(true);
+  expect(r.prompt).toContain('Vorrat');
+  expect(r.tamed).toBe(true);
+  expect(r.level).toBeGreaterThanOrEqual(6);
+  expect(r.saddled).toBe(true);
+  expect(r.riding).toBe(true);
+  expect(r.moved).toBeGreaterThan(3);
+  expect(r.burnt).toBe(true);
+  expect(r.ridingAfter).toBeNull();
+  expect(r.xp).toBeGreaterThan(1);
+  expect(errors).toEqual([]);
+});

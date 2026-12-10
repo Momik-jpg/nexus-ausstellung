@@ -14,16 +14,25 @@
     <div id="hud" hidden>
       <div id="crosshair" aria-hidden="true"></div>
       <div id="vitals" aria-label="Lebenswerte">
-        <div class="bar" data-k="health"><span>Leben</span><i></i></div>
-        <div class="bar" data-k="hunger"><span>Hunger</span><i></i></div>
-        <div class="bar" data-k="thirst"><span>Durst</span><i></i></div>
-        <div class="bar" data-k="stamina"><span>Ausdauer</span><i></i></div>
-        <div class="bar" data-k="warmth"><span>Wärme</span><i></i></div>
+        <div id="level-badge"><span id="lvl-icon"></span><b id="lvl">1</b><div class="xp"><i id="xp-bar"></i></div><small id="pts" hidden></small></div>
+        <div class="bar" data-k="health" data-icon="leben" title="Leben"><em></em><i></i><span class="v"></span></div>
+        <div class="bar" data-k="hunger" data-icon="hunger" title="Hunger"><em></em><i></i><span class="v"></span></div>
+        <div class="bar" data-k="thirst" data-icon="durst" title="Durst"><em></em><i></i><span class="v"></span></div>
+        <div class="bar" data-k="stamina" data-icon="ausdauer" title="Ausdauer"><em></em><i></i><span class="v"></span></div>
+        <div class="bar" data-k="warmth" data-icon="waerme" title="Wärme"><em></em><i></i><span class="v"></span></div>
+        <div class="bar" data-k="weight" data-icon="gewicht" title="Gewicht"><em></em><i></i><span class="v"></span></div>
       </div>
+      <div id="mount" hidden><span id="mount-name"></span><div class="bar" data-icon="leben"><em></em><i id="mount-hp"></i></div><div class="bar fire" id="mount-fire-row" data-icon="feuer"><em></em><i id="mount-fire"></i></div><small><kbd>E</kbd> absteigen · <kbd>Klick</kbd> beissen <span id="mount-breath-hint">· <kbd>F</kbd> Feueratem</span></small></div>
       <div id="clock"><b id="clock-time">06:00</b><span id="clock-day">Tag 1</span></div>
       <div id="compass" aria-hidden="true"><div id="compass-strip"></div></div>
       <div id="prompt" role="status"></div>
-      <div id="target" hidden><span id="target-name"></span><div class="tbar"><i id="target-bar"></i></div></div>
+      <div id="target" hidden>
+        <span id="target-name"></span>
+        <div class="trow" data-icon="leben"><em></em><div class="tbar"><i id="target-bar"></i></div></div>
+        <div class="trow" id="target-torpor-row" data-icon="betaeubung"><em></em><div class="tbar torpor"><i id="target-torpor"></i></div></div>
+        <div class="trow" id="target-tame-row" data-icon="zaehmen"><em></em><div class="tbar tame"><i id="target-tame"></i></div></div>
+        <small id="target-info"></small>
+      </div>
       <div id="craftbar" hidden><span id="craft-name"></span><div class="tbar"><i id="craft-bar"></i></div></div>
       <ol id="log" aria-live="polite"></ol>
       <div id="hotbar" role="toolbar" aria-label="Schnellleiste"></div>
@@ -34,6 +43,7 @@
         <h2>Inventar</h2>
         <div id="inv-grid" class="grid"></div>
         <p class="hint">Klick wählt einen Platz, zweiter Klick tauscht. Rechtsklick benutzt oder isst. Die erste Reihe ist die Schnellleiste.</p>
+        <div id="player-stats"></div>
         <div id="chest" hidden>
           <h2>Truhe</h2>
           <div id="chest-grid" class="grid"></div>
@@ -76,6 +86,8 @@
             <dt>Tab</dt><dd>Inventar und Fertigen</dd>
             <dt>R</dt><dd>Bauteil drehen</dd>
             <dt>C</dt><dd>Gezähmtes Tier: folgen oder warten</dd>
+            <dt>Zähmen</dt><dd>Friedliche Tiere wach füttern. Wehrhafte erst mit dem Knüppel bewusstlos schlagen, dann Futter geben (E); Dämmerbeeren halten sie im Schlaf</dd>
+            <dt>Reiten</dt><dd>Sattel im Inventar, E am gezähmten Tier legt ihn an, nochmals E steigt auf; F speit Feuer (Glutmähne)</dd>
             <dt>M</dt><dd>Karte</dd>
             <dt>Esc</dt><dd>Pause und Speichern</dd>
           </dl>

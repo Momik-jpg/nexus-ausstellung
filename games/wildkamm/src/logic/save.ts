@@ -4,9 +4,11 @@ import { ITEMS, type ItemId } from './items.ts';
 import type { Slot } from './inventory.ts';
 import type { Vitals } from './survival.ts';
 import type { Structure } from './building.ts';
-import { SPECIES, type CreatureState } from './creatures.ts';
+import { SPECIES, upgradeCreature, type CreatureState } from './creatures.ts';
+import { freshProgress, type Progress } from './progress.ts';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
+/** Der Schlüssel bleibt gleich: Version-1-Stände werden beim Laden ergänzt */
 export const SAVE_KEY = 'wildkamm.save.v1';
 
 export interface SaveData {
@@ -26,6 +28,8 @@ export interface SaveData {
   depleted: [number, number][];
   /** Beutel nach dem Tod */
   bags: { x: number; z: number; items: Slot[] }[];
+  /** Spielerstufe, Erfahrung und verteilte Punkte (ab Version 2) */
+  progress: Progress;
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -46,17 +50,21 @@ export function parseSave(raw: string | null): SaveData | null {
   } catch {
     return null;
   }
-  if (!d || d.v !== SAVE_VERSION || !isNum(d.seed) || !isNum(d.time) || !isNum(d.day)) return null;
+  if (!d || (d.v !== 1 && d.v !== SAVE_VERSION) || !isNum(d.seed) || !isNum(d.time) || !isNum(d.day)) return null;
   const p = d.player as Record<string, unknown> | undefined;
   if (!p || !isNum(p.x) || !isNum(p.y) || !isNum(p.z) || !isNum(p.yaw)) return null;
   const v = d.vitals as Record<string, unknown> | undefined;
   if (!v || !['health', 'hunger', 'thirst', 'stamina', 'warmth'].every((k) => isNum(v[k]))) return null;
   if (!Array.isArray(d.inv) || !d.inv.every(validSlot)) return null;
   if (!Array.isArray(d.structures) || !Array.isArray(d.creatures) || !Array.isArray(d.depleted)) return null;
-  const creatures = (d.creatures as CreatureState[]).filter((c) => c && c.species in SPECIES && isNum(c.x) && isNum(c.z));
+  const creatures = (d.creatures as CreatureState[]).filter((c) => c && c.species in SPECIES && isNum(c.x) && isNum(c.z)).map((c) => upgradeCreature(c));
+  const pr = d.progress as Progress | undefined;
+  const progress = pr && isNum(pr.level) && isNum(pr.xp) && isNum(pr.points) && pr.stats ? { ...freshProgress(), ...pr, stats: { ...freshProgress().stats, ...pr.stats } } : freshProgress();
   return {
     ...(d as unknown as SaveData),
+    v: SAVE_VERSION,
     creatures,
+    progress,
     bags: Array.isArray(d.bags) ? (d.bags as SaveData['bags']) : [],
     hot: isNum(d.hot) ? d.hot : 0,
     bed: d.bed && isNum((d.bed as { x: unknown }).x) ? (d.bed as SaveData['bed']) : null

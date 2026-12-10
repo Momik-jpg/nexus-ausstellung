@@ -8,7 +8,8 @@ import { creatureModel, structureGeometry, toolModel, flatMat, type CreatureMode
 import { ITEMS, harvestYield, type ItemId, type Recipe, type Station, type PlaceKind } from '../logic/items.ts';
 import { Inventory, HOTBAR, type Slot } from '../logic/inventory.ts';
 import { freshVitals, tickVitals, eat, isNight, clockLabel, DAY_LENGTH, clamp, type Vitals } from '../logic/survival.ts';
-import { SPECIES, think, hurt, feed, spawnCreature, setUidBase, type CreatureState, type SpeciesId } from '../logic/creatures.ts';
+import { SPECIES, think, hurt, feed, spawnCreature, setUidBase, stats, tickUnconscious, MAX_WILD_LEVEL, type CreatureState, type SpeciesId } from '../logic/creatures.ts';
+import { freshProgress, gainXp, spendPoint, derived, STAT_NAME, type Progress, type StatId } from '../logic/progress.ts';
 import { snap, collider, GRID, GRID_KINDS, type Structure, type Placement } from '../logic/building.ts';
 import { findSpawn, biomeAt, WORLD_SIZE, type Biome } from '../logic/terrain.ts';
 import { SAVE_KEY, SAVE_VERSION, serialize, type SaveData } from '../logic/save.ts';
@@ -55,6 +56,15 @@ export class Game {
   /** Offenes Fenster: Inventar, Karte oder keins */
   panel: 'inv' | 'map' | null = null;
   chest: Structure | null = null;
+  progress: Progress = freshProgress();
+  /** Das Tier, auf dem der Spieler gerade reitet */
+  riding: CreatureState | null = null;
+  /** Sekunden, die der Spieler noch brennt */
+  burning = 0;
+  /** Feueratem-Energie gerittener Glutmähnen (0..100, nicht gespeichert) */
+  private fireEnergy = new Map<number, number>();
+  private breaths: { mesh: THREE.Mesh; t: number }[] = [];
+  private weight = 0;
 
   private models = new Map<number, CreatureModel>();
   private structMeshes = new Map<number, THREE.Mesh>();
@@ -120,7 +130,11 @@ export class Game {
         this.refreshPanel();
       },
       toChest: (i) => this.moveToChest(i),
-      fromChest: (i) => this.moveFromChest(i)
+      fromChest: (i) => this.moveFromChest(i),
+      spend: (k) => {
+        if (spendPoint(this.progress, k)) this.hud.log(`${STAT_NAME[k]} verbessert.`, 'good');
+        this.refreshPanel();
+      }
     });
     this.hud.onRefresh(() => this.refreshPanel());
 
@@ -153,6 +167,8 @@ export class Game {
     this.inv.restore(d.inv);
     this.hot = d.hot;
     this.bed = d.bed;
+    this.progress = d.progress;
+    for (const c of d.creatures) if (c.mode === 'geritten') c.mode = 'warten';
     for (const s of d.structures) this.addStructure(s);
     setUidBase(Math.max(0, ...d.creatures.map((c) => c.uid)) + 1);
     for (const c of d.creatures) this.addCreature(c);
@@ -176,7 +192,8 @@ export class Game {
       structures: this.structures.map((s) => ({ ...s })),
       creatures: this.creatures.filter((c) => c.mode !== 'tot').map((c) => ({ ...c })),
       depleted: [...this.world.regrow.entries()],
-      bags: this.bags.map((b) => ({ x: b.x, z: b.z, items: b.items }))
+      bags: this.bags.map((b) => ({ x: b.x, z: b.z, items: b.items })),
+      progress: structuredClone(this.progress)
     };
   }
 
@@ -207,8 +224,14 @@ export class Game {
         const n = Number(e.code.slice(5)) - 1;
         if (n >= 0 && n < HOTBAR) this.hot = n;
       }
-      if (e.code === 'KeyE') this.interact();
-      if (e.code === 'KeyF') this.useSlot(this.hot);
+      if (e.code === 'KeyE') {
+        if (this.riding) this.dismount();
+        else this.interact();
+      }
+      if (e.code === 'KeyF') {
+        if (this.riding) this.rideBreath();
+        else this.useSlot(this.hot);
+      }
       if (e.code === 'KeyR') this.rotStep = (this.rotStep + 1) % 4;
       if (e.code === 'KeyC') this.commandPet();
       if (e.code === 'Space') e.preventDefault();
@@ -285,7 +308,11 @@ export class Game {
   }
 
   private refreshPanel(): void {
-    if (this.panel === 'inv') this.hud.inventory(this.inv, this.hot, this.stations(), this.chest ? (this.chest.store as { id: ItemId; n: number }[]) : null);
+    if (this.panel === 'inv') {
+      const d = derived(this.progress);
+      const shown: Record<StatId, string> = { leben: `${d.maxHealth}`, ausdauer: `${d.maxStamina}`, gewicht: `${d.maxWeight}`, nahkampf: `${Math.round(d.melee * 100)} %`, kaelte: `${Math.round(d.coldResist * 100)} %` };
+      this.hud.inventory(this.inv, this.hot, this.stations(), this.chest ? (this.chest.store as { id: ItemId; n: number }[]) : null, this.progress, shown);
+    }
     if (this.panel === 'map') {
       const marks = [
         ...this.creatures.filter((c) => c.tamed).map((c) => ({ x: c.x, z: c.z, color: '#7fb35a', label: SPECIES[c.species].name })),
@@ -323,16 +350,23 @@ export class Game {
         this.day += 1;
         this.hud.log(`Tag ${this.day} beginnt.`, '');
       }
-      this.player.update(dt, (x, z) => this.world.groundAt(x, z), this.boxes, this.vitals.stamina);
+      const pd = derived(this.progress);
+      this.weight = this.inv.slots.reduce((w, sl) => w + (sl ? ITEMS[sl.id].weight * sl.n : 0), 0);
+      const over = this.weight > pd.maxWeight;
+      if (this.riding) this.rideStep(dt);
+      else this.player.update(dt, (x, z) => this.world.groundAt(x, z), this.boxes, over ? 0 : this.vitals.stamina, over ? 0.45 : 1);
       const night = isNight(this.time);
-      const nearFire = this.nearKind('lagerfeuer', 6);
-      const dmg = tickVitals(this.vitals, { dt, sprinting: this.player.sprinting, moving: this.player.moving, cold: night && !this.underRoof(), nearFire, inWater: this.player.inWater });
-      if (dmg > 0) this.lastCause = this.vitals.hunger <= 0 ? 'Verhungert.' : this.vitals.thirst <= 0 ? 'Verdurstet.' : 'Erfroren.';
+      // Wärme: Lagerfeuer oder eine gezähmte Glutmähne in der Nähe
+      const nearFire = this.nearKind('lagerfeuer', 6) || this.creatures.some((c) => c.tamed && SPECIES[c.species].fire && c.mode !== 'tot' && Math.hypot(c.x - this.player.pos.x, c.z - this.player.pos.z) < 7);
+      this.burning = Math.max(0, this.burning - dt);
+      const dmg = tickVitals(this.vitals, { dt, sprinting: this.player.sprinting, moving: this.player.moving, cold: night && !this.underRoof(), nearFire, inWater: this.player.inWater, coldResist: pd.coldResist, healthScale: pd.maxHealth / 100, staminaScale: pd.maxStamina / 100, burning: this.burning > 0 && !this.player.inWater });
+      if (dmg > 0) this.lastCause = this.burning > 0 ? 'Verbrannt.' : this.vitals.hunger <= 0 ? 'Verhungert.' : this.vitals.thirst <= 0 ? 'Verdurstet.' : 'Erfroren.';
       this.world.tickRegrow(dt);
       this.tickCreatures(dt, night);
       this.tickCrafting(dt);
       this.attackCd = Math.max(0, this.attackCd - dt);
       if (this.mouseDown && this.attackCd === 0 && !this.ghostKind) this.primary();
+      this.tickBreaths(dt);
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
         this.spawnTimer = 6;
@@ -351,7 +385,11 @@ export class Game {
     this.updateFires(dt);
     this.world.updateSky(this.time, this.player.pos, this.q.view);
     this.camera.far = this.q.view * 1.2 + 900;
-    this.hud.vitals(this.vitals);
+    const pdv = derived(this.progress);
+    this.hud.vitals(this.vitals, pdv.maxHealth, pdv.maxStamina, this.weight, pdv.maxWeight);
+    this.hud.level(this.progress);
+    const r = this.riding;
+    this.hud.mount(r ? { name: `${r.name ?? SPECIES[r.species].name} · Stufe ${r.level}`, health: r.health / stats(r).health, fire: SPECIES[r.species].fire ? (this.fireEnergy.get(r.uid) ?? 100) / 100 : null } : null);
     this.hud.clock(clockLabel(this.time), this.day);
     this.hud.compass(this.player.yaw);
     this.hud.hotbar(this.inv, this.hot);
@@ -396,7 +434,7 @@ export class Game {
       consider(v.set(n.x, y, n.z), n.kind === 'baum' ? 0.7 : 0.95 * n.scale, REACH, { kind: 'node', id: n.id, dist: 0 });
     }
     for (const c of this.creatures) {
-      if (c.mode === 'tot') continue;
+      if (c.mode === 'tot' || c === this.riding) continue;
       const s = SPECIES[c.species].size;
       consider(v.set(c.x, this.world.groundAt(c.x, c.z) + 0.9 * s, c.z), 0.95 * s, REACH + 0.5, { kind: 'creature', c, dist: 0 });
     }
@@ -449,10 +487,27 @@ export class Game {
       case 'creature': {
         const c = t.c;
         const sp = SPECIES[c.species];
-        const label = c.tamed ? `${c.name ?? sp.name} (zahm, ${c.mode === 'warten' ? 'wartet' : 'folgt'})` : c.feeds > 0 ? `${sp.name} · Zähmung ${c.feeds}/${sp.tameFeeds}` : sp.name;
-        this.hud.target(label, c.health / sp.health);
+        const st = stats(c);
         const food = ITEMS[sp.tameFood].name;
-        this.hud.prompt(c.tamed ? `<kbd>E</kbd>${sp.tameFood === sel?.id ? 'füttern und heilen' : `füttern mit ${food}`} · <kbd>C</kbd>${c.mode === 'warten' ? 'folgen' : 'warten'}` : `<kbd>Klick</kbd>angreifen · <kbd>E</kbd>zähmen mit ${food}${this.inv.count(sp.tameFood) ? '' : ' (fehlt)'}`);
+        const ko = c.mode === 'bewusstlos';
+        const name = `${c.tamed ? (c.name ?? sp.name) : sp.name} · Stufe ${c.level}${c.tamed ? (c.saddled ? ' · gesattelt' : ' · zahm') : ko ? ' · bewusstlos' : ''}`;
+        let info = '';
+        if (ko) info = `Zähmung ${Math.floor(c.tame * 100)} % · Wirksamkeit ${Math.round(c.eff * 100)} % · Vorrat: ${c.stash} ${food}`;
+        else if (!c.tamed && sp.tameMethod === 'passiv' && c.tame > 0) info = `Zähmung ${Math.floor(c.tame * 100)} %`;
+        else if (!c.tamed) info = sp.tameMethod === 'betaeuben' ? `Zähmen: bewusstlos schlagen, dann ${food}` : `Zähmen: wach mit ${food} füttern`;
+        else info = `Schaden ${st.damage.toFixed(0)} · ${c.mode === 'warten' ? 'wartet' : 'folgt'}`;
+        this.hud.creature({ name, health: c.health / st.health, torpor: c.tamed ? null : c.torpor / st.torpor, tame: ko || (sp.tameMethod === 'passiv' && c.tame > 0) ? c.tame : null, info });
+        let prompt: string;
+        if (c.tamed) {
+          const saddle = sp.saddle;
+          const ride = saddle && c.saddled ? '<kbd>E</kbd>aufsteigen' : saddle && this.inv.count(saddle) ? `<kbd>E</kbd>${ITEMS[saddle].name} anlegen` : `<kbd>E</kbd>füttern mit ${food}`;
+          prompt = `${ride} · <kbd>C</kbd>${c.mode === 'warten' ? 'folgen' : 'warten'}`;
+        } else if (ko) {
+          prompt = `<kbd>E</kbd>${sel?.id === 'daemmerbeere' ? 'Dämmerbeere geben (hält im Schlaf)' : `${food} in den Vorrat${this.inv.count(sp.tameFood) ? '' : ' (fehlt)'}`}`;
+        } else {
+          prompt = `<kbd>Klick</kbd>${ITEMS[sel?.id ?? 'holz'].tool?.kind === 'knueppel' ? 'betäuben' : 'angreifen'}${sp.tameMethod === 'passiv' ? ` · <kbd>E</kbd>füttern mit ${food}` : ''}`;
+        }
+        this.hud.prompt(prompt);
         break;
       }
       case 'structure': {
@@ -475,6 +530,11 @@ export class Game {
 
   /** Linke Maustaste: platzieren, abbauen oder angreifen */
   primary(): void {
+    if (this.riding) {
+      if (this.attackCd > 0) return;
+      this.attackCd = 0.8;
+      return this.rideBite();
+    }
     if (this.ghostKind) return this.place();
     if (this.attackCd > 0) return;
     this.attackCd = 0.5;
@@ -489,15 +549,37 @@ export class Game {
       this.giveAll(got);
       if (tool) this.wearSelected();
       (n.kind === 'baum' ? sfx.wood : n.kind === 'busch' || n.kind === 'faser' ? sfx.leaves : sfx.stone)();
+      this.xp(n.kind === 'erz' ? 3 : n.kind === 'baum' || n.kind === 'stein' ? 2 : 1);
       if (this.world.hitNode(t.id) && n.kind === 'baum') this.hud.log('Der Baum fällt.', '');
       if (!tool && (n.kind === 'stein' || n.kind === 'erz' || n.kind === 'baum') && this.rand() < 0.25) this.hurtPlayer(1, 'Mit blossen Händen …');
     } else if (t.kind === 'creature') {
       const c = t.c;
-      const dmg = tool ? tool.damage * (tool.kind === 'waffe' ? 1 : 0.6) : 6;
+      if (c.tamed) return void this.hud.log('Du schlägst nicht nach deinem eigenen Tier.', 'bad');
+      const melee = derived(this.progress).melee;
+      // Fäuste und Knüppel betäuben, Klingen verletzen
+      const dmg = (tool ? tool.damage * (tool.kind === 'waffe' || tool.kind === 'knueppel' ? 1 : 0.6) : 5) * melee;
+      const torpor = (tool?.torpor ?? (tool ? 0 : 7)) * melee;
       sfx.hit();
       if (tool) this.wearSelected();
-      if (c.tamed) return void this.hud.log('Du schlägst nicht nach deinem eigenen Tier.', 'bad');
-      if (hurt(c, dmg)) this.kill(c);
+      this.strike(c, dmg, torpor);
+    }
+  }
+
+  /** Treffer an einer wilden Kreatur durch Spieler oder Reittier */
+  private strike(c: CreatureState, dmg: number, torpor: number): void {
+    const res = hurt(c, dmg, torpor);
+    if (res === 'tot') this.kill(c);
+    if (res === 'bewusstlos') {
+      this.hud.log(`${SPECIES[c.species].name} (Stufe ${c.level}) ist bewusstlos. Gib ihm ${ITEMS[SPECIES[c.species].tameFood].name} mit E.`, 'good');
+      this.xp(5);
+    }
+  }
+
+  xp(n: number): void {
+    const up = gainXp(this.progress, n);
+    if (up > 0) {
+      this.hud.log(`Stufe ${this.progress.level} erreicht! Punkte im Inventar (Tab) verteilen.`, 'good');
+      sfx.tame();
     }
   }
 
@@ -518,6 +600,7 @@ export class Game {
     const sp = SPECIES[c.species];
     this.hud.log(`${sp.name} erlegt.`, 'good');
     this.giveAll(sp.loot);
+    this.xp(10 + c.level * 3);
   }
 
   /** Taste E */
@@ -555,27 +638,36 @@ export class Game {
       const c = t.c;
       const sp = SPECIES[c.species];
       if (c.tamed) {
-        if (sel?.id === sp.tameFood || this.inv.count(sp.tameFood) > 0) {
-          this.inv.remove(sp.tameFood, 1);
-          c.health = Math.min(sp.health, c.health + sp.health * 0.3);
-          this.hud.log(`${sp.name} frisst und erholt sich.`, 'good');
+        // Sattel anlegen, aufsteigen oder füttern
+        if (sp.saddle && c.saddled) return this.mount(c);
+        if (sp.saddle && this.inv.remove(sp.saddle, 1)) {
+          c.saddled = true;
+          this.hud.log(`${ITEMS[sp.saddle].name} angelegt. Nochmals E zum Aufsteigen.`, 'good');
+          sfx.place();
+          return;
+        }
+        if (this.inv.remove(sp.tameFood, 1)) {
+          const max = stats(c).health;
+          c.health = Math.min(max, c.health + max * 0.3);
+          this.hud.log(`${c.name ?? sp.name} frisst und erholt sich.`, 'good');
           sfx.eat();
         }
         return;
       }
-      if (!this.inv.count(sp.tameFood)) return void this.hud.log(`${sp.name} mag nur ${ITEMS[sp.tameFood].name}.`, 'bad');
+      if (c.mode === 'bewusstlos' && sel?.id === 'daemmerbeere') {
+        this.inv.removeAt(this.hot);
+        c.torpor = Math.min(stats(c).torpor, c.torpor + 25);
+        return void this.hud.log(`${sp.name} schläft tiefer.`, '');
+      }
+      if (!this.inv.count(sp.tameFood)) return void this.hud.log(`${sp.name} frisst nur ${ITEMS[sp.tameFood].name}.`, 'bad');
       const r = feed(c, sp.tameFood);
       if (r === 'unruhig') return void this.hud.log(`${sp.name} ist zu aufgebracht zum Fressen.`, 'bad');
+      if (r === 'erst_betaeuben') return void this.hud.log(`${sp.name} lässt sich so nicht zähmen. Schlag es mit Fäusten oder einem Knüppel bewusstlos.`, 'bad');
       this.inv.remove(sp.tameFood, 1);
       sfx.eat();
-      if (r === 'gezaehmt') {
-        const n = this.creatures.filter((x) => x.tamed && x.species === c.species).length;
-        c.name = `${sp.name} ${n}`;
-        this.hud.log(`${sp.name} ist jetzt gezähmt und folgt dir!`, 'good');
-        sfx.tame();
-        const m = this.models.get(c.uid);
-        if (m) (m.body.material as THREE.MeshStandardMaterial).emissive.setHex(0x1a2a10);
-      } else this.hud.log(`${sp.name} frisst (${c.feeds}/${sp.tameFeeds}).`, '');
+      if (r === 'gezaehmt') this.onTamed(c);
+      else if (r === 'eingelagert') this.hud.log(`${ITEMS[sp.tameFood].name} in den Vorrat gelegt (${c.stash}).`, '');
+      else this.hud.log(`${sp.name} frisst (${Math.floor(c.tame * 100)} %).`, '');
     } else if (t.kind === 'structure') {
       const s = t.s;
       if (s.kind === 'truhe') {
@@ -593,6 +685,164 @@ export class Game {
           this.hud.log('Du schläfst bis zum Morgen.', 'good');
         } else this.hud.log('Hier wachst du nach dem Tod wieder auf.', 'good');
       } else this.togglePanel('inv');
+    }
+  }
+
+  private onTamed(c: CreatureState): void {
+    const sp = SPECIES[c.species];
+    const n = this.creatures.filter((x) => x.tamed && x.species === c.species).length;
+    c.name = `${sp.name} ${n}`;
+    this.hud.log(`${sp.name} ist gezähmt (Stufe ${c.level}) und folgt dir!`, 'good');
+    sfx.tame();
+    this.xp(20 + c.level * 5);
+    const m = this.models.get(c.uid);
+    if (m) (m.body.material as THREE.MeshStandardMaterial).emissive.setHex(0x1a2a10);
+  }
+
+  // ---------- Reiten ----------
+
+  mount(c: CreatureState): void {
+    this.riding = c;
+    c.mode = 'geritten';
+    this.player.vel.set(0, 0, 0);
+    this.player.yaw = c.heading + Math.PI;
+    if (!this.fireEnergy.has(c.uid)) this.fireEnergy.set(c.uid, 100);
+    this.hud.log(`Du reitest ${c.name ?? SPECIES[c.species].name}. E steigt ab.`, 'good');
+  }
+
+  dismount(): void {
+    const c = this.riding;
+    if (!c) return;
+    this.riding = null;
+    if (c.mode !== 'tot') c.mode = 'warten';
+    // Seitlich absteigen
+    const x = c.x + Math.cos(this.player.yaw) * 2;
+    const z = c.z - Math.sin(this.player.yaw) * 2;
+    this.player.pos.set(x, this.world.groundAt(x, z) + 0.3, z);
+    this.player.vel.set(0, 0, 0);
+  }
+
+  /** Steuerung des Reittiers: Maus lenkt, W/S fahren, Umschalt sprintet */
+  private rideStep(dt: number): void {
+    const c = this.riding!;
+    if (c.mode === 'tot') return this.dismount();
+    const st = stats(c);
+    const k = this.player.keys;
+    const f = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 0.4 : 0);
+    const sprint = k.has('ShiftLeft') && f > 0;
+    const speed = f * st.speed * (sprint ? 1.7 : 1.1);
+    c.heading = this.player.yaw + Math.PI;
+    const dx = Math.sin(c.heading);
+    const dz = Math.cos(c.heading);
+    const nx = c.x + dx * speed * dt;
+    const nz = c.z + dz * speed * dt;
+    const size = SPECIES[c.species].size;
+    const blocked = this.boxes.some((b) => b.hy > 0.3 && Math.abs(nx - b.x) < b.hx + 0.5 * size && Math.abs(nz - b.z) < b.hz + 0.5 * size && b.y + b.hy > this.world.groundAt(nx, nz) + 0.6);
+    // Reittiere schwimmen nicht
+    if (!blocked && this.world.groundAt(nx, nz) > 0.1) {
+      c.x = nx;
+      c.z = nz;
+    }
+    this.player.moving = f !== 0;
+    this.player.sprinting = false;
+    this.player.inWater = false;
+    const m = this.models.get(c.uid)!;
+    const seatY = Math.max(this.world.groundAt(c.x, c.z), -0.6) + m.seat * size;
+    this.player.pos.set(c.x, seatY + 0.85 - 1.65, c.z);
+    this.player.syncCamera();
+    // Beim Reiten schaut die Kamera von hinten über das Tier (Schulterblick), damit Kopf und Mähne nicht die Sicht nehmen
+    const back = this.player.forward().multiplyScalar(-(3.5 + size * 2.2));
+    this.camera.position.add(back).add(new THREE.Vector3(0, 1.2 + size * 0.4, 0));
+    const gy = this.world.groundAt(this.camera.position.x, this.camera.position.z) + 0.5;
+    if (this.camera.position.y < gy) this.camera.position.y = gy;
+    const e = this.fireEnergy.get(c.uid) ?? 100;
+    this.fireEnergy.set(c.uid, Math.min(100, e + dt * 9));
+    (c as CreatureState & { speedNow?: number }).speedNow = Math.abs(speed);
+  }
+
+  /** Feueratem der Glutmähne: Kegel von 10 m, trifft alles davor und setzt es in Brand */
+  breathe(c: CreatureState, dir: THREE.Vector3, targets: (CreatureState | 'spieler')[]): void {
+    const m = this.models.get(c.uid);
+    const st = stats(c);
+    if (m) {
+      const mouth = m.mouth.clone().multiplyScalar(SPECIES[c.species].size).applyAxisAngle(new THREE.Vector3(0, 1, 0), c.heading);
+      const origin = new THREE.Vector3(c.x, Math.max(this.world.groundAt(c.x, c.z), -0.6), c.z).add(mouth);
+      const geo = new THREE.ConeGeometry(1.8, 9, 10, 1, true);
+      geo.translate(0, -4.5, 0);
+      geo.rotateX(-Math.PI / 2);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xff5a1a, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, fog: false });
+      const fx = new THREE.Mesh(geo, mat);
+      // Heller Kern im Feuerkegel
+      const core = new THREE.Mesh(geo.clone().scale(0.45, 0.45, 0.85), new THREE.MeshBasicMaterial({ color: 0xffd15a, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      fx.add(core);
+      fx.position.copy(origin);
+      // Object3D.lookAt dreht +z zum Ziel; der Kegel läuft entlang +z
+      fx.lookAt(origin.clone().add(dir));
+      this.world.scene.add(fx);
+      this.breaths.push({ mesh: fx, t: 0.9 });
+    }
+    sfx.fire();
+    for (const t of targets) {
+      if (t === 'spieler') {
+        if (this.riding === c) continue;
+        this.hurtPlayer(st.damage * 0.8, `Von einer ${SPECIES[c.species].name} verbrannt.`);
+        this.burning = Math.max(this.burning, 3);
+      } else if (!SPECIES[t.species].fire) {
+        t.burn = Math.max(t.burn, 4);
+        if (!t.tamed) this.strike(t, st.damage * 0.9, 0);
+        else hurt(t, st.damage * 0.9);
+      }
+    }
+  }
+
+  /** Spieler auf einer Glutmähne: F speit Feuer in Blickrichtung */
+  private rideBreath(): void {
+    const c = this.riding;
+    if (!c || !SPECIES[c.species].fire) return;
+    const e = this.fireEnergy.get(c.uid) ?? 0;
+    if (e < 35) return void this.hud.log('Die Glut muss sich erst wieder sammeln.', 'bad');
+    this.fireEnergy.set(c.uid, e - 35);
+    const dir = new THREE.Vector3(Math.sin(c.heading), 0, Math.cos(c.heading));
+    const hits = this.creatures.filter((o) => {
+      if (o === c || o.mode === 'tot' || o.tamed) return false;
+      const v = new THREE.Vector3(o.x - c.x, 0, o.z - c.z);
+      const d = v.length();
+      return d < 11 && v.normalize().dot(dir) > 0.8;
+    });
+    this.breathe(c, dir, hits);
+  }
+
+  /** Reittier beisst, was vor ihm steht */
+  private rideBite(): void {
+    const c = this.riding!;
+    const st = stats(c);
+    const dir = new THREE.Vector3(Math.sin(c.heading), 0, Math.cos(c.heading));
+    let best: CreatureState | null = null;
+    let bd = 3 + SPECIES[c.species].size * 1.5;
+    for (const o of this.creatures) {
+      if (o === c || o.mode === 'tot' || o.tamed) continue;
+      const v = new THREE.Vector3(o.x - c.x, 0, o.z - c.z);
+      const d = v.length();
+      if (d < bd && v.normalize().dot(dir) > 0.5) {
+        bd = d;
+        best = o;
+      }
+    }
+    sfx.hit();
+    if (best) this.strike(best, st.damage, 0);
+  }
+
+  private tickBreaths(dt: number): void {
+    for (const b of [...this.breaths]) {
+      b.t -= dt;
+      for (const o of [b.mesh, ...b.mesh.children] as THREE.Mesh[]) (o.material as THREE.MeshBasicMaterial).opacity = Math.min(0.9, Math.max(0, b.t) * 1.4);
+      b.mesh.scale.setScalar(1 + (0.9 - b.t) * 0.4);
+      if (b.t <= 0) {
+        this.world.scene.remove(b.mesh);
+        b.mesh.geometry.dispose();
+        (b.mesh.children[0] as THREE.Mesh | undefined)?.geometry.dispose();
+        this.breaths.splice(this.breaths.indexOf(b), 1);
+      }
     }
   }
 
@@ -630,12 +880,14 @@ export class Game {
   }
 
   hurtPlayer(amount: number, cause: string): void {
-    this.vitals.health = clamp(this.vitals.health - amount, 0, 100);
+    // Rohschaden in Lebenspunkten, gespeichert wird der Anteil am maximalen Leben
+    this.vitals.health = clamp(this.vitals.health - (amount * 100) / derived(this.progress).maxHealth, 0, 100);
     this.lastCause = cause;
     sfx.hurt();
   }
 
   private die(cause: string): void {
+    this.dismount();
     this.dead = true;
     if (document.pointerLockElement) document.exitPointerLock();
     const items = this.inv.slots.filter((s): s is Slot => !!s);
@@ -849,6 +1101,7 @@ export class Game {
       }
     }
     this.swing = Math.max(0, this.swing - dt * 3.5);
+    if (this.held) this.held.visible = !this.riding;
     if (this.held) {
       const s = Math.sin(this.swing * Math.PI);
       const bob = this.player.moving && this.player.onGround ? Math.sin(performance.now() / 120) * 0.015 : 0;
@@ -870,10 +1123,18 @@ export class Game {
         return r < 0.45 ? 'moosbock' : r < (night ? 0.95 : 0.7) ? 'grathund' : 'stelzhuhn';
       case 'fels':
       case 'gipfel':
-        return r < 0.7 ? 'grathund' : 'moosbock';
+        // Glutmähnen leben am Grat, aber höchstens drei wilde gleichzeitig
+        if (r < 0.22 && this.creatures.filter((c) => c.species === 'glutmaehne' && !c.tamed).length < 3) return 'glutmaehne';
+        return r < 0.75 ? 'grathund' : 'moosbock';
       default:
         return null;
     }
+  }
+
+  /** Wildstufe: meist niedrig, selten hoch; Glutmähnen ab Stufe 5 */
+  private wildLevel(sp: SpeciesId): number {
+    const l = 1 + Math.floor(Math.pow(this.rand(), 1.8) * MAX_WILD_LEVEL);
+    return sp === 'glutmaehne' ? Math.max(5, l) : l;
   }
 
   private spawnWild(initial: boolean): void {
@@ -886,14 +1147,14 @@ export class Game {
       if (this.world.groundAt(x, z) < 0.6) continue;
       const sp = this.biomeSpecies(biomeAt(x, z, this.seed), isNight(this.time));
       if (!sp) continue;
-      this.addCreature(spawnCreature(sp, x, z));
+      this.addCreature(spawnCreature(sp, x, z, this.wildLevel(sp)));
       return;
     }
   }
 
   /** Setzt ein Tier an eine Stelle (Browser-Tests und Konsole) */
-  debugSpawn(species: SpeciesId, x: number, z: number): CreatureState {
-    const c = spawnCreature(species, x, z);
+  debugSpawn(species: SpeciesId, x: number, z: number, level = 1): CreatureState {
+    const c = spawnCreature(species, x, z, level);
     this.addCreature(c);
     return c;
   }
@@ -916,6 +1177,7 @@ export class Game {
   private tickCreatures(dt: number, night: boolean): void {
     const px = this.player.pos.x;
     const pz = this.player.pos.z;
+    const now = performance.now() / 1000;
     // Gegner für Begleiter: das nächste wilde Tier, das gerade jagt
     let enemy: CreatureState | undefined;
     let ed = 18;
@@ -930,6 +1192,8 @@ export class Game {
     for (const c of [...this.creatures]) {
       const m = this.models.get(c.uid)!;
       const dist = Math.hypot(c.x - px, c.z - pz);
+      const sp = SPECIES[c.species];
+      const st = stats(c);
       if (c.mode === 'tot') {
         // Kurz zur Seite kippen, dann verschwinden
         m.root.rotation.z = Math.min(Math.PI / 2, m.root.rotation.z + dt * 4);
@@ -937,20 +1201,64 @@ export class Game {
         if (c.calm < -2.5) this.removeCreature(c);
         continue;
       }
+      // Brand: Schaden über Zeit, Glutmähnen sind unempfindlich
+      if (c.burn > 0) {
+        c.burn = Math.max(0, c.burn - dt);
+        if (!sp.fire) {
+          const res = hurt(c, 5 * dt);
+          if (res === 'tot') {
+            if (c.tamed) this.hud.log(`${c.name ?? sp.name} ist verbrannt.`, 'bad');
+            else this.kill(c);
+          }
+        }
+      }
+      (m.body.material as THREE.MeshStandardMaterial).emissive.setHex(c.burn > 0 && !sp.fire ? 0x802000 : c.tamed ? 0x1a2a10 : 0x000000);
+      if (m.saddle) m.saddle.visible = c.saddled;
+      if (m.mane) {
+        const f = 1 + Math.sin(now * 9 + c.uid) * 0.06;
+        m.mane.scale.set(f, 1 + Math.sin(now * 13 + c.uid) * 0.1, f);
+      }
+      if (c.mode === 'bewusstlos') {
+        const res = tickUnconscious(c, dt);
+        if (res === 'gezaehmt') this.onTamed(c);
+        else if (res === 'aufgewacht') this.hud.log(`${sp.name} ist aufgewacht!`, 'bad');
+        // Auf der Seite liegend, langsam atmend
+        m.root.rotation.z = Math.min(Math.PI / 2.2, m.root.rotation.z + dt * 3);
+        m.root.position.set(c.x, Math.max(this.world.groundAt(c.x, c.z), -0.6) + 0.1, c.z);
+        m.body.scale.y = 1 + Math.sin(now * 2) * 0.03;
+        m.legs.forEach((leg) => (leg.rotation.x = 0.3));
+        continue;
+      }
+      m.root.rotation.z = Math.max(0, m.root.rotation.z - dt * 3);
+      m.body.scale.y = 1;
+      if (c.mode === 'geritten') {
+        const sn = (c as CreatureState & { speedNow?: number }).speedNow ?? 0;
+        this.poseCreature(c, m, sn, night, now);
+        continue;
+      }
       // Weit entfernte wilde Tiere ruhen (keine KI, nur Darstellung)
       if (!c.tamed && dist > 160) {
         m.root.visible = dist < this.q.view;
         continue;
       }
+      const target = this.riding && c.mode === 'jagen' ? this.riding : null;
       const intent = think(c, { px, pz, night, enemy: c.tamed ? enemy : undefined }, dt, this.rand);
-      const sp = SPECIES[c.species];
-      if (intent.attack === 'spieler') {
-        this.hurtPlayer(sp.damage, `Von einem ${sp.name} getötet.`);
+      if (intent.breath) {
+        const dir = new THREE.Vector3(intent.dx, 0, intent.dz).normalize();
+        c.heading = Math.atan2(intent.dx, intent.dz);
+        this.breathe(c, dir, [target ?? intent.breath]);
+      } else if (intent.attack === 'spieler') {
+        // Wer reitet, schützt sich mit seinem Tier: der Angriff trifft das Reittier
+        if (target) {
+          hurt(target, st.damage);
+          if (target.mode === 'tot') this.hud.log(`${target.name ?? SPECIES[target.species].name} ist gefallen.`, 'bad');
+        } else this.hurtPlayer(st.damage, `Von einem ${sp.name} getötet.`);
         sfx.growl();
       } else if (intent.attack) {
-        if (hurt(intent.attack, sp.damage * 1.2)) this.hud.log(`${c.name ?? sp.name} hat einen ${SPECIES[intent.attack.species].name} erlegt.`, 'good');
+        if (c.tamed) this.strike(intent.attack, st.damage * 1.2, 0);
+        else hurt(intent.attack, st.damage);
       }
-      const speed = intent.speed * sp.speed;
+      const speed = intent.speed * st.speed;
       if (speed > 0) {
         const nx = c.x + intent.dx * speed * dt;
         const nz = c.z + intent.dz * speed * dt;
@@ -974,20 +1282,24 @@ export class Game {
         d = Math.atan2(Math.sin(d), Math.cos(d));
         c.heading += d * Math.min(1, dt * 3);
       }
-      if (c.tamed && c.health < sp.health) c.health = Math.min(sp.health, c.health + dt * 0.5);
+      if (c.tamed && c.health < st.health) c.health = Math.min(st.health, c.health + dt * 0.5);
       // Ins Wasser gefallene Begleiter an Land holen
       if (c.tamed && dist > 60 && c.mode === 'folgen') {
         c.x = px - Math.sin(this.player.yaw) * -3;
         c.z = pz - Math.cos(this.player.yaw) * -3;
       }
-      m.root.visible = true;
-      m.root.position.set(c.x, Math.max(this.world.groundAt(c.x, c.z), -0.6), c.z);
-      m.root.rotation.y = c.heading;
-      const phase = performance.now() / 1000 * (4 + speed * 1.4);
-      m.legs.forEach((leg, i) => (leg.rotation.x = speed > 0 ? Math.sin(phase + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI : 0)) * 0.6 : 0));
-      if (m.head) m.head.rotation.x = speed > 0 ? Math.sin(phase * 2) * 0.2 : Math.sin(performance.now() / 700) * 0.1;
-      if (m.eyes) m.eyes.visible = night;
-      if (c.species === 'panzerschnecke') m.body.scale.z = 1 + Math.sin(phase) * 0.05 * (speed > 0 ? 1 : 0);
+      this.poseCreature(c, m, speed, night, now);
     }
+  }
+
+  private poseCreature(c: CreatureState, m: CreatureModel, speed: number, night: boolean, now: number): void {
+    m.root.visible = true;
+    m.root.position.set(c.x, Math.max(this.world.groundAt(c.x, c.z), -0.6), c.z);
+    m.root.rotation.y = c.heading;
+    const phase = now * (4 + speed * 1.4);
+    m.legs.forEach((leg, i) => (leg.rotation.x = speed > 0 ? Math.sin(phase + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI : 0)) * 0.6 : 0));
+    if (m.head) m.head.rotation.x = speed > 0 ? Math.sin(phase * 2) * 0.2 : Math.sin(now / 0.7) * 0.1;
+    if (m.eyes) m.eyes.visible = night || SPECIES[c.species].fire === true;
+    if (c.species === 'panzerschnecke') m.body.scale.z = 1 + Math.sin(phase) * 0.05 * (speed > 0 ? 1 : 0);
   }
 }

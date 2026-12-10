@@ -57,5 +57,6 @@ export const sfx = {
   eat: () => noise(0.18, 900, 0.3, 4),
   drink: () => (tone(300, 0.15, 0.12, 'sine', 1.8), noise(0.2, 1200, 0.15, 2)),
   tame: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.18, 0.15, 'triangle'), i * 110)),
-  growl: () => tone(90, 0.5, 0.25, 'sawtooth', 0.7)
+  growl: () => tone(90, 0.5, 0.25, 'sawtooth', 0.7),
+  fire: () => (noise(0.7, 600, 0.7, 0.5), tone(70, 0.6, 0.2, 'sawtooth', 0.6))
 };

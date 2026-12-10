@@ -5,7 +5,8 @@ import { heightAt, generateNodes, findSpawn, biomeAt, WORLD_SIZE } from '../src/
 import { Inventory } from '../src/logic/inventory.ts';
 import { ITEMS, RECIPES, harvestYield, type ItemId } from '../src/logic/items.ts';
 import { freshVitals, tickVitals, eat, isNight, clockLabel } from '../src/logic/survival.ts';
-import { spawnCreature, think, hurt, feed, SPECIES } from '../src/logic/creatures.ts';
+import { spawnCreature, think, hurt, feed, stats, tickUnconscious, tameBonus } from '../src/logic/creatures.ts';
+import { freshProgress, gainXp, spendPoint, derived, xpToNext, MAX_LEVEL } from '../src/logic/progress.ts';
 import { snap, type Structure } from '../src/logic/building.ts';
 import { parseSave, serialize, SAVE_VERSION, type SaveData } from '../src/logic/save.ts';
 import { rng } from '../src/logic/rng.ts';
@@ -128,23 +129,103 @@ test('Jäger greifen an, passive Tiere fliehen', () => {
   assert.ok(intent.dx < 0, 'flieht vom Spieler weg');
 });
 
-test('Zähmen durch Füttern, Verletzen setzt zurück', () => {
+test('Passives Zähmen durch Füttern, Verletzen setzt zurück', () => {
   const r = rng(2);
-  const buck = spawnCreature('moosbock', 0, 0);
-  assert.equal(feed(buck, 'beeren'), 'falsches_futter');
-  assert.equal(feed(buck, 'koeder'), 'fortschritt');
-  hurt(buck, 1);
-  assert.equal(buck.feeds, 0);
-  assert.equal(feed(buck, 'koeder'), 'unruhig', 'gereizter Bock frisst nicht');
-  const calm = spawnCreature('moosbock', 0, 0);
-  for (let i = 0; i < SPECIES.moosbock.tameFeeds - 1; i++) assert.equal(feed(calm, 'koeder'), 'fortschritt');
-  assert.equal(feed(calm, 'koeder'), 'gezaehmt');
+  const hen = spawnCreature('stelzhuhn', 0, 0);
+  assert.equal(feed(hen, 'koeder'), 'falsches_futter');
+  assert.equal(feed(hen, 'beeren'), 'fortschritt');
+  hurt(hen, 1);
+  assert.equal(hen.tame, 0);
+  assert.equal(feed(hen, 'beeren'), 'unruhig', 'fliehendes Huhn frisst nicht');
+  const calm = spawnCreature('stelzhuhn', 0, 0);
+  const need = stats(calm).feeds;
+  for (let i = 0; i < need - 1; i++) assert.equal(feed(calm, 'beeren'), 'fortschritt');
+  assert.equal(feed(calm, 'beeren'), 'gezaehmt');
   assert.ok(calm.tamed);
   const intent = think(calm, { px: 20, pz: 0, night: false }, 0.1, r);
   assert.equal(calm.mode, 'folgen');
   assert.ok(intent.dx > 0, 'folgt dem Spieler');
   calm.mode = 'warten';
   assert.equal(think(calm, { px: 20, pz: 0, night: false }, 0.1, r).speed, 0);
+});
+
+test('Betäubungszähmen: bewusstlos schlagen, Vorrat füttern, Wirksamkeit', () => {
+  const buck = spawnCreature('moosbock', 0, 0, 10);
+  assert.equal(feed(buck, 'koeder'), 'erst_betaeuben');
+  let res = null;
+  let hits = 0;
+  while (res !== 'bewusstlos' && hits < 50) {
+    res = hurt(buck, 1, ITEMS.knueppel.tool!.torpor!);
+    hits++;
+  }
+  assert.equal(buck.mode, 'bewusstlos');
+  assert.ok(hits > 2, `nach ${hits} Schlägen bewusstlos`);
+  assert.ok(buck.health > 0);
+  const need = stats(buck).feeds;
+  for (let i = 0; i < need; i++) assert.equal(feed(buck, 'koeder'), 'eingelagert');
+  hurt(buck, 10);
+  assert.ok(buck.eff < 1, 'Schaden senkt die Wirksamkeit');
+  let out = null;
+  for (let t = 0; t < 60 && out === null; t += 0.5) out = tickUnconscious(buck, 0.5);
+  assert.equal(out, 'gezaehmt');
+  assert.ok(buck.level > 10 && buck.level < 15, `Bonusstufen: ${buck.level}`);
+  assert.equal(buck.health, stats(buck).health);
+});
+
+test('Bewusstlose Tiere wachen ohne Futter wieder auf', () => {
+  const dog = spawnCreature('grathund', 0, 0);
+  hurt(dog, 0, 1000);
+  assert.equal(dog.mode, 'bewusstlos');
+  let out = null;
+  for (let t = 0; t < 300 && out === null; t += 1) out = tickUnconscious(dog, 1);
+  assert.equal(out, 'aufgewacht');
+  assert.equal(dog.mode, 'jagen');
+});
+
+test('Höhere Stufen sind stärker und brauchen mehr Futter', () => {
+  const low = stats({ species: 'glutmaehne', level: 1 });
+  const high = stats({ species: 'glutmaehne', level: 30 });
+  assert.ok(high.health > low.health * 2);
+  assert.ok(high.torpor > low.torpor && high.feeds > low.feeds && high.damage > low.damage);
+  assert.equal(tameBonus(30, 1), 15);
+  assert.equal(tameBonus(30, 0.5), 7);
+});
+
+test('Glutmähne speit Feuer auf mittlere Entfernung', () => {
+  const r = rng(4);
+  const cat = spawnCreature('glutmaehne', 0, 0, 5);
+  const i = think(cat, { px: 7, pz: 0, night: false }, 0.1, r);
+  assert.equal(i.breath, 'spieler');
+  const again = think(cat, { px: 7, pz: 0, night: false }, 0.1, r);
+  assert.equal(again.breath, undefined, 'Abklingzeit');
+});
+
+test('Spielerstufen und Punkte', () => {
+  const p = freshProgress();
+  assert.equal(gainXp(p, xpToNext(1) - 1), 0);
+  assert.equal(gainXp(p, 1), 1);
+  assert.equal(p.level, 2);
+  assert.ok(spendPoint(p, 'gewicht'));
+  assert.ok(!spendPoint(p, 'gewicht'), 'keine Punkte mehr');
+  assert.equal(derived(p).maxWeight, 165);
+  assert.ok(gainXp(p, 1e9) > 0);
+  assert.equal(p.level as number, MAX_LEVEL);
+});
+
+test('Mehr Leben heisst weniger Prozentschaden, Kälteschutz bremst das Auskühlen', () => {
+  const a = freshVitals();
+  const b = freshVitals();
+  a.hunger = b.hunger = 0;
+  tickVitals(a, { dt: 1, sprinting: false, moving: false, cold: false, nearFire: false, inWater: false });
+  tickVitals(b, { dt: 1, sprinting: false, moving: false, cold: false, nearFire: false, inWater: false, healthScale: 2 });
+  assert.ok(b.health > a.health);
+  const c1 = freshVitals();
+  const c2 = freshVitals();
+  for (let i = 0; i < 30; i++) {
+    tickVitals(c1, { dt: 1, sprinting: false, moving: false, cold: true, nearFire: false, inWater: false });
+    tickVitals(c2, { dt: 1, sprinting: false, moving: false, cold: true, nearFire: false, inWater: false, coldResist: 0.5 });
+  }
+  assert.ok(c2.warmth > c1.warmth);
 });
 
 test('Gezähmte Begleiter greifen Gegner an', () => {
@@ -184,7 +265,7 @@ test('Spielstand: Hin und zurück, kaputte Stände werden verworfen', () => {
   const data: SaveData = {
     v: SAVE_VERSION, seed: SEED, savedAt: 0, time: 0.3, day: 2,
     player: { x: 1, y: 2, z: 3, yaw: 0.5 }, vitals: freshVitals(), inv: inv.slots, hot: 1, bed: null,
-    structures: [], creatures: [spawnCreature('stelzhuhn', 1, 1)], depleted: [[3, 40]], bags: []
+    structures: [], creatures: [spawnCreature('stelzhuhn', 1, 1)], depleted: [[3, 40]], bags: [], progress: freshProgress()
   };
   const back = parseSave(serialize(data));
   assert.ok(back);
@@ -193,4 +274,12 @@ test('Spielstand: Hin und zurück, kaputte Stände werden verworfen', () => {
   assert.equal(parseSave('{kaputt'), null);
   assert.equal(parseSave(JSON.stringify({ ...data, v: 99 })), null);
   assert.equal(parseSave(JSON.stringify({ ...data, inv: [{ id: 'gibtsnicht', n: 1 }] })), null);
+  // Stand aus Version 1 (ohne Stufen) wird ergänzt
+  const old = { ...data, v: 1, progress: undefined, creatures: [{ uid: 5, species: 'moosbock', x: 1, z: 2, heading: 0, health: 50, mode: 'folgen', feeds: 3, tamed: true, tx: 0, tz: 0, attackCd: 0, calm: 0 }] };
+  const up = parseSave(JSON.stringify(old))!;
+  assert.equal(up.v, SAVE_VERSION);
+  assert.equal(up.progress.level, 1);
+  assert.equal(up.creatures[0].level, 1);
+  assert.equal(up.creatures[0].health, 50);
+  assert.equal(up.creatures[0].saddled, false);
 });

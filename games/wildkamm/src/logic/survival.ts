@@ -23,6 +23,12 @@ export interface SurvivalInput {
   cold: boolean;
   nearFire: boolean;
   inWater: boolean;
+  /** Spielerwerte: Kälteschutz 0..0.75, maximales Leben und Ausdauer relativ zu 100 */
+  coldResist?: number;
+  healthScale?: number;
+  staminaScale?: number;
+  /** Brennt der Spieler gerade (Feueratem)? */
+  burning?: boolean;
 }
 
 /** Ein Simulationsschritt. Gibt den erlittenen Schaden in diesem Schritt zurück. */
@@ -31,16 +37,20 @@ export function tickVitals(v: Vitals, inp: SurvivalInput): number {
   v.hunger = clamp(v.hunger - dt * (inp.sprinting ? 0.32 : 0.16), 0, MAX);
   v.thirst = clamp(v.thirst - dt * (inp.sprinting ? 0.45 : 0.24), 0, MAX);
 
-  if (inp.sprinting && inp.moving) v.stamina = clamp(v.stamina - dt * 14, 0, MAX);
+  if (inp.sprinting && inp.moving) v.stamina = clamp(v.stamina - (dt * 14) / (inp.staminaScale ?? 1), 0, MAX);
   else v.stamina = clamp(v.stamina + dt * (v.hunger > 10 ? 10 : 3), 0, MAX);
 
-  const target = inp.nearFire ? MAX : inp.inWater ? 20 : inp.cold ? 15 : MAX;
-  v.warmth += (target - v.warmth) * Math.min(1, dt * (inp.nearFire ? 0.5 : 0.08));
+  const target = inp.nearFire || inp.burning ? MAX : inp.inWater ? 20 : inp.cold ? 15 : MAX;
+  const cooling = target < v.warmth ? 1 - (inp.coldResist ?? 0) : 1;
+  v.warmth += (target - v.warmth) * Math.min(1, dt * (inp.nearFire || inp.burning ? 0.5 : 0.08) * cooling);
 
   let damage = 0;
   if (v.hunger <= 0) damage += 1.2 * dt;
   if (v.thirst <= 0) damage += 1.8 * dt;
   if (v.warmth < 25) damage += 0.8 * dt;
+  if (inp.burning) damage += 4 * dt;
+  // Mehr maximales Leben heisst: derselbe Schaden kostet einen kleineren Anteil
+  damage /= inp.healthScale ?? 1;
   // Gut versorgt heilt man langsam
   if (damage === 0 && v.health > 0 && v.hunger > 50 && v.thirst > 50 && v.warmth > 50) v.health = clamp(v.health + dt * 0.6, 0, MAX);
   v.health = clamp(v.health - damage, 0, MAX);

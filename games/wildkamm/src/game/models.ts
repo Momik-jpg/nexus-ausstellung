@@ -76,7 +76,18 @@ export interface CreatureModel {
   head?: THREE.Object3D;
   /** Leuchtende Augen, nachts sichtbar */
   eyes?: THREE.Mesh;
+  /** Glühende Mähne (Glutmähne), flackert */
+  mane?: THREE.Mesh;
+  /** Sattel, nur sichtbar, wenn angelegt */
+  saddle?: THREE.Mesh;
+  /** Höhe des Sattels über dem Boden (in Modellmassen, vor der Skalierung) */
+  seat: number;
+  /** Maulposition für den Feueratem (Modellmasse) */
+  mouth: THREE.Vector3;
 }
+
+/** Glühmaterial: leuchtet auch nachts, ohne echte Lichtquelle */
+export const emberMat = new THREE.MeshStandardMaterial({ color: 0xff7a2a, emissive: 0xff4a10, emissiveIntensity: 1.6, flatShading: true, roughness: 0.6 });
 
 export function creatureModel(id: SpeciesId): CreatureModel {
   const sp = SPECIES[id];
@@ -94,6 +105,9 @@ export function creatureModel(id: SpeciesId): CreatureModel {
   let geo: THREE.BufferGeometry;
   let head: THREE.Object3D | undefined;
   let eyes: THREE.Mesh | undefined;
+  let mane: THREE.Mesh | undefined;
+  let seat = 1.6;
+  let mouth = new THREE.Vector3(0, 1.4, 1.2);
   switch (id) {
     case 'moosbock':
       geo = merge([
@@ -104,6 +118,7 @@ export function creatureModel(id: SpeciesId): CreatureModel {
         part(new THREE.TorusGeometry(0.3, 0.07, 4, 8, Math.PI), 0xd9cfb0, [-0.25, 1.95, 1.0], [0, Math.PI / 2, 0])
       ]);
       for (const [x, z] of [[0.35, 0.7], [-0.35, 0.7], [0.35, -0.7], [-0.35, -0.7]]) leg(x, z, 0.85, 0.22, 0x46502e);
+      seat = 1.9;
       break;
     case 'stelzhuhn': {
       geo = merge([
@@ -141,12 +156,53 @@ export function creatureModel(id: SpeciesId): CreatureModel {
         part(new THREE.CylinderGeometry(0.04, 0.04, 0.5, 4), 0xb09a78, [-0.12, 0.55, 1.0], [-0.4, 0, 0])
       ]);
       break;
+    case 'glutmaehne': {
+      // Grosse Katze mit dunklem, rissigem Fell und einer Mähne aus Glut. Eigene Gestalt, keine Vorlage.
+      geo = merge([
+        part(new THREE.BoxGeometry(0.85, 0.75, 2.1), sp.color, [0, 1.15, -0.1]),
+        part(new THREE.BoxGeometry(0.8, 0.6, 0.7), 0x5a2818, [0, 1.25, -1.0]),
+        part(new THREE.BoxGeometry(0.62, 0.55, 0.7), 0x7a3b22, [0, 1.55, 1.15]),
+        part(new THREE.BoxGeometry(0.42, 0.3, 0.38), 0x4a2016, [0, 1.42, 1.62]),
+        part(new THREE.ConeGeometry(0.1, 0.28, 3), 0x3a1a10, [0.22, 1.92, 1.0], [-0.3, 0, 0.2]),
+        part(new THREE.ConeGeometry(0.1, 0.28, 3), 0x3a1a10, [-0.22, 1.92, 1.0], [-0.3, 0, -0.2]),
+        part(new THREE.CylinderGeometry(0.06, 0.1, 1.3, 5), sp.color, [0, 1.35, -1.75], [-0.9, 0, 0]),
+        // Glutrisse an den Flanken
+        part(new THREE.BoxGeometry(0.02, 0.08, 1.2), 0xd0501a, [0.43, 1.2, -0.1]),
+        part(new THREE.BoxGeometry(0.02, 0.08, 1.2), 0xd0501a, [-0.43, 1.2, -0.1])
+      ]);
+      const flames: THREE.BufferGeometry[] = [];
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        flames.push(part(new THREE.ConeGeometry(0.13, 0.65, 4), 0xffffff, [Math.cos(a) * 0.38, 1.6 + Math.sin(a) * 0.38, 0.7 - Math.abs(Math.sin(a)) * 0.08], [Math.sin(a) * 1.2 - 0.4, 0, -Math.cos(a) * 1.2]));
+      }
+      flames.push(part(new THREE.ConeGeometry(0.14, 0.5, 4), 0xffffff, [0, 1.95, -2.35], [-0.4, 0, 0]));
+      mane = new THREE.Mesh(merge(flames), emberMat);
+      root.add(mane);
+      eyes = new THREE.Mesh(merge([part(new THREE.BoxGeometry(0.08, 0.05, 0.02), 0xffffff, [0.16, 1.66, 1.51]), part(new THREE.BoxGeometry(0.08, 0.05, 0.02), 0xffffff, [-0.16, 1.66, 1.51])]), new THREE.MeshBasicMaterial({ color: 0xffd15a }));
+      root.add(eyes);
+      for (const [x, z] of [[0.3, 0.7], [-0.3, 0.7], [0.3, -0.8], [-0.3, -0.8]]) leg(x, z, 0.8, 0.22, 0x4a2016);
+      seat = 1.7;
+      mouth = new THREE.Vector3(0, 1.42, 1.85);
+      break;
+    }
   }
   const body = new THREE.Mesh(geo, flatMat.clone());
   body.castShadow = true;
   root.add(body);
+  let saddle: THREE.Mesh | undefined;
+  if (sp.saddle) {
+    const sx = id === 'glutmaehne' ? 0.9 : 1.05;
+    saddle = new THREE.Mesh(merge([
+      part(new THREE.BoxGeometry(sx, 0.14, 0.8), id === 'glutmaehne' ? 0x4a2a1a : 0x7a5838, [0, seat - 0.05, 0]),
+      part(new THREE.BoxGeometry(0.5, 0.22, 0.12), 0x5b4129, [0, seat + 0.08, -0.38]),
+      part(new THREE.BoxGeometry(0.05, 0.6, 0.1), 0x3a2a1a, [sx / 2, seat - 0.4, 0]),
+      part(new THREE.BoxGeometry(0.05, 0.6, 0.1), 0x3a2a1a, [-sx / 2, seat - 0.4, 0])
+    ]), flatMat);
+    saddle.visible = false;
+    root.add(saddle);
+  }
   root.scale.setScalar(sp.size);
-  return { root, body, legs, head, eyes };
+  return { root, body, legs, head, eyes, mane, saddle, seat, mouth };
 }
 
 const WOOD = 0x8a6440;
@@ -204,11 +260,12 @@ export function structureGeometry(kind: PlaceKind): THREE.BufferGeometry {
 }
 
 /** Handgehaltenes Werkzeug für die Ich-Ansicht */
-export function toolModel(kind: 'axt' | 'hacke' | 'waffe', metal: boolean): THREE.Mesh {
+export function toolModel(kind: 'axt' | 'hacke' | 'waffe' | 'knueppel', metal: boolean): THREE.Mesh {
   const head = metal ? 0xc87533 : 0x8a8780;
   const parts = [part(new THREE.CylinderGeometry(0.03, 0.035, 0.75, 5), WOOD_DARK, [0, 0, 0])];
   if (kind === 'axt') parts.push(part(new THREE.BoxGeometry(0.06, 0.2, 0.22), head, [0, 0.3, 0.1]));
   if (kind === 'hacke') parts.push(part(new THREE.ConeGeometry(0.05, 0.45, 4), head, [0, 0.32, 0], [0, 0, Math.PI / 2]));
+  if (kind === 'knueppel') parts.push(part(new THREE.CylinderGeometry(0.09, 0.05, 0.35, 6), WOOD, [0, 0.42, 0]));
   if (kind === 'waffe') parts.push(part(new THREE.ConeGeometry(0.05, 0.25, 4), 0x2a2a2e, [0, 0.5, 0]));
   return new THREE.Mesh(merge(parts), flatMat);
 }

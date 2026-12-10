@@ -3,6 +3,8 @@ import { ITEMS, RECIPES, type ItemId, type Recipe, type Station } from '../logic
 import { HOTBAR, type Inventory, type Slot } from '../logic/inventory.ts';
 import type { Vitals } from '../logic/survival.ts';
 import { biomeAt, WORLD_SIZE } from '../logic/terrain.ts';
+import { STAT_NAME, xpToNext, type Progress, type StatId } from '../logic/progress.ts';
+import { icon } from './icons.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -15,6 +17,16 @@ export interface HudActions {
   select(i: number): void;
   toChest(i: number): void;
   fromChest(i: number): void;
+  spend(stat: StatId): void;
+}
+
+/** Angaben für die Zielanzeige über einer Kreatur */
+export interface CreatureInfo {
+  name: string;
+  health: number;
+  torpor: number | null;
+  tame: number | null;
+  info: string;
 }
 
 export class Hud {
@@ -23,18 +35,59 @@ export class Hud {
 
   constructor(private actions: HudActions) {
     for (const el of document.querySelectorAll<HTMLElement>('#vitals .bar')) this.bars.set(el.dataset.k!, el);
+    // Symbole in alle Zeilen mit data-icon setzen
+    for (const el of document.querySelectorAll<HTMLElement>('[data-icon]')) {
+      const em = el.querySelector('em');
+      if (em) em.innerHTML = icon(el.dataset.icon!);
+    }
+    $('lvl-icon').innerHTML = icon('stufe');
     const strip = $('compass-strip');
     // Kompassband: zweimal 360°, damit beim Drehen kein Loch entsteht
     const dirs = ['N', '·', 'NO', '·', 'O', '·', 'SO', '·', 'S', '·', 'SW', '·', 'W', '·', 'NW', '·'];
     strip.innerHTML = [...dirs, ...dirs, ...dirs].map((d) => `<span style="display:inline-block;width:30px;text-align:center">${d.length > 1 || d === 'N' || d === 'O' || d === 'S' || d === 'W' ? `<b>${d}</b>` : d}</span>`).join('');
   }
 
-  vitals(v: Vitals): void {
+  vitals(v: Vitals, maxHealth: number, maxStamina: number, weight: number, maxWeight: number): void {
     for (const [k, el] of this.bars) {
-      const val = v[k as keyof Vitals];
-      (el.querySelector('i') as HTMLElement).style.transform = `scaleX(${val / 100})`;
-      el.classList.toggle('low', val < 20);
+      const frac = k === 'weight' ? Math.min(1, weight / maxWeight) : v[k as keyof Vitals] / 100;
+      (el.querySelector('i') as HTMLElement).style.transform = `scaleX(${frac})`;
+      const label = k === 'health' ? `${Math.ceil((v.health / 100) * maxHealth)}/${maxHealth}` : k === 'stamina' ? `${Math.round((v.stamina / 100) * maxStamina)}/${maxStamina}` : k === 'weight' ? `${weight.toFixed(0)}/${maxWeight}` : `${Math.round(v[k as keyof Vitals])}`;
+      const vEl = el.querySelector('.v') as HTMLElement;
+      if (vEl.textContent !== label) vEl.textContent = label;
+      el.classList.toggle('low', k !== 'weight' && frac < 0.2);
+      if (k === 'weight') el.classList.toggle('over', weight > maxWeight);
     }
+  }
+
+  level(p: Progress): void {
+    $('lvl').textContent = String(p.level);
+    $('xp-bar').style.transform = `scaleX(${Math.min(1, p.xp / xpToNext(p.level))})`;
+    const pts = $('pts');
+    pts.hidden = p.points === 0;
+    pts.textContent = `+${p.points} Punkte (Tab)`;
+  }
+
+  mount(info: { name: string; health: number; fire: number | null } | null): void {
+    $('mount').hidden = !info;
+    if (!info) return;
+    $('mount-name').textContent = info.name;
+    $('mount-hp').style.transform = `scaleX(${info.health})`;
+    $('mount-fire-row').hidden = info.fire === null;
+    $('mount-breath-hint').hidden = info.fire === null;
+    if (info.fire !== null) $('mount-fire').style.transform = `scaleX(${info.fire})`;
+  }
+
+  creature(c: CreatureInfo | null): void {
+    if (!c) return;
+    $('target').hidden = false;
+    $('target-name').textContent = c.name;
+    $('target-bar').style.transform = `scaleX(${c.health})`;
+    $('target-bar').parentElement!.parentElement!.hidden = false;
+    $('target-torpor-row').hidden = c.torpor === null;
+    if (c.torpor !== null) $('target-torpor').style.transform = `scaleX(${c.torpor})`;
+    $('target-tame-row').hidden = c.tame === null;
+    if (c.tame !== null) $('target-tame').style.transform = `scaleX(${c.tame})`;
+    $('target-info').textContent = c.info;
   }
 
   clock(time: string, day: number): void {
@@ -56,11 +109,15 @@ export class Hud {
     $('crosshair').classList.toggle('hot', html !== '');
   }
 
-  target(name: string | null, frac = 0): void {
+  target(name: string | null, frac: number | null = null): void {
     $('target').hidden = !name;
     if (name) {
       $('target-name').textContent = name;
-      $('target-bar').style.transform = `scaleX(${frac})`;
+      $('target-bar').parentElement!.parentElement!.hidden = frac === null;
+      if (frac !== null) $('target-bar').style.transform = `scaleX(${frac})`;
+      $('target-torpor-row').hidden = true;
+      $('target-tame-row').hidden = true;
+      $('target-info').textContent = '';
     }
   }
 
@@ -105,7 +162,7 @@ export class Hud {
     if (!s) return `<div class="slot" data-i="${i}">${key ? `<span class="k">${key}</span>` : ''}</div>`;
     const def = ITEMS[s.id];
     const dur = s.dur !== undefined && def.tool ? `<span class="dur"><i style="width:${(s.dur / def.tool.durability) * 100}%"></i></span>` : '';
-    return `<div class="slot" data-i="${i}" title="${def.name}">${key ? `<span class="k">${key}</span>` : ''}${def.icon}${s.n > 1 ? `<span class="n">${s.n}</span>` : ''}${dur}</div>`;
+    return `<div class="slot" data-i="${i}" title="${def.name}">${key ? `<span class="k">${key}</span>` : ''}${icon(s.id)}${s.n > 1 ? `<span class="n">${s.n}</span>` : ''}${dur}</div>`;
   }
 
   hotbar(inv: Inventory, sel: number): void {
@@ -118,7 +175,12 @@ export class Hud {
     }
   }
 
-  inventory(inv: Inventory, sel: number, stations: Set<Station>, chest: { id: ItemId; n: number; dur?: number }[] | null): void {
+  inventory(inv: Inventory, sel: number, stations: Set<Station>, chest: { id: ItemId; n: number; dur?: number }[] | null, p: Progress, derived: Record<StatId, string>): void {
+    const ps = $('player-stats');
+    ps.innerHTML = `<h3>${icon('stufe', 20)} Stufe ${p.level} <small style="color:var(--dim);font-weight:400">${p.xp}/${xpToNext(p.level)} EP${p.points ? ` · <b style="color:#e8c23a">${p.points} Punkte frei</b>` : ''}</small></h3>` +
+      (Object.keys(STAT_NAME) as StatId[]).map((k) => `<div class="row">${icon(k === 'gewicht' ? 'gewicht' : k === 'leben' ? 'leben' : k === 'ausdauer' ? 'ausdauer' : k)}<span>${STAT_NAME[k]}</span><span>${derived[k]}</span><button data-stat="${k}" ${p.points ? '' : 'disabled'} aria-label="${STAT_NAME[k]} erhöhen">+</button></div>`).join('');
+    ps.querySelectorAll<HTMLButtonElement>('button[data-stat]').forEach((b) => (b.onclick = () => this.actions.spend(b.dataset.stat as StatId)));
+
     const grid = $('inv-grid');
     grid.innerHTML = inv.slots.map((s, i) => this.slotHtml(s, i, i < HOTBAR ? String(i + 1) : undefined)).join('');
     grid.children[sel]?.classList.add('sel');
@@ -158,7 +220,7 @@ export class Hud {
       const ok = here && inv.canCraft(r);
       const needs = (Object.entries(r.needs) as [ItemId, number][]).map(([id, n]) => `<span class="${inv.count(id) >= n ? '' : 'miss'}">${n} ${ITEMS[id].name}</span>`).join(' · ');
       const li = document.createElement('li');
-      li.innerHTML = `<button ${ok ? '' : 'disabled'} data-out="${r.out}"><span style="font-size:1.4rem">${def.icon}</span><span><b>${def.name}${r.count > 1 ? ` ×${r.count}` : ''}</b><br><span class="needs">${needs}</span></span><span class="st" style="${here ? '' : 'color:var(--bad)'}">${STATION_NAME[r.station]}</span></button>`;
+      li.innerHTML = `<button ${ok ? '' : 'disabled'} data-out="${r.out}">${icon(r.out, 28)}<span><b>${def.name}${r.count > 1 ? ` ×${r.count}` : ''}</b><br><span class="needs">${needs}</span></span><span class="st" style="${here ? '' : 'color:var(--bad)'}">${STATION_NAME[r.station]}</span></button>`;
       li.querySelector('button')!.onclick = () => this.actions.craft(r);
       list.append(li);
     }

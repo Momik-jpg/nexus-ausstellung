@@ -34,7 +34,7 @@ export class Player {
     return this.pos.clone().setY(this.pos.y + EYE);
   }
 
-  update(dt: number, ground: (x: number, z: number) => number, boxes: Box[], stamina: number): void {
+  update(dt: number, ground: (x: number, z: number) => number, boxes: Box[], stamina: number, speedMul = 1): void {
     const k = this.keys;
     const f = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
     const s = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
@@ -42,7 +42,7 @@ export class Player {
     const g = ground(this.pos.x, this.pos.z);
     this.inWater = this.pos.y + 1.0 < WATER_LEVEL && g < WATER_LEVEL - 0.6;
     this.sprinting = k.has('ShiftLeft') && stamina > 2 && f > 0 && !this.inWater;
-    const speed = this.inWater ? 3 : this.sprinting ? 8.5 : 4.8;
+    const speed = (this.inWater ? 3 : this.sprinting ? 8.5 : 4.8) * speedMul;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     const wish = new THREE.Vector3(-sin * f + cos * s, 0, -cos * f - sin * s);
@@ -100,7 +100,10 @@ export class Player {
     next.x = THREE.MathUtils.clamp(next.x, -lim, lim);
     next.z = THREE.MathUtils.clamp(next.z, -lim, lim);
     this.pos.copy(next);
+    this.syncCamera();
+  }
 
+  syncCamera(): void {
     this.camera.position.copy(this.eye());
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
   }
