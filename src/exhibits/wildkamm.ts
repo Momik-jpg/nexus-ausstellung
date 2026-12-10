@@ -10,9 +10,9 @@ import { button, note, readouts, segmented, el } from '../ui/controls';
 
 /**
  * Adresse des Spiels; null, solange keine geprüfte Adresse feststeht (dann erscheint kein Link). Der Link öffnet dieselbe
- * Insel (?insel=). wildkamm.vercel.app lieferte am 10. Dezember 2026 den NEXUS-Katalog statt des Spiels.
+ * Insel (?insel=). Am 10. Dezember 2026 geprüft: Die Adresse liefert WILDKAMM (Titel «WILDKAMM», auch mit ?insel=1337).
  */
-export const WILDKAMM_URL: string | null = null;
+export const WILDKAMM_URL: string | null = 'https://wildkamm.vercel.app/';
 
 // --- Geländeverfahren aus WILDKAMM (gleiche Nummer, gleiche Insel) ---
 const WORLD_SIZE = 640;

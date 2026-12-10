@@ -77,7 +77,7 @@ const EXPLORE: Record<string, string> = {
   cvp: 'Objekt wählen, den Schimmer-Shader ein- und ausschalten und die Drehung verstellen.',
   befund: 'Text bearbeiten, Version sichern, mit einer Version vergleichen, wiederherstellen, exportieren und importieren.',
   umbra: 'Die Lampe mit dem Zeiger führen und Helligkeit und Weichheit der Schatten verstellen.',
-  wildkamm: 'Eine neue Insel würfeln oder die Testinsel 1337 laden, die Tageszeit wechseln und die Glutmähne umherstreifen oder am Feuer ruhen lassen.'
+  wildkamm: 'Eine neue Insel würfeln oder die Testinsel 1337 laden, die Tageszeit wechseln, die Glutmähne umherstreifen oder am Feuer ruhen lassen und dieselbe Insel im Spiel öffnen.'
 };
 
 /**
@@ -234,7 +234,7 @@ const RAW: ProjectInput[] = [
     stack: ['TypeScript', 'Three.js', 'Vite'],
     summary: 'Survival-Crafting-Spiel im Browser: prozedurale Insel mit sechs Biomen, sammeln, fertigen, bauen und Tiere zähmen.',
     repo: null,
-    caseStudy: { task: null, role: null, team: null, decision: null, result: null, limits: null, evidence: [{ label: 'Quellcode von WILDKAMM (PR 17)', url: 'https://github.com/Momik-jpg/nexus/pull/17' }] },
+    caseStudy: { task: null, role: null, team: null, decision: null, result: null, limits: null, evidence: [{ label: 'WILDKAMM im Browser spielen', url: 'https://wildkamm.vercel.app/' }] },
     demoNote: 'Die Insel entsteht mit demselben Geländeverfahren wie im Spiel, stark verkleinert. Basis, Glutmähne und Tageszeit sind ein Modell für NEXUS, nicht das Spiel selbst.'
   }
 ];
