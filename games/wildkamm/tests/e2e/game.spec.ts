@@ -265,3 +265,38 @@ test('Kollision mit Bäumen und Tieren, Ansicht von hinten, Dinosaurier mit Anim
   expect(r.firstVisible).toBe(false);
   expect(errors).toEqual([]);
 });
+
+test('Federschlange zähmen und fliegen, Sagenwesen erscheinen', async ({ page }) => {
+  const errors = await startNew(page);
+  const r = await page.evaluate(() => {
+    const g = (window as G).wildkamm;
+    for (const c of g.creatures) c.x += 600;
+    g.time = 0.4;
+    const p = g.player.pos;
+    const kinds = ['kondor', 'jaguargeist', 'ahuizotl', 'amaru'].map((sp, i) => g.debugSpawn(sp, p.x + 40 + i * 12, p.z + 40, 3));
+    const fs = g.debugSpawn('federschlange', p.x, p.z - 4, 4);
+    for (let i = 0; i < 20; i++) g.step(0.1);
+    const wildAlt = fs.alt;
+    // gezähmt, gesattelt: aufsteigen und abheben
+    fs.tamed = true; fs.saddled = true; fs.mode = 'warten';
+    for (let i = 0; i < 40; i++) g.step(0.1);
+    const landed = fs.alt;
+    g.mount(fs);
+    g.player.keys.add('Space'); g.player.keys.add('KeyW');
+    for (let i = 0; i < 30; i++) g.step(0.1);
+    g.player.keys.delete('Space');
+    for (let i = 0; i < 10; i++) g.step(0.1);
+    g.player.keys.delete('KeyW');
+    const flying = fs.alt;
+    const riderY = g.player.pos.y - g.world.groundAt(p.x, p.z);
+    g.dismount();
+    const models = kinds.map((c: G) => !!g.models.get(c.uid)?.anim);
+    return { wildAlt, landed, flying, riderY, models };
+  });
+  expect(r.wildAlt).toBeGreaterThan(2);
+  expect(r.landed).toBeLessThan(0.5);
+  expect(r.flying).toBeGreaterThan(10);
+  expect(r.riderY).toBeGreaterThan(8);
+  expect(r.models).toEqual([true, true, true, true]);
+  expect(errors).toEqual([]);
+});

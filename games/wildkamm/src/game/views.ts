@@ -28,7 +28,12 @@ const INFO: Record<SpeciesId, ModelInfo> = {
   parasaurolophus: { scale: 1, seat: [2.5, 0.3], seatBone: 'hips', saddleW: 1.0 },
   triceratops: { scale: 1, seat: [2.78, -0.1], seatBone: 'hips', saddleW: 1.45 },
   stegosaurus: { scale: 1, seat: [3.0, 0.35], seatBone: 'hips', saddleW: 1.1 },
-  brachiosaurus: { scale: 1, seat: [6.35, 0.3], seatBone: 'chest', saddleW: 2.4 }
+  brachiosaurus: { scale: 1, seat: [6.35, 0.3], seatBone: 'chest', saddleW: 2.4 },
+  federschlange: { scale: 1, seat: [0.82, 0.45], seatBone: 'chest', saddleW: 0.6 },
+  kondor: { scale: 1, seat: [1.56, -0.1], seatBone: 'hips', saddleW: 0.75 },
+  jaguargeist: { scale: 1, seat: [1.17, -0.15], seatBone: 'hips', saddleW: 0.6 },
+  ahuizotl: { scale: 1 },
+  amaru: { scale: 1 }
 };
 
 export function modelScale(id: SpeciesId): number {

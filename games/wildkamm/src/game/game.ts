@@ -458,7 +458,7 @@ export class Game {
     for (const c of this.creatures) {
       if (c.mode === 'tot' || c === this.riding) continue;
       const s = SPECIES[c.species].size;
-      consider(v.set(c.x, this.world.groundAt(c.x, c.z) + 0.9 * s, c.z), 0.95 * s, REACH + 0.5, { kind: 'creature', c, dist: 0 });
+      consider(v.set(c.x, this.creatureBase(c) + 0.9 * s, c.z), 0.95 * s, REACH + 0.5, { kind: 'creature', c, dist: 0 });
     }
     for (const s of this.structures) {
       if (GRID_KINDS.includes(s.kind)) continue;
@@ -603,7 +603,7 @@ export class Game {
     for (const c of this.creatures) {
       if (c.mode === 'tot' || c.tamed) continue;
       const s = SPECIES[c.species].size;
-      const center = new THREE.Vector3(c.x, this.world.groundAt(c.x, c.z) + 0.9 * s, c.z);
+      const center = new THREE.Vector3(c.x, this.creatureBase(c) + 0.9 * s, c.z);
       const to = center.sub(eye);
       const along = to.dot(fwd);
       if (along < 0 || along > best) continue;
@@ -798,9 +798,18 @@ export class Game {
     const nx = c.x + dx * speed * dt;
     const nz = c.z + dz * speed * dt;
     const size = SPECIES[c.species].size;
-    const blocked = this.boxes.some((b) => b.hy > 0.3 && Math.abs(nx - b.x) < b.hx + 0.5 * size && Math.abs(nz - b.z) < b.hz + 0.5 * size && b.y + b.hy > this.world.groundAt(nx, nz) + 0.6);
-    // Reittiere schwimmen nicht
-    if (!blocked && this.world.groundAt(nx, nz) > 0.1) {
+    const flyer = SPECIES[c.species].flyer;
+    if (flyer) {
+      // Leertaste steigt, Strg sinkt; nach vorne fliegend hält es die Höhe
+      const up = (k.has('Space') ? 1 : 0) - (k.has('ControlLeft') || k.has('KeyX') ? 1 : 0);
+      c.alt = Math.min(60, Math.max(0, (c.alt ?? 0) + up * 7 * dt));
+      const floor = Math.max(this.world.groundAt(nx, nz), 0) - Math.max(this.world.groundAt(c.x, c.z), 0);
+      if ((c.alt ?? 0) < floor + 0.3 && (c.alt ?? 0) > 0.5) c.alt = floor + 0.3;
+    }
+    const airborne = flyer && (c.alt ?? 0) > 1;
+    const blocked = this.creatureBlocked(c, nx, nz);
+    // Reittiere schwimmen nicht, Flieger überqueren das Wasser
+    if ((!blocked || airborne) && (this.world.groundAt(nx, nz) > 0.1 || airborne)) {
       c.x = nx;
       c.z = nz;
     }
@@ -1193,6 +1202,7 @@ export class Game {
     const rare = (sp: SpeciesId, max: number) => (wild(sp) < max ? sp : null);
     switch (b) {
       case 'strand':
+        if (r < 0.14) return rare('ahuizotl', 6) ?? 'panzerschnecke';
         return r < 0.55 ? 'panzerschnecke' : r < 0.8 ? 'stelzhuhn' : rare('parasaurolophus', 4) ?? 'stelzhuhn';
       case 'wiese':
         if (r < 0.28) return 'stelzhuhn';
@@ -1200,19 +1210,24 @@ export class Game {
         if (r < 0.64) return rare('parasaurolophus', 6) ?? 'moosbock';
         if (r < 0.78) return rare('triceratops', 4) ?? 'moosbock';
         if (r < 0.86) return rare('brachiosaurus', 2) ?? 'stelzhuhn';
-        if (r < 0.94) return rare('raptor', 5) ?? 'stelzhuhn';
+        if (r < 0.91) return rare('raptor', 5) ?? 'stelzhuhn';
+        if (r < 0.95) return rare('federschlange', 3) ?? 'stelzhuhn';
         return night ? 'grathund' : 'panzerschnecke';
       case 'wald':
         if (r < 0.3) return 'moosbock';
         if (r < 0.48) return rare('stegosaurus', 4) ?? 'moosbock';
         if (r < 0.64) return rare('raptor', 6) ?? 'grathund';
         if (r < 0.7) return rare('trex', 2) ?? 'grathund';
+        if (night && r < 0.8) return rare('jaguargeist', 4) ?? 'grathund';
+        if (r < 0.74) return rare('federschlange', 3) ?? 'moosbock';
         return r < (night ? 0.95 : 0.85) ? 'grathund' : 'stelzhuhn';
       case 'fels':
       case 'gipfel':
         // Glutmähnen leben am Grat, aber höchstens drei wilde gleichzeitig
         if (r < 0.22 && wild('glutmaehne') < 3) return 'glutmaehne';
         if (r < 0.3) return rare('trex', 2) ?? 'grathund';
+        if (r < 0.42) return rare('kondor', 4) ?? 'grathund';
+        if (b === 'gipfel' && r < 0.5) return rare('amaru', 1) ?? 'moosbock';
         return r < 0.75 ? 'grathund' : 'moosbock';
       default:
         return null;
@@ -1312,7 +1327,9 @@ export class Game {
         else if (res === 'aufgewacht') this.hud.log(`${sp.name} ist aufgewacht!`, 'bad');
         // Auf der Seite liegend, langsam atmend
         m.root.rotation.z = Math.min(Math.PI / 2.2, m.root.rotation.z + dt * 3);
-        m.root.position.set(c.x, Math.max(this.world.groundAt(c.x, c.z), -0.6) + 0.1, c.z);
+        // Fliegende Tiere stürzen ab
+        if (c.alt) c.alt = Math.max(0, c.alt - dt * 9);
+        m.root.position.set(c.x, this.creatureBase(c) + 0.1, c.z);
         if (m.anim) {
           m.anim.loop('stehen', 0.25);
           if (dist < 120) m.anim.update(dt);
@@ -1332,6 +1349,8 @@ export class Game {
       }
       const target = this.riding && c.mode === 'jagen' ? this.riding : null;
       const intent = think(c, { px, pz, night, enemy: c.tamed ? enemy : undefined }, dt, this.rand);
+      // Fliegende Jäger greifen erst an, wenn sie heruntergestossen sind
+      if (sp.flyer && (c.alt ?? 0) > 2.5) intent.attack = undefined;
       if (intent.attack || intent.breath) m.anim?.once(intent.breath && m.anim.has('feuer') ? 'feuer' : 'angriff');
       if (intent.breath) {
         const dir = new THREE.Vector3(intent.dx, 0, intent.dz).normalize();
@@ -1349,10 +1368,12 @@ export class Game {
         else hurt(intent.attack, st.damage);
       }
       const speed = intent.speed * st.speed;
+      if (sp.flyer) this.fly(c, dist, speed, dt);
+      const airborne = (c.alt ?? 0) > 2;
       if (speed > 0) {
         const nx = c.x + intent.dx * speed * dt;
         const nz = c.z + intent.dz * speed * dt;
-        const ok = this.world.groundAt(nx, nz) > 0.25 || c.tamed;
+        const ok = this.world.groundAt(nx, nz) > 0.25 || c.tamed || airborne || sp.swims;
         const free = (x: number, z: number) => !this.creatureBlocked(c, x, z);
         // Erst gerade, dann an Hindernissen entlanggleiten
         if (ok && free(nx, nz)) {
@@ -1386,6 +1407,38 @@ export class Game {
     this.separate();
   }
 
+  /** Höhe, auf der das Tier steht oder fliegt (Füsse) */
+  private creatureBase(c: CreatureState): number {
+    const g = this.world.groundAt(c.x, c.z);
+    return (SPECIES[c.species].flyer || SPECIES[c.species].swims ? Math.max(g, SPECIES[c.species].flyer ? 0 : -0.9) : Math.max(g, -0.6)) + (c.alt ?? 0);
+  }
+
+  /** Flughöhe wilder und zahmer Flieger: kreisen hoch, stossen zum Angriff herab, landen beim Warten */
+  private fly(c: CreatureState, dist: number, speed: number, dt: number): void {
+    let want: number;
+    switch (c.mode) {
+      case 'jagen':
+        want = dist < 10 ? 0.6 : 5;
+        break;
+      case 'fliehen':
+        want = 16;
+        break;
+      case 'warten':
+        want = 0;
+        break;
+      case 'folgen':
+        want = speed > 0.1 ? 4 : 0;
+        break;
+      default:
+        want = 7 + Math.sin(c.uid * 1.7 + performance.now() / 4000) * 2.5;
+    }
+    // Nie in Bäume oder Hänge: mindestens etwas über dem Gelände vor dem Tier
+    const ahead = this.world.groundAt(c.x + Math.sin(c.heading) * 6, c.z + Math.cos(c.heading) * 6) - Math.max(this.world.groundAt(c.x, c.z), 0);
+    if (want > 0) want = Math.max(want, ahead + 2);
+    const a = c.alt ?? 0;
+    c.alt = a + (want - a) * Math.min(1, dt * 1.2);
+  }
+
   /** Kreis-Radius eines Tiers für Kollisionen */
   private bodyRadius(c: CreatureState): number {
     return 0.45 * SPECIES[c.species].size;
@@ -1396,6 +1449,7 @@ export class Game {
     const size = SPECIES[c.species].size;
     const g = this.world.groundAt(x, z);
     if (this.boxes.some((b) => b.hy > 0.3 && Math.abs(x - b.x) < b.hx + 0.5 * size && Math.abs(z - b.z) < b.hz + 0.5 * size && b.y + b.hy > g + 0.6)) return true;
+    if ((c.alt ?? 0) > 2) return false;
     const id = this.world.blockingNode(x, z, this.bodyRadius(c));
     if (id < 0) return false;
     const n = this.world.nodes[id];
@@ -1411,7 +1465,7 @@ export class Game {
   private solidForPlayer(x: number, z: number, r: number): boolean {
     if (this.world.blockingNode(x, z, r) >= 0) return true;
     for (const c of this.creatures) {
-      if (c.mode === 'tot' || c === this.riding) continue;
+      if (c.mode === 'tot' || c === this.riding || (c.alt ?? 0) > 2) continue;
       // Körper als Kapsel entlang der Blickrichtung des Tiers (vorne Brust, hinten Hüfte)
       const half = 0.45 * SPECIES[c.species].size;
       const hx = Math.sin(c.heading) * half;
@@ -1431,7 +1485,7 @@ export class Game {
 
   /** Tiere schieben sich gegenseitig und den Spieler sanft auseinander, statt ineinander zu stehen */
   private separate(): void {
-    const list = this.creatures.filter((c) => c.mode !== 'tot' && c !== this.riding);
+    const list = this.creatures.filter((c) => c.mode !== 'tot' && c !== this.riding && (c.alt ?? 0) < 2);
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       const ra = this.bodyRadius(a);
@@ -1520,14 +1574,15 @@ export class Game {
 
   private poseCreature(c: CreatureState, m: CreatureModel, speed: number, night: boolean, now: number, dt = 0, dist = 0): void {
     m.root.visible = true;
-    m.root.position.set(c.x, Math.max(this.world.groundAt(c.x, c.z), -0.6), c.z);
+    m.root.position.set(c.x, this.creatureBase(c), c.z);
     m.root.rotation.y = c.heading;
     if (m.anim) {
       const st = stats(c);
       const rel = speed / st.speed;
       // Schrittlänge des Modells wächst mit seiner Grösse: grosse Tiere setzen ihre Füsse langsamer
       const stride = Math.max(0.5, modelScale(c.species) * (SPECIES[c.species].size > 1.5 ? 1 : 1));
-      if (speed < 0.05) m.anim.loop(c.species === 'brachiosaurus' && Math.sin(now * 0.05 + c.uid) > 0.6 ? 'fressen' : 'stehen');
+      if ((c.alt ?? 0) > 0.8 && m.anim.has('fliegen')) m.anim.loop('fliegen', speed > 0.05 ? Math.min(1.6, 0.8 + speed / 12) : 0.8);
+      else if (speed < 0.05) m.anim.loop(c.species === 'brachiosaurus' && Math.sin(now * 0.05 + c.uid) > 0.6 ? 'fressen' : 'stehen');
       else if (rel < 0.95) m.anim.loop('gehen', Math.min(2, Math.max(0.5, speed / (1.6 * stride))));
       else m.anim.loop('rennen', Math.min(2, Math.max(0.6, speed / (4.5 * stride))));
       if (m.eyes) m.eyes.visible = night || SPECIES[c.species].fire === true;

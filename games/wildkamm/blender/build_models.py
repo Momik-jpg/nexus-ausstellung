@@ -1277,6 +1277,420 @@ def brachiosaurus(out):
     quad_dino('brachiosaurus', joints, e, col, out, neck='neck2', stride=0.22, extra_anims=extra)
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Wesen nach Sagen der Azteken und Inka: frei nacherzählt, eigene Gestalten und Farben (keine Vorlage aus Spielen).
+# ---------------------------------------------------------------------------------------------------------------
+
+def feather(root, direction, length, width, n_seg=4):
+    """Eine Feder als flaches, gebogenes Band (Röhre mit flach gedrücktem Querschnitt)"""
+    pts, rs = [], []
+    for i in range(n_seg + 1):
+        t = i / n_seg
+        p = Vector(root) + Vector(direction).normalized() * length * t + Vector((0, -0.08 * length * t * t, 0))
+        pts.append(V(*p))
+        rs.append(width * (0.35 + 0.65 * math.sin(min(1.0, t * 1.15) * math.pi * 0.9 + 0.15)) * (1 - t * 0.6) + 0.004)
+    bm = tube(pts, rs, 6)
+    # Flach und breit wie eine Feder: Abstand zur Mittellinie senkrecht (Blender z) stauchen, waagrecht dehnen
+    for v in bm.verts:
+        best, bp = 1e9, None
+        for a, b in zip(pts[:-1], pts[1:]):
+            d, t = seg_dist(v.co, a, b)
+            if d < best:
+                best, bp = d, a + (b - a) * t
+        off = v.co - bp
+        v.co = bp + Vector((off.x * 2.6, off.y * 2.6, off.z * 0.3))
+    return bm
+
+
+def wing_extras(side, shoulder, mid, tip, cols, n=9, plen=1.0, bones=('wing', 'wingTip')):
+    """Flügel aus Armknochen und Schwungfedern; innere Federn am Oberarm, äussere an der Spitze"""
+    sx = 1 if side == 'L' else -1
+    e = []
+    sh, md, tp = Vector(shoulder), Vector(mid), Vector(tip)
+    e.append((tube([V(*sh), V(*md)], [0.09 * plen, 0.06 * plen], 6), cols[0], bones[0] + side))
+    e.append((tube([V(*md), V(*tp)], [0.06 * plen, 0.02 * plen], 6), cols[0], bones[1] + side))
+    for i in range(n):
+        t = i / (n - 1)
+        root = sh.lerp(md, t * 2) if t < 0.5 else md.lerp(tp, (t - 0.5) * 2)
+        back = Vector((sx * (0.15 + 0.5 * t * t), -0.05, -1.0)).normalized()
+        L = plen * (0.7 + 0.6 * t)
+        col = (lambda c0, c1: (lambda p, n: mix(c0, c1, min(1.0, abs(p.x) / max(0.5, abs(tp.x))))))(cols[1], cols[2])
+        e.append((feather(tuple(root), tuple(back), L, 0.09 * plen), col, (bones[0] if t < 0.5 else bones[1]) + side))
+    return e
+
+
+def federschlange(out):
+    """Gefiederte Schlange (nach der aztekischen Sage): langer Leib mit Smaragdfedern, Federkrone, zwei Schwingen."""
+    J = Joint
+    y0 = 0.5
+    joints = [
+        J('hips', None, (0, y0, 0), (0.28, 0.26)),
+        J('chest', 'hips', (0, y0 + 0.05, 0.75), (0.29, 0.27)),
+        J('neck', 'chest', (0, y0 + 0.2, 1.4), (0.21, 0.2)),
+        J('head', 'neck', (0, y0 + 0.3, 1.85), (0.22, 0.19)),
+        J('snout', 'head', (0, y0 + 0.24, 2.2), (0.11, 0.09)),
+        J('jaw', 'head', (0, y0 + 0.14, 2.15), 0.02, skin=False),
+        J('tail', 'hips', (0, y0 - 0.02, -0.85), (0.25, 0.24)),
+        J('tail2', 'tail', (0, y0 - 0.04, -1.7), (0.2, 0.19)),
+        J('tail3', 'tail2', (0, y0 - 0.06, -2.5), (0.14, 0.13)),
+        J('tail4', 'tail3', (0, y0 - 0.08, -3.2), (0.08, 0.08)),
+        J('tail5', 'tail4', (0, y0 - 0.1, -3.8), 0.03),
+    ]
+    for s, sx in (('L', 1), ('R', -1)):
+        joints += [
+            J('shoulder' + s, 'chest', (0.28 * sx, y0 + 0.15, 0.8), 0.05, skin=False),
+            J('wing' + s, 'shoulder' + s, (1.3 * sx, y0 + 0.3, 0.75), 0.05, skin=False),
+            J('wingTip' + s, 'wing' + s, (2.6 * sx, y0 + 0.25, 0.45), 0.05, skin=False),
+        ]
+
+    def col(p, n):
+        # Rücken smaragdgrün geschuppt, Bauch golden, dazwischen ein Band aus Türkis
+        scale = 0.5 + 0.5 * math.sin(p.z * 26) * math.sin(math.atan2(n.y, n.x) * 10)
+        back = mix(hexcol(0x0f6a4a), hexcol(0x23a27a), scale * 0.6 + 0.2 * noise.noise(p * 4))
+        belly = mix(hexcol(0xd8a83a), hexcol(0xf0d070), scale)
+        c = mix(back, belly, max(0.0, min(1.0, -n.y * 1.6 + 0.2)))
+        if 0.05 < n.y < 0.25:
+            c = mix(c, hexcol(0x30c8c8), 0.6)
+        return c
+    e = []
+    hy, hz = y0 + 0.3, 1.85
+    # Federkrone und Schnabelkante in Gold
+    for i in range(9):
+        a = (i - 4) * 0.2
+        e.append((feather((math.sin(a) * 0.1, hy + 0.15, hz - 0.05), (math.sin(a) * 0.6, 1.0, -0.9), 0.75, 0.07),
+                  lambda p, n: mix(hexcol(0x1fa070), hexcol(0xd8302a), max(0.0, min(1.0, (p.y - hy - 0.2) * 1.5))), 'head'))
+    e.append((_at(cone(0.12, 0.0, 0.3, 8), (0, hy - 0.05, hz + 0.5), (math.pi / 2, 0, 0), (1.0, 0.55, 1.0)), hexcol(0xe0b040), 'snout'))
+    e += teeth_row(0.07, hy - 0.12, hz + 0.15, hz + 0.4, 5, 0.06, 'head')
+    e += [(_at(ico(0.045, 2), (0.15 * sx, hy + 0.06, hz + 0.12)), hexcol(0x101010), 'head') for sx in (1, -1)]
+    # Federkamm den Rücken entlang und Schwanzfächer aus langen Prachtfedern
+    for i in range(14):
+        z = 1.2 - i * 0.33
+        bone = 'chest' if z > 0.35 else ('hips' if z > -0.4 else ('tail' if z > -1.25 else ('tail2' if z > -2.1 else 'tail3')))
+        e.append((feather((0, y0 + 0.22 - i * 0.008, z), (0, 0.8, -1.0), 0.35 - i * 0.012, 0.05), hexcol(0x30c8c8) if i % 2 else hexcol(0x1fa070), bone))
+    for k in range(5):
+        a = (k - 2) * 0.25
+        e.append((feather((0, y0 - 0.1, -3.7), (math.sin(a), 0.15, -1.0), 1.4, 0.08),
+                  lambda p, n: mix(hexcol(0x1fa070), hexcol(0x30c8c8), max(0.0, min(1.0, (-p.z - 3.7) * 0.8))), 'tail5'))
+    for s in ('L', 'R'):
+        sx = 1 if s == 'L' else -1
+        e += wing_extras(s, (0.28 * sx, y0 + 0.15, 0.8), (1.3 * sx, y0 + 0.3, 0.75), (2.6 * sx, y0 + 0.25, 0.45),
+                         (hexcol(0x0f6a4a), hexcol(0x23a27a), hexcol(0x30c8c8)), n=9, plen=0.9)
+    glow = {'eyes': ([(_at(ico(0.05, 2), (0.15 * sx, hy + 0.07, hz + 0.13)), hexcol(0x7ff0d0), 'head') for sx in (1, -1)], 0x7ff0d0, 3.0)}
+
+    def undulate(t, amp, k=1.0):
+        r = {}
+        chain = ['neck', 'chest', 'hips', 'tail', 'tail2', 'tail3', 'tail4', 'tail5']
+        for i, b in enumerate(chain):
+            r[b] = (Y, amp * S(t, k, -i * 0.12))
+        return r
+
+    def flap(t, amp, k=1.0):
+        r = {}
+        for s, sx in (('L', 1), ('R', -1)):
+            r['wing' + s] = (Z, sx * (0.15 + amp * S(t, k)))
+            r['wingTip' + s] = (Z, sx * amp * 0.7 * S(t, k, -0.12))
+        return r
+
+    def idle(t):
+        r = undulate(t, 0.08)
+        r.update(flap(t, 0.35))
+        r['head'] = (X, 0.05 * S(t, 1))
+        r['@lift'] = 0.08 * S(t, 1, 0.25)
+        return r
+
+    def fly(t):
+        r = undulate(t, 0.12)
+        r.update(flap(t, 0.6))
+        r['@lift'] = 0.12 * S(t, 1, 0.25)
+        return r
+
+    def fast(t):
+        r = undulate(t, 0.16, 2)
+        r.update(flap(t, 0.75, 2))
+        r['neck'] = (X, 0.15)
+        r['@lift'] = 0.1 * S(t, 2, 0.25)
+        return r
+
+    def strike(t):
+        k = math.sin(min(1.0, t * 1.6) * math.pi)
+        r = flap(t, 0.4)
+        r.update({'neck': (X, 0.45 * k), 'head': (X, 0.2 * k), 'jaw': (X, -0.6 * k), 'chest': (X, 0.15 * k)})
+        return r
+    build_creature('federschlange', joints, e, col, {'stehen': (48, idle), 'gehen': (32, fly), 'rennen': (20, fast), 'angriff': (20, strike)}, out, emissive_parts=glow)
+
+
+def kondor(out):
+    """Riesenkondor der Anden (nach der Inka-Sage vom Kondor als Bote): schwarz, weisse Halskrause,
+    Sonnenscheiben in Gold auf den Schwingen."""
+    J = Joint
+    joints = [
+        J('hips', None, (0, 1.05, -0.35), (0.34, 0.36)),
+        J('chest', 'hips', (0, 1.2, 0.25), (0.4, 0.42)),
+        J('neck', 'chest', (0, 1.6, 0.55), 0.13),
+        J('head', 'neck', (0, 1.82, 0.72), (0.15, 0.14)),
+        J('snout', 'head', (0, 1.76, 0.95), 0.06),
+        J('tail', 'hips', (0, 1.0, -0.85), 0.1, skin=False),
+    ]
+    for s, sx in (('L', 1), ('R', -1)):
+        joints += [
+            J('thigh' + s, 'hips', (0.18 * sx, 0.82, -0.1), 0.13),
+            J('shin' + s, 'thigh' + s, (0.2 * sx, 0.42, -0.05), 0.06),
+            J('foot' + s, 'shin' + s, (0.2 * sx, 0.06, 0.08), 0.05),
+            J('shoulder' + s, 'chest', (0.34 * sx, 1.42, 0.35), 0.05, skin=False),
+            J('wing' + s, 'shoulder' + s, (1.6 * sx, 1.52, 0.2), 0.05, skin=False),
+            J('wingTip' + s, 'wing' + s, (3.1 * sx, 1.45, -0.15), 0.05, skin=False),
+        ]
+
+    def col(p, n):
+        if p.y > 1.62:
+            return mix(hexcol(0xb04a3a), hexcol(0x6a2a22), 0.5 + 0.5 * noise.noise(p * 8))  # kahler Kopf
+        if p.y < 0.5:
+            return hexcol(0x5a5a5a)
+        return hexcol(0x16161a) * (0.9 + 0.15 * noise.noise(p * 9))
+    e = []
+    # Halskrause
+    for i in range(18):
+        a = i / 18 * math.pi * 2
+        e.append((feather((math.cos(a) * 0.12, 1.56, 0.5 + math.sin(a) * 0.1), (math.cos(a), -0.3, math.sin(a) - 0.4), 0.22, 0.06), hexcol(0xf2efe6), 'neck'))
+    e.append((_at(cone(0.06, 0.005, 0.2, 6), (0, 1.74, 1.0), (math.pi / 2 + 0.5, 0, 0)), hexcol(0xe8dcb0), 'snout'))
+    e.append((_at(cone(0.05, 0.0, 0.12, 5), (0, 1.9, 0.82), (0.3, 0, 0)), hexcol(0x8a2a22), 'head'))  # Kamm
+    e += [(_at(ico(0.03, 2), (0.11 * sx, 1.86, 0.82)), hexcol(0x101010), 'head') for sx in (1, -1)]
+    for k in range(7):
+        a = (k - 3) * 0.16
+        e.append((feather((0, 1.0, -0.75), (math.sin(a), -0.1, -1.0), 0.75, 0.09), hexcol(0x1c1c20), 'tail'))
+    for s in ('L', 'R'):
+        sx = 1 if s == 'L' else -1
+        e += wing_extras(s, (0.34 * sx, 1.42, 0.35), (1.6 * sx, 1.52, 0.2), (3.1 * sx, 1.45, -0.15),
+                         (hexcol(0x1a1a1e), hexcol(0x202024), hexcol(0x2a2a30)), n=11, plen=1.15)
+        # Sonnenscheibe auf dem Flügel (aufgemalt, eigenes Muster)
+        e.append((_at(cylinder_disc(0.32, 0.03, 16), (1.5 * sx, 1.56, -0.2)), lambda p, n: mix(hexcol(0xf0c040), hexcol(0xc07a18), min(1.0, Vector((p.x - 1.5 * (1 if p.x > 0 else -1), 0, p.z + 0.2)).length * 3)), 'wing' + s))
+        for k in range(3):
+            e.append((_at(cone(0.025, 0.0, 0.11, 4), ((0.2 + (k - 1) * 0.05) * sx, 0.04, 0.22), (math.pi / 2, 0, 0)), hexcol(0x2a2622), 'foot' + s))
+
+    def flap(t, amp, k=1.0, fold=0.0):
+        r = {}
+        for s, sx in (('L', 1), ('R', -1)):
+            r['wing' + s] = [(Z, sx * (0.1 + amp * S(t, k) - fold * 0.9)), (Y, -sx * fold * 1.1)]
+            r['wingTip' + s] = [(Z, sx * (amp * 0.6 * S(t, k, -0.15) - fold * 1.2)), (Y, -sx * fold * 1.6)]
+        return r
+
+    def rest_wings(t):
+        # Kondore sonnen sich gern mit halb offenen Schwingen
+        r = {}
+        for s, sx in (('L', 1), ('R', -1)):
+            r['wing' + s] = [(Z, -sx * (0.35 + 0.03 * S(t, 1))), (Y, -sx * 0.5)]
+            r['wingTip' + s] = [(Z, -sx * 0.5), (Y, -sx * 0.6)]
+        return r
+
+    def idle(t):
+        r = rest_wings(t)
+        r.update({'neck': [(Y, 0.4 * S(t, 0.5)), (X, 0.1)], 'head': (X, 0.15 * S(t, 1)), '@lift': 0.0})
+        return r
+
+    def walk(t):
+        r = rest_wings(t)
+        for s, p in (('L', 0.0), ('R', 0.5)):
+            r['thigh' + s] = (X, -0.4 * S(t, 1, p))
+            r['foot' + s] = (X, 0.5 * max(0.0, S(t, 1, p + 0.25)))
+        r['hips'] = (Z, 0.08 * S(t, 1))
+        return r
+
+    def fly(t):
+        r = flap(t, 0.55, 1)
+        for s in 'LR':
+            r['thigh' + s] = (X, 0.9)
+        r['@lift'] = 0.15 * S(t, 1, 0.25)
+        return r
+
+    def strike(t):
+        k = math.sin(min(1.0, t * 1.6) * math.pi)
+        r = flap(t, 0.3, 1)
+        for s in 'LR':
+            r['thigh' + s] = (X, -0.9 * k)
+            r['foot' + s] = (X, -0.4 * k)
+        r['neck'] = (X, 0.4 * k)
+        return r
+    build_creature('kondor', joints, e, col, {'stehen': (60, idle), 'gehen': (24, walk), 'rennen': (26, fly), 'fliegen': (26, fly), 'angriff': (20, strike)}, out)
+
+
+def cylinder_disc(r, h, seg):
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r, radius2=r, depth=h)
+    return bm
+
+
+def jaguargeist(out):
+    """Jaguargeist (nach Erzählungen von Jaguar-Kriegern): Raubkatze aus Obsidian, Rosetten aus Gold, die
+    Augen und einige Flecken glimmen türkis in der Nacht."""
+    J = Joint
+    joints = [
+        J('hips', None, (0, 0.85, -0.6), (0.26, 0.3)),
+        J('chest', 'hips', (0, 0.9, 0.35), (0.3, 0.34)),
+        J('neck', 'chest', (0, 1.05, 0.72), (0.2, 0.21)),
+        J('head', 'neck', (0, 1.12, 0.95), (0.21, 0.19)),
+        J('snout', 'head', (0, 1.03, 1.2), (0.12, 0.1)),
+        J('tail', 'hips', (0, 0.92, -1.0), 0.075),
+        J('tail2', 'tail', (0, 0.72, -1.55), 0.055),
+        J('tail3', 'tail2', (0, 0.82, -2.05), 0.035),
+    ]
+    for s, sx in (('L', 1), ('R', -1)):
+        joints += [
+            J('upFront' + s, 'chest', (0.2 * sx, 0.68, 0.42), 0.15),
+            J('lowFront' + s, 'upFront' + s, (0.21 * sx, 0.34, 0.46), 0.085),
+            J('footFront' + s, 'lowFront' + s, (0.21 * sx, 0.05, 0.52), 0.09),
+            J('upBack' + s, 'hips', (0.2 * sx, 0.7, -0.62), 0.18),
+            J('lowBack' + s, 'upBack' + s, (0.21 * sx, 0.37, -0.78), 0.085),
+            J('footBack' + s, 'lowBack' + s, (0.21 * sx, 0.05, -0.64), 0.09),
+        ]
+
+    def col(p, n):
+        c = mix(hexcol(0x1c1c26), hexcol(0x343448), 0.5 + 0.5 * noise.noise(p * 3))
+        # Rosetten: Ringe aus Gold
+        r = noise.noise(Vector((p.x * 7, p.y * 7, p.z * 7)))
+        if 0.18 < r < 0.32:
+            c = mix(c, hexcol(0xc89a3a), 0.85)
+        if n.y < -0.5:
+            c = mix(c, hexcol(0x5a5a6a), 0.4)
+        if p.y < 0.1:
+            c = hexcol(0x101016)
+        return c
+    e = [
+        (_at(cone(0.08, 0.02, 0.16, 6), (0.15, 1.3, 0.9), (-0.25, 0, -0.3)), hexcol(0x1c1c26), 'head'),
+        (_at(cone(0.08, 0.02, 0.16, 6), (-0.15, 1.3, 0.9), (-0.25, 0, 0.3)), hexcol(0x1c1c26), 'head'),
+        (_at(ico(0.04, 2), (0, 1.06, 1.28)), hexcol(0x08080c), 'snout'),
+    ]
+    for sx in (1, -1):
+        e.append((_at(cone(0.022, 0.0, 0.11, 4), (0.06 * sx, 0.98, 1.22), (math.pi, 0, 0)), hexcol(0xeae4d0), 'snout'))
+    # Kopfschmuck: Federn wie ein Kriegerhelm, Jadeband
+    for i in range(7):
+        a = (i - 3) * 0.22
+        e.append((feather((math.sin(a) * 0.1, 1.28, 0.88), (math.sin(a) * 0.5, 1.0, -0.6), 0.45, 0.05),
+                  lambda p, n: mix(hexcol(0x1fa070), hexcol(0xe0b040), max(0.0, min(1.0, (p.y - 1.3) * 3))), 'head'))
+    glowing = [(_at(ico(0.04, 2), (0.12 * sx, 1.18, 1.1)), hexcol(0x50f0e0), 'head') for sx in (1, -1)]
+    rnd = random.Random(12)
+    for i in range(12):
+        z = rnd.uniform(-0.8, 0.6)
+        sx = rnd.choice([1, -1])
+        y = rnd.uniform(0.8, 1.05)
+        glowing.append((_at(ico(0.04, 1), (sx * 0.27, y, z), scale=(0.35, 1, 1)), hexcol(0x3ad8c8), ''))
+    glow = {'eyes': (glowing, 0x50f0e0, 3.0)}
+    walk = quad_legs('upFrontL', 'upFrontR', 'upBackL', 'upBackR', {'upFrontL': 'lowFrontL', 'upFrontR': 'lowFrontR', 'upBackL': 'lowBackL', 'upBackR': 'lowBackR'})
+    anims = quad_anims(walk, 'head', 'neck', 'tail', jaw_attack='swipe')
+    build_creature('jaguargeist', joints, e, col, anims, out, emissive_parts=glow)
+
+
+def ahuizotl(out):
+    """Wasserwesen aus der aztekischen Sage: otterartig, nasses Fell mit Stacheln, am Schwanzende eine Hand."""
+    J = Joint
+    joints = [
+        J('hips', None, (0, 0.5, -0.35), (0.18, 0.2)),
+        J('chest', 'hips', (0, 0.52, 0.2), (0.2, 0.22)),
+        J('neck', 'chest', (0, 0.62, 0.45), 0.13),
+        J('head', 'neck', (0, 0.68, 0.62), (0.15, 0.13)),
+        J('snout', 'head', (0, 0.62, 0.8), (0.075, 0.065)),
+        J('tail', 'hips', (0, 0.55, -0.65), 0.075),
+        J('tail2', 'tail', (0, 0.75, -1.0), 0.055),
+        J('tail3', 'tail2', (0, 1.0, -1.12), 0.045),
+        J('tailHand', 'tail3', (0, 1.06, -1.1), 0.03, skin=False),
+    ]
+    for s, sx in (('L', 1), ('R', -1)):
+        joints += [
+            J('upFront' + s, 'chest', (0.13 * sx, 0.38, 0.25), 0.08),
+            J('lowFront' + s, 'upFront' + s, (0.14 * sx, 0.2, 0.28), 0.05),
+            J('footFront' + s, 'lowFront' + s, (0.14 * sx, 0.03, 0.33), 0.055),
+            J('upBack' + s, 'hips', (0.13 * sx, 0.38, -0.4), 0.1),
+            J('lowBack' + s, 'upBack' + s, (0.14 * sx, 0.2, -0.48), 0.05),
+            J('footBack' + s, 'lowBack' + s, (0.14 * sx, 0.03, -0.4), 0.055),
+        ]
+    base = fur(0x233848, 0x6a8090, 0x101c26, seed=14)
+
+    def col(p, n):
+        c = base(p, n)
+        c = mix(c, hexcol(0x2a8a8a), max(0.0, n.y) * 0.25)  # nasser Glanz
+        return c
+    e = []
+    rnd = random.Random(15)
+    for i in range(22):
+        z = rnd.uniform(-0.6, 0.5)
+        x = rnd.uniform(-0.1, 0.1)
+        bone = 'chest' if z > 0.0 else 'hips'
+        e.append((_at(cone(0.025, 0.0, 0.16, 4), (x, 0.7 - abs(x), z), (-0.6, 0, x * 3)), hexcol(0x0e161e), bone))
+    # Hand am Schwanzende: Handfläche und fünf Finger
+    hand = Vector((0, 1.06, -1.1))
+    e.append((_at(uvsphere(0.09, 8, 6), tuple(hand), scale=(1.1, 0.55, 1.2)), hexcol(0x3a4a50), 'tailHand'))
+    for k in range(5):
+        a = (k - 2) * 0.35
+        tip = hand + Vector((math.sin(a) * 0.18, 0.03, math.cos(a) * 0.2 + 0.03))
+        e.append((tube([V(*hand), V(*(hand.lerp(tip, 0.6) + Vector((0, 0.05, 0)))), V(*tip)], [0.028, 0.022, 0.014], 4), hexcol(0x3a4a50), 'tailHand'))
+    e.append((_at(cone(0.04, 0.01, 0.1, 5), (0.1, 0.8, 0.58), (-0.3, 0, -0.4)), hexcol(0x182830), 'head'))
+    e.append((_at(cone(0.04, 0.01, 0.1, 5), (-0.1, 0.8, 0.58), (-0.3, 0, 0.4)), hexcol(0x182830), 'head'))
+    for sx in (1, -1):
+        e.append((_at(cone(0.015, 0.0, 0.06, 4), (0.035 * sx, 0.59, 0.81), (math.pi, 0, 0)), hexcol(0xeae4d0), 'snout'))
+    glow = {'eyes': ([(_at(ico(0.03, 2), (0.08 * sx, 0.72, 0.74)), hexcol(0xffb040), 'head') for sx in (1, -1)], 0xffb040, 3.0)}
+    walk = quad_legs('upFrontL', 'upFrontR', 'upBackL', 'upBackR', {'upFrontL': 'lowFrontL', 'upFrontR': 'lowFrontR', 'upBackL': 'lowBackL', 'upBackR': 'lowBackR'})
+    anims = quad_anims(walk, 'head', 'neck', 'tail')
+
+    def grab(t):
+        k = math.sin(min(1.0, t * 1.5) * math.pi)
+        return {'tail': (X, -0.5 * k), 'tail2': (X, -0.6 * k), 'tail3': (X, -0.5 * k), 'tailHand': (X, 0.6 * k), 'neck': (X, 0.3 * k), 'head': (X, 0.2 * k), '@lift': 0.04 * k}
+    anims['angriff'] = (18, grab)
+    base_idle = anims['stehen'][1]
+    anims['stehen'] = (48, lambda t: {**base_idle(t), 'tailHand': [(X, 0.3 * S(t, 1)), (Y, 0.4 * S(t, 0.5))], 'tail3': (Y, 0.2 * S(t, 0.5))})
+    build_creature('ahuizotl', joints, e, col, anims, out, emissive_parts=glow)
+
+
+def amaru(out):
+    """Amaru (nach Inka-Erzählungen): riesige Bergschlange mit Pumakopf, Steinschuppen und einem Federkamm."""
+    J = Joint
+    y0 = 0.62
+    chain = [('hips', None, 0.0, 0.62), ('chest', 'hips', 1.4, 0.6), ('neck', 'chest', 2.6, 0.46), ('head', 'neck', 3.5, 0.48),
+             ('snout', 'head', 4.15, 0.26), ('tail', 'hips', -1.5, 0.58), ('tail2', 'tail', -3.0, 0.48), ('tail3', 'tail2', -4.5, 0.36),
+             ('tail4', 'tail3', -5.9, 0.22), ('tail5', 'tail4', -7.1, 0.06)]
+    joints = []
+    for name, parent, z, r in chain:
+        y = y0 + (0.5 if name == 'neck' else 0.75 if name == 'head' else 0.62 if name == 'snout' else 0.0) - (0.05 * max(0.0, -z))
+        joints.append(J(name, parent, (0, max(r * 0.95, y), z), (r, r * 0.9)))
+    joints.append(J('jaw', 'head', (0, 1.05, 4.05), 0.02, skin=False))
+
+    def col(p, n):
+        cell = abs(noise.noise(Vector((p.x * 3, p.y * 3, p.z * 3))))
+        c = mix(hexcol(0x6e6a62), hexcol(0x8a7a58), 0.5 + 0.5 * noise.noise(p * 1.5))
+        if cell < 0.05:
+            c = hexcol(0x2a2622)  # Fugen zwischen Steinschuppen
+        if n.y < -0.4:
+            c = mix(c, hexcol(0xc8a860), 0.6)
+        # Zickzackband wie auf Webmustern der Anden
+        zz = abs(((p.z * 0.9) % 2.0) - 1.0)
+        if abs(n.x) > 0.6 and abs(p.y - (0.75 + zz * 0.35)) < 0.07:
+            c = hexcol(0xb0402a)
+        return c
+    e = []
+    hy, hz = y0 + 0.75, 3.5
+    e += [(_at(cone(0.14, 0.02, 0.32, 6), (0.32 * sx, hy + 0.42, hz - 0.1), (-0.3, 0, -0.35 * sx)), hexcol(0x5a564e), 'head') for sx in (1, -1)]
+    e += teeth_row(0.2, hy - 0.25, hz + 0.3, hz + 0.75, 5, 0.16, 'head')
+    e.append((_at(displace(uvsphere(0.25, 10, 8), 0.02, 5), (0, hy - 0.32, hz + 0.45), scale=(1.1, 0.45, 1.6)), hexcol(0x8a7a58), 'jaw'))
+    for i in range(16):
+        z = 3.2 - i * 0.62
+        bone = 'head' if z > 3.0 else 'neck' if z > 2.0 else 'chest' if z > 0.7 else 'hips' if z > -0.75 else 'tail' if z > -2.2 else 'tail2' if z > -3.7 else 'tail3'
+        e.append((feather((0, 1.2 - max(0.0, -z) * 0.06 + (0.4 if z > 2.0 else 0), z), (0, 1.0, -0.8), 0.7 - i * 0.025, 0.09),
+                  lambda p, n: mix(hexcol(0xb0402a), hexcol(0xe0b040), max(0.0, min(1.0, (p.y - 1.2) * 1.4))), bone))
+    glow = {'eyes': ([(_at(ico(0.08, 2), (0.28 * sx, hy + 0.15, hz + 0.25)), hexcol(0xffd040), 'head') for sx in (1, -1)], 0xffd040, 3.0)}
+    tail_chain = ['neck', 'chest', 'hips', 'tail', 'tail2', 'tail3', 'tail4', 'tail5']
+
+    def wave(t, amp, k=1.0):
+        return {b: (Y, amp * S(t, k, -i * 0.13)) for i, b in enumerate(tail_chain)}
+
+    def idle(t):
+        r = wave(t, 0.06, 0.5)
+        r.update({'head': [(Y, 0.25 * S(t, 0.5)), (X, -0.08)], 'jaw': (X, -0.1 * max(0.0, S(t, 1)) ** 3)})
+        return r
+
+    def strike(t):
+        k = math.sin(min(1.0, t * 1.4) * math.pi)
+        return {'neck': (X, -0.35 + 0.8 * k), 'head': (X, 0.3 * k), 'jaw': (X, -0.7 * k), 'chest': (X, -0.15 * k)}
+    build_creature('amaru', joints, e, col, {'stehen': (72, idle), 'gehen': (36, lambda t: wave(t, 0.22)), 'rennen': (22, lambda t: wave(t, 0.3)), 'angriff': (24, strike)}, out, emissive_parts=glow)
+
+
 def static_export(name, parts, out, rough=0.88):
     reset()
     mat = vc_material(name, rough)
@@ -1434,6 +1848,11 @@ def main():
         'triceratops': lambda: triceratops(out),
         'stegosaurus': lambda: stegosaurus(out),
         'brachiosaurus': lambda: brachiosaurus(out),
+        'federschlange': lambda: federschlange(out),
+        'kondor': lambda: kondor(out),
+        'jaguargeist': lambda: jaguargeist(out),
+        'ahuizotl': lambda: ahuizotl(out),
+        'amaru': lambda: amaru(out),
         'baum': lambda: static_export('baum', tree(1), out),
         'baum2': lambda: static_export('baum2', tree(5, 4.2), out),
         'tanne': lambda: static_export('tanne', pine(3), out),

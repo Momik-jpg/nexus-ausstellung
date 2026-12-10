@@ -6,7 +6,8 @@ export type ItemId =
   | 'lagerfeuer' | 'werkbank' | 'schmelzofen' | 'truhe' | 'schlafmatte'
   | 'fundament' | 'wand' | 'tuerrahmen' | 'decke' | 'zaun' | 'koeder'
   | 'knueppel' | 'daemmerbeere' | 'sattel_bock' | 'sattel_glut' | 'blasrohr' | 'daemmerpfeil'
-  | 'sattel_raptor' | 'sattel_rex' | 'sattel_para' | 'sattel_trike' | 'sattel_stego' | 'sattel_brachio';
+  | 'sattel_raptor' | 'sattel_rex' | 'sattel_para' | 'sattel_trike' | 'sattel_stego' | 'sattel_brachio'
+  | 'sattel_feder' | 'sattel_kondor' | 'sattel_jaguar';
 
 /** blasrohr: Fernwaffe, verschiesst Dämmerpfeile (betäubt auf Distanz) */
 export type ToolKind = 'axt' | 'hacke' | 'waffe' | 'knueppel' | 'blasrohr';
@@ -66,7 +67,10 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   sattel_trike: { name: 'Triceratops-Sattel', stack: 1, weight: 14 },
   sattel_stego: { name: 'Stegosaurus-Sattel', stack: 1, weight: 15 },
   sattel_rex: { name: 'T.-rex-Sattel', stack: 1, weight: 22 },
-  sattel_brachio: { name: 'Brachiosaurus-Plattform', stack: 1, weight: 30 }
+  sattel_brachio: { name: 'Brachiosaurus-Plattform', stack: 1, weight: 30 },
+  sattel_feder: { name: 'Federschlangen-Sattel', stack: 1, weight: 9 },
+  sattel_kondor: { name: 'Kondor-Sattel', stack: 1, weight: 8 },
+  sattel_jaguar: { name: 'Jaguar-Sattel', stack: 1, weight: 7 }
 };
 
 /** Gerät, in dessen Nähe (4 m) ein Rezept gefertigt werden muss */
@@ -108,6 +112,9 @@ export const RECIPES: Recipe[] = [
   { out: 'sattel_stego', count: 1, needs: { fell: 25, faser: 30, holz: 15, harz: 6 }, station: 'werkbank', time: 4 },
   { out: 'sattel_rex', count: 1, needs: { fell: 40, metall: 12, harz: 10, faser: 40 }, station: 'werkbank', time: 5 },
   { out: 'sattel_brachio', count: 1, needs: { fell: 60, metall: 20, holz: 60, harz: 15, faser: 50 }, station: 'werkbank', time: 6 },
+  { out: 'sattel_feder', count: 1, needs: { fell: 20, faser: 30, harz: 6, metall: 4 }, station: 'werkbank', time: 4 },
+  { out: 'sattel_kondor', count: 1, needs: { fell: 16, faser: 25, harz: 4, metall: 3 }, station: 'werkbank', time: 4 },
+  { out: 'sattel_jaguar', count: 1, needs: { fell: 14, faser: 20, holz: 8, harz: 2 }, station: 'werkbank', time: 3 },
   { out: 'braten', count: 1, needs: { fleisch: 1, holz: 1 }, station: 'lagerfeuer', time: 3 },
   { out: 'metall', count: 1, needs: { erz: 2, holz: 1 }, station: 'schmelzofen', time: 3 },
   { out: 'metallaxt', count: 1, needs: { metall: 6, holz: 4, harz: 2 }, station: 'werkbank', time: 3 },

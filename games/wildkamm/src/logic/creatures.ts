@@ -4,7 +4,9 @@ import type { ItemId } from './items.ts';
 
 export type SpeciesId = 'moosbock' | 'stelzhuhn' | 'grathund' | 'panzerschnecke' | 'glutmaehne'
   // Echte Dinosaurier, nach Fossilbefunden in eigenem Stil gestaltet
-  | 'raptor' | 'trex' | 'parasaurolophus' | 'triceratops' | 'stegosaurus' | 'brachiosaurus';
+  | 'raptor' | 'trex' | 'parasaurolophus' | 'triceratops' | 'stegosaurus' | 'brachiosaurus'
+  // Wesen nach Sagen der Azteken und Inka, frei gestaltet
+  | 'federschlange' | 'kondor' | 'jaguargeist' | 'ahuizotl' | 'amaru';
 
 /** passiv: füttern, solange das Tier wach und ruhig ist; betaeuben: erst bewusstlos schlagen, dann füttern */
 export type TameMethod = 'passiv' | 'betaeuben';
@@ -31,6 +33,10 @@ export interface Species {
   saddle?: ItemId;
   /** Feueratem und Unempfindlichkeit gegen Brand */
   fire?: boolean;
+  /** Fliegt: schwebt über dem Boden, gerittene steigen mit Leertaste und sinken mit Strg */
+  flyer?: boolean;
+  /** Geht ins Wasser (Ahuizotl) */
+  swims?: boolean;
 }
 
 export const SPECIES: Record<SpeciesId, Species> = {
@@ -44,6 +50,11 @@ export const SPECIES: Record<SpeciesId, Species> = {
   parasaurolophus: { name: 'Parasaurolophus', temper: 'passiv', health: 320, speed: 7.4, damage: 0, torpor: 220, tameMethod: 'betaeuben', tameFood: 'koeder', tameFeeds: 6, loot: { fleisch: 8, fell: 6 }, size: 2.0, color: 0x5f7a3a, nocturnal: false, saddle: 'sattel_para' },
   triceratops: { name: 'Triceratops', temper: 'neutral', health: 620, speed: 5.2, damage: 26, torpor: 360, tameMethod: 'betaeuben', tameFood: 'koeder', tameFeeds: 8, loot: { fleisch: 12, fell: 8 }, size: 2.2, color: 0x8a6a42, nocturnal: false, saddle: 'sattel_trike' },
   stegosaurus: { name: 'Stegosaurus', temper: 'neutral', health: 700, speed: 4.4, damage: 30, torpor: 420, tameMethod: 'betaeuben', tameFood: 'koeder', tameFeeds: 9, loot: { fleisch: 12, fell: 6, stein: 8 }, size: 2.0, color: 0x6a7452, nocturnal: false, saddle: 'sattel_stego' },
+  federschlange: { name: 'Federschlange', temper: 'neutral', health: 380, speed: 7.6, damage: 18, torpor: 260, tameMethod: 'betaeuben', tameFood: 'koeder', tameFeeds: 8, loot: { fleisch: 5, fell: 6, faser: 10 }, size: 1.6, color: 0x1fa070, nocturnal: false, saddle: 'sattel_feder', flyer: true },
+  kondor: { name: 'Riesenkondor', temper: 'jaeger', health: 260, speed: 8.6, damage: 15, torpor: 190, tameMethod: 'betaeuben', tameFood: 'braten', tameFeeds: 7, loot: { fleisch: 6, fell: 4 }, size: 1.4, color: 0x16161a, nocturnal: false, saddle: 'sattel_kondor', flyer: true },
+  jaguargeist: { name: 'Jaguargeist', temper: 'jaeger', health: 210, speed: 8.8, damage: 17, torpor: 140, tameMethod: 'betaeuben', tameFood: 'braten', tameFeeds: 6, loot: { fleisch: 4, fell: 7 }, size: 1.15, color: 0x1c1c26, nocturnal: true, saddle: 'sattel_jaguar' },
+  ahuizotl: { name: 'Ahuizotl', temper: 'jaeger', health: 90, speed: 7.8, damage: 9, torpor: 60, tameMethod: 'betaeuben', tameFood: 'braten', tameFeeds: 3, loot: { fleisch: 2, fell: 3 }, size: 0.8, color: 0x233848, nocturnal: false, swims: true },
+  amaru: { name: 'Amaru', temper: 'neutral', health: 1800, speed: 4.6, damage: 48, torpor: 1100, tameMethod: 'betaeuben', tameFood: 'koeder', tameFeeds: 16, loot: { fleisch: 20, fell: 10, stein: 30, erz: 12 }, size: 2.2, color: 0x6e6a62, nocturnal: false },
   brachiosaurus: { name: 'Brachiosaurus', temper: 'neutral', health: 2600, speed: 4.2, damage: 55, torpor: 1500, tameMethod: 'betaeuben', tameFood: 'koeder', tameFeeds: 20, loot: { fleisch: 40, fell: 20 }, size: 4.0, color: 0x6f7f88, nocturnal: false, saddle: 'sattel_brachio' }
 };
 
@@ -81,6 +92,8 @@ export interface CreatureState {
   burn: number;
   /** Abklingzeit des Feueratems */
   breathCd: number;
+  /** Flughöhe über Boden oder Wasser (nur fliegende Arten) */
+  alt?: number;
 }
 
 /** Werte einer Kreatur auf ihrer Stufe */
