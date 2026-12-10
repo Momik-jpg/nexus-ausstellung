@@ -1,7 +1,9 @@
 // Inselgelände: Höhe, Biom und Verteilung der Rohstoffe. Reine Logik ohne Three.js, damit sie testbar bleibt.
 import { fbm, rng } from './rng.ts';
 
-export const WORLD_SIZE = 1280; // Kantenlänge der Insel in Metern
+export const WORLD_SIZE = 2560; // Kantenlänge der Welt in Metern (Hauptinsel rund 2 km breit)
+/** Flächenfaktor gegenüber der ersten, kleineren Insel (1280 m): mehr Rohstoffe, Plätze und Pflanzen */
+export const AREA_SCALE = (WORLD_SIZE / 1280) ** 2;
 export const WATER_LEVEL = 0;
 export const MAX_HEIGHT = 60;
 
@@ -13,14 +15,39 @@ function rawHeight(x: number, z: number, seed: number): number {
   // Radialer Abfall zum Meer, leicht verbeult, damit die Küste nicht kreisrund ist
   const d = Math.hypot(x, z) / half;
   const wobble = (fbm(x * 0.006 + 40, z * 0.006 - 13, seed + 7, 3) - 0.5) * 0.3;
-  const mask = 1 - smoothstep(0.4, 0.95, d + wobble);
+  let mask = 1 - smoothstep(0.4, 0.86, d + wobble);
+  // Nebeninseln vor der Küste: kleine Hügel mit eigenem Strand
+  for (const isl of islets(seed)) {
+    const di = Math.hypot(x - isl.x, z - isl.z) / isl.r;
+    if (di < 1.3) mask = Math.max(mask, (1 - smoothstep(0.35, 1.05, di + wobble * 0.6)) * isl.h);
+  }
   // Hügeliges Tiefland mit Wiesen und Wald
   const lowland = 2 + fbm(x * 0.012, z * 0.012, seed, 5) * 11;
   // Grat: ein schroffer Höhenzug quer über das Innere der Insel, wie eine kleine Andenkette
   const r = 1 - Math.abs(fbm(x * 0.005 + 9, z * 0.005 + 3, seed + 31, 4) * 2 - 1);
   const jag = 1 + (fbm(x * 0.03, z * 0.03, seed + 77, 3) - 0.5) * 0.5 * r;
-  const mountain = Math.pow(r, 4) * MAX_HEIGHT * jag * (1 - smoothstep(0.15, 0.7, d + wobble));
+  // Gebirge nur in einzelnen Ketten (grossräumiges Rauschen), dazwischen weites Tiefland mit Wald und Wiesen
+  const ranges = smoothstep(0.42, 0.62, fbm(x * 0.0016 - 21, z * 0.0016 + 57, seed + 13, 3));
+  const mountain = Math.pow(r, 4) * MAX_HEIGHT * jag * ranges * (1 - smoothstep(0.2, 0.72, d + wobble));
   return -16 + (lowland + mountain + 16) * mask;
+}
+
+const isletCache = new Map<number, { x: number; z: number; r: number; h: number }[]>();
+
+/** Vier bis sechs Nebeninseln im Meer rund um die Hauptinsel */
+export function islets(seed: number): { x: number; z: number; r: number; h: number }[] {
+  const hit = isletCache.get(seed);
+  if (hit) return hit;
+  const r = rng(seed ^ 0x15e7);
+  const n = 4 + Math.floor(r() * 3);
+  const out: { x: number; z: number; r: number; h: number }[] = [];
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2 + r() * 0.8;
+    const d = WORLD_SIZE / 2 * (0.84 + r() * 0.06);
+    out.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, r: 70 + r() * 90, h: 0.95 + r() * 0.05 });
+  }
+  isletCache.set(seed, out);
+  return out;
 }
 
 /** Stufenhöhe der Anbauterrassen: ein Block, damit man jede Stufe hinaufsteigen kann */
@@ -53,7 +80,10 @@ export function sites(seed: number): Site[] {
   if (hit) return hit;
   const r = rng(seed ^ 0x7e3a1e);
   const out: Site[] = [];
-  const want: Site['kind'][] = ['pyramide', 'pyramide', 'pyramide', 'ruine', 'ruine', 'ruine', 'ruine', 'ruine'];
+  // Auf der grossen Insel mehr Plätze: Pyramiden und Ruinen im Verhältnis zur Fläche
+  const want: Site['kind'][] = [];
+  for (let k = 0; k < Math.round(3 * AREA_SCALE * 0.75); k++) want.push('pyramide');
+  for (let k = 0; k < Math.round(5 * AREA_SCALE * 0.75); k++) want.push('ruine');
   for (const kind of want) {
     for (let t = 0; t < 400; t++) {
       const x = (r() * 2 - 1) * WORLD_SIZE * 0.36;
@@ -88,12 +118,61 @@ export function heightAt(x: number, z: number, seed: number): number {
   }
   // Tempelplätze einebnen, mit weichem Übergang
   for (const st of sites(seed)) {
+    if (Math.abs(x - st.x) > st.r + 14 || Math.abs(z - st.z) > st.r + 14) continue;
     const d = Math.hypot(x - st.x, z - st.z);
     if (d > st.r + 14) continue;
     const w = 1 - smoothstep(st.r, st.r + 14, d);
     h = h + (st.h - h) * w;
   }
   return h;
+}
+
+/**
+ * Höhen aller Säulen der Welt (Kantenlänge 1 m, Säulenmitten), schnell: das teure Rauschen läuft nur auf einem
+ * 2-m-Raster und wird dazwischen weich verbunden; Terrassenstufen und Tempelplätze kommen danach je Säule dazu,
+ * damit ihre Kanten scharf bleiben. Weicht von heightAt höchstens um wenige Zentimeter ab.
+ * `terrace` ist die Terrassenstärke je Säule (wie terraceAmount).
+ */
+export function heightField(seed: number, size = WORLD_SIZE): { h: Float32Array; terrace: Float32Array } {
+  const half = size / 2;
+  const G = 2;
+  const n = size / G + 2;
+  const rawG = new Float32Array(n * n);
+  const zoneG = new Float32Array(n * n);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const x = i * G - half, z = j * G - half;
+      rawG[j * n + i] = rawHeight(x, z, seed);
+      zoneG[j * n + i] = smoothstep(0.5, 0.62, fbm(x * 0.008 - 50, z * 0.008 + 20, seed + 91, 3));
+    }
+  const out = new Float32Array(size * size);
+  const terrace = new Float32Array(size * size);
+  const st = sites(seed);
+  for (let j = 0; j < size; j++) {
+    const gz = (j + 0.5) / G, j0 = Math.floor(gz), fz = gz - j0;
+    for (let i = 0; i < size; i++) {
+      const gx = (i + 0.5) / G, i0 = Math.floor(gx), fx = gx - i0;
+      const a = j0 * n + i0;
+      const lerp = (A: Float32Array) => (A[a] * (1 - fx) + A[a + 1] * fx) * (1 - fz) + (A[a + n] * (1 - fx) + A[a + n + 1] * fx) * fz;
+      let h = lerp(rawG);
+      const t = lerp(zoneG) * smoothstep(5, 8, h) * (1 - smoothstep(26, 32, h));
+      terrace[j * size + i] = t;
+      if (t > 0) {
+        const k = h / TERRACE_STEP;
+        const f = k - Math.floor(k);
+        h = h + ((Math.floor(k) + smoothstep(0.72, 1, f)) * TERRACE_STEP - h) * t;
+      }
+      const x = i + 0.5 - half, z = j + 0.5 - half;
+      for (const s of st) {
+        if (Math.abs(x - s.x) > s.r + 14 || Math.abs(z - s.z) > s.r + 14) continue;
+        const d = Math.hypot(x - s.x, z - s.z);
+        if (d > s.r + 14) continue;
+        h = h + (s.h - h) * (1 - smoothstep(s.r, s.r + 14, d));
+      }
+      out[j * size + i] = h;
+    }
+  }
+  return { h: out, terrace };
 }
 
 /** Steigung als Länge des Gradienten (0 = flach, 1 = 45°) */
@@ -137,7 +216,7 @@ const SPAWN: Record<Biome, Partial<Record<NodeKind, number>>> = {
 };
 
 /** Verteilt Rohstoffknoten per Zufallsraster mit Ausschluss zu dichter Nachbarn */
-export function generateNodes(seed: number, attempts = 36000): ResourceNode[] {
+export function generateNodes(seed: number, attempts = Math.round(36000 * AREA_SCALE)): ResourceNode[] {
   const r = rng(seed ^ 0x5eed);
   const nodes: ResourceNode[] = [];
   const cell = 6;

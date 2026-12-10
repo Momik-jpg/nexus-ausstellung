@@ -1,7 +1,7 @@
 // Die Insel als Three.js-Szene im Blockstil: Gelände aus Blocksäulen (1 m), Wasser, Himmel, Licht,
 // Bäume, Felsen und Pflanzen aus Blöcken, Pyramiden und Ruinen als Teil des Geländes.
 import * as THREE from 'three';
-import { heightAt, generateNodes, sites, terraceAmount, WORLD_SIZE, WATER_LEVEL, type ResourceNode, type NodeKind } from '../logic/terrain.ts';
+import { heightField, generateNodes, sites, AREA_SCALE, WORLD_SIZE, WATER_LEVEL, type ResourceNode, type NodeKind } from '../logic/terrain.ts';
 import { landmarkBoxes, landmarkColumns, landmarkSolids, type LandmarkBox } from '../logic/landmarks.ts';
 import { fbm, rng } from '../logic/rng.ts';
 import { sunElevation } from '../logic/survival.ts';
@@ -181,8 +181,9 @@ export class World {
   /** Höhe und Blockart jeder Säule aus dem Gelände, dann Pyramiden und Ruinen hineinsetzen */
   private fillColumns(): void {
     const raw = this.raw;
-    for (let j = 0; j < SIZE; j++)
-      for (let i = 0; i < SIZE; i++) raw[this.col(i, j)] = heightAt(i - HALF + 0.5, j - HALF + 0.5, this.seed);
+    // Schnelles Höhenfeld (2-m-Raster, weich verbunden) statt heightAt für jede der Millionen Säulen
+    const field = heightField(this.seed, SIZE);
+    raw.set(field.h);
     for (let j = 0; j < SIZE; j++)
       for (let i = 0; i < SIZE; i++) {
         const k = this.col(i, j);
@@ -199,7 +200,7 @@ export class World {
         else if (h < 1.6) b = 'sand';
         else if (h + (fbm(x * 0.1, z * 0.1, this.seed + 5, 2) - 0.5) * 6 > 37) b = 'schnee';
         else if (h > 22 || slope > 0.85) b = 'stein';
-        else if (terraceAmount(x, z, this.seed) > 0.6) b = 'feld';
+        else if (field.terrace[k] > 0.6) b = 'feld';
         else b = fbm(x * 0.015 + 100, z * 0.015, this.seed + 55, 3) > 0.52 ? 'gras2' : 'gras';
         this.kinds[k] = B[b];
       }
@@ -657,7 +658,7 @@ export class World {
   /** Gras, Blumen, Farne, Dschungelpflanzen und Mais: nur Schmuck, ohne Kollision */
   private buildDecor(): void {
     const r = rng(this.seed ^ 0xdec0);
-    const n = Math.round(36000 * this.decorDensity);
+    const n = Math.round(36000 * AREA_SCALE * this.decorDensity);
     const buckets = new Map<string, THREE.Matrix4[]>();
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();

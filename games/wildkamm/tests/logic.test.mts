@@ -1,7 +1,7 @@
 // Unit-Tests der Spiellogik (ohne Browser): node --experimental-strip-types tests/logic.test.mts
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { heightAt, generateNodes, findSpawn, biomeAt, WORLD_SIZE } from '../src/logic/terrain.ts';
+import { heightAt, heightField, islets, generateNodes, findSpawn, biomeAt, WORLD_SIZE } from '../src/logic/terrain.ts';
 import { Inventory } from '../src/logic/inventory.ts';
 import { ITEMS, RECIPES, harvestYield, type ItemId } from '../src/logic/items.ts';
 import { freshVitals, tickVitals, eat, isNight, clockLabel } from '../src/logic/survival.ts';
@@ -338,4 +338,23 @@ test('Herden: Flucht vor Raubtieren, Alarm und Verteidigung', () => {
   lone.tx = 0.5; lone.tz = 30;
   const i4 = think(lone, { px: 200, pz: 200, night: false, herd: { x: 30, z: 0, n: 3 } }, 0.001, () => 0.9);
   assert.ok(i4.dx > 0.9, 'zur Herde');
+});
+
+test('Grosse Insel: Höhenfeld passt zu heightAt, Nebeninseln liegen im Meer', () => {
+  const size = 512;
+  const field = heightField(77, size);
+  // Prüfen auf einem kleineren Ausschnitt-Raster: Abweichung fast überall nur Zentimeter
+  const half = size / 2;
+  let close = 0, n = 0;
+  for (let j = 3; j < size; j += 37)
+    for (let i = 5; i < size; i += 29) {
+      n++;
+      if (Math.abs(field.h[j * size + i] - heightAt(i + 0.5 - half, j + 0.5 - half, 77)) < 0.3) close++;
+    }
+  assert.ok(close / n > 0.97, `${close}/${n} nahe`);
+  assert.equal(WORLD_SIZE, 2560);
+  for (const isl of islets(77)) {
+    assert.ok(Math.hypot(isl.x, isl.z) > WORLD_SIZE * 0.4, 'vor der Küste');
+    assert.ok(heightAt(isl.x, isl.z, 77) > 0, 'Nebeninsel ragt aus dem Wasser');
+  }
 });
