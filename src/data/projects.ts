@@ -254,7 +254,7 @@ const ROOM_ALT: Record<string, string> = {
   cvp: 'Raum Armory: drei Sockel mit Voxel-Objekten (Klinge, Rüstung und ein Pokal als Bossbelohnung) vor einer hellen Wand',
   befund: 'Raum Version Vault: Eichenschubladen an der Rückwand, davor ein schwarzes Gestell und die Infotafel',
   umbra: 'Raum Shadow Theatre: drei schwarze Figuren (Baum, Mensch, Torbogen) werfen Schatten auf eine helle Wand, davor eine Lampe',
-  wildkamm: 'Raum Island Diorama: runder Sockel mit einem Inselmodell aus Wald, Wiesen und verschneitem Grat in blauem Wasser, davor eine kleine Hütte, an der Wand das Schild WILDKAMM, Insel 1337'
+  wildkamm: 'Raum Island Diorama: Inselmodell mit Wald und verschneitem Grat auf einem runden Sockel'
 };
 function roomMedia(id: string, room: string): Media[] {
   const alt = ROOM_ALT[id];

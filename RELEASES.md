@@ -11,7 +11,8 @@
 
 ### Geprüft
 
-- `npm run build`: Typen, Unit-Tests, Ladebudget (3D-Engine 242,6 von 262 KB gzip, Startseite 7,4 von 7,5 KB).
+- `npm run build`: Typen, Unit-Tests, Ladebudget (3D-Engine 242,6 von 262 KB gzip). Die Startseite liegt mit 7,49 von
+  7,5 KB gzip an der Grenze: Ein dreizehntes Projekt geht nur mit höherem Budget oder kleinerem HTML.
 - Browser-Tests Chromium in der Cloud (SwiftShader, keine Grafikkarte): 56 von 57 grün, ganze Führung grün.
   Rot: `befund.spec.ts` «langer Text: Tippen blockiert die Seite nicht» (222 bis 317 ms, Grenze 200 ms), schon auf
   `main` (c4ccf6f) in der Cloud rot. Vermutlich die Software-Grafik; auf einer Grafikkarte nicht nachgeprüft.
