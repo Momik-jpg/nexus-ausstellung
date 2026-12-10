@@ -279,8 +279,9 @@ function blob(_v: VoxBuilder, cx: number, cy: number, cz: number, rx: number, ry
 /** Stamm aus feinen Blöcken: runder Querschnitt (Stufen), verjüngt von r0 unten auf r1 oben, mit Brettwurzeln */
 function trunk(h: number, r0: number, r1: number, roots: number, r: () => number, ox = 0, oz = 0, rootLen = 1.4): void {
   const F = FINE;
-  for (let y = 0; y < h; y += F) {
-    const rr = r0 + (r1 - r0) * (y / h);
+  // Der Stamm reicht 2 m in den Boden, damit er an Hängen nirgends schwebt
+  for (let y = -2; y < h; y += F) {
+    const rr = r0 + (r1 - r0) * (Math.max(0, y) / h);
     const n = Math.ceil(rr / F);
     for (let i = -n; i <= n; i++)
       for (let k = -n; k <= n; k++) if ((i * F) ** 2 + (k * F) ** 2 <= rr * rr + 0.02) grid.set(ox + i * F, y, oz + k * F, 'log');
@@ -293,7 +294,7 @@ function trunk(h: number, r0: number, r1: number, roots: number, r: () => number
       const f = s / steps;
       const d = r0 * 0.6 + f * len;
       const top = (1 - f) * (0.9 + r0) + 0.1;
-      for (let y = 0; y < top; y += F) grid.set(ox + Math.round((Math.cos(a) * d) / F) * F, y, oz + Math.round((Math.sin(a) * d) / F) * F, 'log');
+      for (let y = -1; y < top; y += F) grid.set(ox + Math.round((Math.cos(a) * d) / F) * F, y, oz + Math.round((Math.sin(a) * d) / F) * F, 'log');
     }
   }
 }
@@ -384,8 +385,8 @@ function treeShape(v: VoxBuilder, kind: string, variant: number): void {
       const F = FINE;
       let x = 0;
       let z = 0;
-      for (let y = 0; y < H; y += F) {
-        const k = (y / H) ** 2 * 2.5;
+      for (let y = -2; y < H; y += F) {
+        const k = (Math.max(0, y) / H) ** 2 * 2.5;
         x = Math.round((Math.cos(lean) * k) / F) * F;
         z = Math.round((Math.sin(lean) * k) / F) * F;
         const ring = Math.round(y / F) % 3 === 0;
@@ -477,18 +478,18 @@ export function blockProp(kind: string): { geometry: THREE.BufferGeometry; mater
   }
   switch (kind) {
     case 'stein':
-      v.box(-1, 0, -1, 1, 1, 1, 'stein');
+      v.box(-1, -1.5, -1, 1, 1, 1, 'stein');
       v.box(-0.5, 1, -1, 0.5, 2, 0, 'stein');
       v.box(1, 0, -0.5, 1.5, 0.5, 0.5, 'stein');
       break;
     case 'erz':
-      v.box(-1, 0, -1, 0, 1, 1, 'erz');
-      v.box(0, 0, -1, 1, 1, 1, 'stein');
+      v.box(-1, -1.5, -1, 0, 1, 1, 'erz');
+      v.box(0, -1.5, -1, 1, 1, 1, 'stein');
       v.box(-1, 1, -1, 0, 2, 0, 'stein');
       v.box(0, 1, 0, 1, 2, 1, 'erz');
       break;
     case 'busch':
-      v.box(-0.45, 0, -0.45, 0.45, 0.9, 0.45, 'beeren');
+      v.box(-0.45, -0.6, -0.45, 0.45, 0.9, 0.45, 'beeren');
       break;
     case 'faser':
       v.cross('p_faser', 1, 1);
@@ -529,21 +530,47 @@ export function blockStructure(kind: string): { geometry: THREE.BufferGeometry; 
   const v = new VoxBuilder();
   const PL = { top: 'planke', side: 'planke' };
   switch (kind) {
-    case 'fundament':
-      v.box(-2, -0.25, -2, 2, 0.25, 2, { top: 'planke', side: 'inka', bottom: 'inka' });
+    case 'fundament': {
+      // Steinsockel aus versetzten Quadern mit Fugen, Holzbelag oben in Dielen
+      v.box(-2, -0.25, -2, 2, 0.12, 2, { top: 'inka', side: 'inka', bottom: 'inka' });
+      for (let k = 0; k < 16; k++) {
+        const z0 = -2 + k * 0.25;
+        v.box(-2, 0.12, z0 + 0.01, 2, 0.25, z0 + 0.24, { top: 'planke', side: 'holz_oben' });
+      }
+      // Eckpfeiler reichen in den Boden, damit das Fundament am Hang nicht schwebt
+      for (const [x, z] of [[-1.85, -1.85], [1.85, -1.85], [-1.85, 1.85], [1.85, 1.85]]) v.box(x - 0.2, -2.5, z - 0.2, x + 0.2, 0.26, z + 0.2, 'stein');
+      v.box(-1.9, -1.2, -1.9, 1.9, -0.25, 1.9, 'inka');
       break;
-    case 'wand':
-      v.box(-2, -1.6, -0.15, 2, 1.6, 0.15, PL);
+    }
+    case 'wand': {
+      // Bretterwand: senkrechte Bretter (0,25 m) leicht versetzt, Rahmen aus Balken, Querriegel und Holznägel
+      for (let k = 0; k < 16; k++) {
+        const x0 = -2 + k * 0.25;
+        const d = k % 3 === 1 ? 0.02 : 0;
+        v.box(x0 + 0.01, -1.6, -0.13 + d, x0 + 0.24, 1.6 - (k % 4 === 2 ? 0.04 : 0), 0.13 - d, PL);
+      }
       for (const y of [-1.2, 1.0]) v.box(-2, y, -0.2, 2, y + 0.2, 0.2, LOG);
+      for (const x of [-2, 1.8]) v.box(x, -1.6, -0.18, x + 0.2, 1.6, 0.18, LOG);
+      for (const y of [-1.1, 1.1]) for (let k = 0; k < 8; k++) for (const z of [-0.21, 0.17]) v.box(-1.8 + k * 0.5, y, z, -1.74 + k * 0.5, y + 0.06, z + 0.04, 'erz');
       break;
-    case 'tuerrahmen':
-      v.box(-2, -1.6, -0.15, -0.7, 1.6, 0.15, PL);
-      v.box(0.7, -1.6, -0.15, 2, 1.6, 0.15, PL);
-      v.box(-0.7, 0.7, -0.15, 0.7, 1.6, 0.15, PL);
-      v.box(-0.8, 0.6, -0.2, 0.8, 0.75, 0.2, LOG);
+    }
+    case 'tuerrahmen': {
+      for (let k = 0; k < 16; k++) {
+        const x0 = -2 + k * 0.25;
+        if (x0 >= -0.75 && x0 < 0.7) v.box(x0 + 0.01, 0.75, -0.13, x0 + 0.24, 1.6, 0.13, PL);
+        else v.box(x0 + 0.01, -1.6, -0.13 + (k % 3 === 1 ? 0.02 : 0), x0 + 0.24, 1.6, 0.13 - (k % 3 === 1 ? 0.02 : 0), PL);
+      }
+      // Türpfosten, Sturz mit Kerbmuster, Schwelle
+      for (const x of [-0.95, 0.7]) v.box(x, -1.6, -0.2, x + 0.25, 0.85, 0.2, LOG);
+      v.box(-1.0, 0.6, -0.22, 1.0, 0.85, 0.22, LOG);
+      for (let k = 0; k < 7; k++) v.box(-0.85 + k * 0.25, 0.66, 0.22, -0.75 + k * 0.25, 0.79, 0.25, 'holz_oben');
+      v.box(-0.75, -1.6, -0.2, 0.75, -1.5, 0.2, 'stein');
+      for (const x of [-2, 1.8]) v.box(x, -1.6, -0.18, x + 0.2, 1.6, 0.18, LOG);
       break;
+    }
     case 'decke':
-      v.box(-2, -0.1, -2, 2, 0.1, 2, PL);
+      for (let k = 0; k < 16; k++) v.box(-2, -0.1, -2 + k * 0.25 + 0.01, 2, 0.1, -2 + k * 0.25 + 0.24, PL);
+      for (const x of [-1.9, -0.1, 1.7]) v.box(x, -0.22, -2, x + 0.2, -0.1, 2, LOG);
       break;
     case 'fenster': {
       // Wand mit zwei Fenstern: Brüstung, Sturz, Pfosten und Fensterkreuz aus dünnen Balken
@@ -590,35 +617,63 @@ export function blockStructure(kind: string): { geometry: THREE.BufferGeometry; 
       break;
     }
     case 'zaun':
-      for (let i = 0; i < 7; i++) {
-        const x = -2 + 0.3 + i * 0.57;
-        v.box(x - 0.14, -1.2, -0.14, x + 0.14, 0.9 + (i % 2) * 0.2, 0.14, LOG);
+      // Palisade: angespitzte Pfähle, zwei Querlatten, Bindungen aus Fasern
+      for (let i = 0; i < 9; i++) {
+        const x = -2 + 0.22 + i * 0.445;
+        const top = 0.9 + (i % 3) * 0.12;
+        v.box(x - 0.13, -1.2, -0.13, x + 0.13, top, 0.13, LOG);
+        v.box(x - 0.07, top, -0.07, x + 0.07, top + 0.14, 0.07, 'holz_oben');
+        v.box(x - 0.14, 0.27, -0.14, x + 0.14, 0.33, 0.14, 'sand');
       }
-      v.box(-2, 0.2, -0.08, 2, 0.35, 0.08, LOG);
+      for (const y of [0.2, -0.6]) v.box(-2, y, 0.13, 2, y + 0.14, 0.21, PL);
       break;
     case 'lagerfeuer':
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        v.centered(Math.cos(a) * 0.65, 0.12, Math.sin(a) * 0.65, 0.14, 0.12, 0.14, 'stein');
+      // Steinkreis aus unterschiedlich grossen Steinen, Holzscheite als Zelt, Glutbett
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const sz = 0.1 + (i % 3) * 0.03;
+        v.centered(Math.cos(a) * 0.68, sz, Math.sin(a) * 0.68, sz + 0.02, sz, sz, i % 4 ? 'stein' : 'kies');
       }
-      v.box(-0.5, 0.05, -0.1, 0.5, 0.25, 0.1, LOG);
-      v.box(-0.1, 0.25, -0.5, 0.1, 0.45, 0.5, LOG);
+      v.box(-0.45, 0, -0.45, 0.45, 0.06, 0.45, 'kies');
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        for (let t = 0; t < 4; t++) {
+          const rr = 0.42 - t * 0.11;
+          v.centered(Math.cos(a) * rr, 0.1 + t * 0.12, Math.sin(a) * rr, 0.06, 0.06, 0.06, t % 2 ? 'rinde' : 'holz_oben');
+        }
+      }
       break;
     case 'werkbank':
-      v.box(-0.9, 0.84, -0.45, 0.9, 0.98, 0.45, PL);
+      // Arbeitsplatte aus Bohlen, Beine mit Querstreben, Werkzeug und Steinblock darauf
+      for (let k = 0; k < 4; k++) v.box(-0.9, 0.84, -0.45 + k * 0.225 + 0.005, 0.9, 0.98, -0.45 + (k + 1) * 0.225 - 0.005, PL);
       for (const [x, z] of [[0.8, 0.35], [-0.8, 0.35], [0.8, -0.35], [-0.8, -0.35]]) v.centered(x, 0.42, z, 0.06, 0.42, 0.06, LOG);
+      for (const z of [0.35, -0.35]) v.box(-0.8, 0.22, z - 0.04, 0.8, 0.3, z + 0.04, LOG);
+      v.box(-0.86, 0.22, -0.35, -0.74, 0.3, 0.35, LOG);
       v.box(0.3, 0.98, -0.1, 0.7, 1.18, 0.1, 'stein');
       v.box(-0.5, 0.98, 0.05, -0.1, 1.02, 0.15, 'rinde');
+      v.box(-0.6, 0.98, -0.3, -0.56, 1.0, 0.0, 'erz');
+      v.box(-0.64, 0.98, -0.34, -0.52, 1.06, -0.26, 'stein');
+      v.box(-0.2, 0.98, -0.32, 0.1, 1.04, -0.12, 'holz_oben');
       break;
     case 'schmelzofen':
+      // Ofen aus Steinquadern mit Glutöffnung, Kamin in Stufen
       v.box(-0.7, 0, -0.7, 0.7, 1.3, 0.7, 'stein');
-      v.box(-0.3, 1.3, -0.3, 0.3, 2.3, 0.3, 'stein');
-      v.box(-0.3, 0.25, 0.7, 0.3, 0.75, 0.72, 'erz');
+      for (let y = 0; y < 5; y++) for (const sx of [1, -1]) v.box(sx * 0.7 - (sx > 0 ? 0 : 0.04), y * 0.26 + 0.05, -0.72, sx * 0.7 + (sx > 0 ? 0.04 : 0), y * 0.26 + 0.09, 0.72, 'kies');
+      v.box(-0.75, 1.25, -0.75, 0.75, 1.4, 0.75, 'inka');
+      v.box(-0.35, 1.4, -0.35, 0.35, 1.9, 0.35, 'stein');
+      v.box(-0.28, 1.9, -0.28, 0.28, 2.4, 0.28, 'stein');
+      v.box(-0.32, 2.4, -0.32, 0.32, 2.5, 0.32, 'inka');
+      v.box(-0.3, 0.2, 0.7, 0.3, 0.75, 0.72, 'erz');
+      v.box(-0.36, 0.75, 0.7, 0.36, 0.85, 0.76, 'inka');
       break;
     case 'truhe':
       v.box(-0.55, 0, -0.35, 0.55, 0.6, 0.35, PL);
       v.box(-0.57, 0.6, -0.37, 0.57, 0.75, 0.37, LOG);
+      // Beschläge an den Ecken, Bänder, Schloss
+      for (const x of [-0.5, 0.42]) v.box(x, 0, -0.37, x + 0.08, 0.77, 0.37, 'erz');
+      for (const x of [-0.57, 0.53]) for (const z of [-0.37, 0.33]) v.box(x, 0, z, x + 0.04, 0.6, z + 0.04, 'erz');
       v.box(-0.08, 0.45, 0.35, 0.08, 0.62, 0.39, 'erz');
+      v.box(-0.03, 0.49, 0.39, 0.03, 0.55, 0.4, 'stein');
       break;
     case 'schlafmatte':
       v.box(-0.5, 0, -1.05, 0.5, 0.12, 1.05, { top: 'feld', side: 'erde' });

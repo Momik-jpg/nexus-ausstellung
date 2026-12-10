@@ -234,8 +234,21 @@ export class World {
   /** Höhe einer feinen Säule in Vierteln: weich aus der Geländehöhe, Bauwerke behalten ihre ganzen Blöcke */
   private fineH(fi: number, fj: number): number {
     if (fi < 0 || fj < 0 || fi >= SIZE * FQ || fj >= SIZE * FQ) return FLOOR * FQ;
-    const k = (fj >> 2) * SIZE + (fi >> 2);
-    if (this.lm[k]) return this.tops[k] * FQ;
+    const ci = fi >> 2, cj = fj >> 2;
+    const k = cj * SIZE + ci;
+    if (this.lm[k]) {
+      const t = this.tops[k];
+      // Bauwerkstreppen: eine Säule, deren Nachbarn auf einer Achse einen Block höher und tiefer liegen,
+      // wird in vier feine Stufen zu 0,25 m geteilt
+      for (const [dx, dz] of [[1, 0], [0, 1]]) {
+        const lo = this.topAt(ci + dx, cj + dz), hi = this.topAt(ci - dx, cj - dz);
+        const lo2 = this.topAt(ci - dx, cj - dz), hi2 = this.topAt(ci + dx, cj + dz);
+        const f = dx ? fi & 3 : fj & 3;
+        if (lo === t - 1 && hi === t + 1) return t * FQ - f;
+        if (lo2 === t - 1 && hi2 === t + 1) return t * FQ - (3 - f);
+      }
+      return t * FQ;
+    }
     const gx = Math.min(SIZE - 1.001, Math.max(0, (fi + 0.5) / FQ - 0.5));
     const gz = Math.min(SIZE - 1.001, Math.max(0, (fj + 0.5) / FQ - 0.5));
     const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j;
@@ -748,7 +761,8 @@ export class World {
       // Auf das Blockraster: Mitte der Säule, Drehung in Vierteldrehungen
       n.x = Math.floor(n.x) + 0.5;
       n.z = Math.floor(n.z) + 0.5;
-      n.y = this.groundAt(n.x, n.z);
+      // Tiefster Boden unter dem Fuss: so steht nichts in der Luft, der Rest steckt im Boden
+      n.y = Math.min(this.groundAt(n.x, n.z), ...[[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]].map(([dx, dz]) => this.groundAt(n.x + dx, n.z + dz)));
       n.scale = 1;
       n.rot = Math.round(n.rot / (Math.PI / 2)) * (Math.PI / 2);
       let v: string = n.kind;

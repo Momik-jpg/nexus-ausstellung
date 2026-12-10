@@ -2,7 +2,7 @@
 // ?only=a,b  ?anim=gehen  ?t=1.2 (Standbild)  ?yaw=0.6  ?row (alle nebeneinander)
 import * as THREE from 'three';
 import { buildVoxel, type VoxelModel } from './game/voxel.ts';
-import { blockProp } from './game/blockprops.ts';
+import { blockProp, blockStructure } from './game/blockprops.ts';
 import { modelScale } from './game/views.ts';
 import { SPECIES, type SpeciesId } from './logic/creatures.ts';
 
@@ -45,7 +45,8 @@ for (const name of names) {
     if (v.saddle && q.has('sattel')) v.saddle.visible = true;
     e = { name, root: v.root, v };
   } else {
-    const p = blockProp(name);
+    // bau:wand usw. zeigt Bauteile
+    const p = name.startsWith('bau:') ? blockStructure(name.slice(4)) : blockProp(name);
     const m = new THREE.Mesh(p.geometry, p.materials);
     m.castShadow = true;
     e = { name, root: m };
