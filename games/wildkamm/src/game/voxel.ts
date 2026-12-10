@@ -155,8 +155,8 @@ const SPECS: Record<SpeciesId | 'spieler', () => Spec> = {
     };
   },
   trex: () => {
-    const c = 0x5e5a3a;
-    const d = 0x3a3824;
+    const c = 0x74784a;
+    const d = 0x45482a;
     return {
       anims: ['stehen', 'gehen', 'rennen', 'angriff', 'bruellen'],
       mouth: [0, 3.9, 3.6],
@@ -381,27 +381,67 @@ function boxGeometry(boxes: Bx[], origin: V3): THREE.BufferGeometry {
     const y1 = y0 + h;
     const z1 = z0 + d;
     c.setHex(b.c);
-    const faces: [number[][], number[], number, number, number][] = [
-      [[[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], w, d, 1],
-      [[[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], w, d, 0.62],
-      [[[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], w, h, 0.92],
-      [[[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], w, h, 0.92],
-      [[[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], d, h, 0.84],
-      [[[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], d, h, 0.84]
-    ];
-    for (const [v, n, uL, vL, shade] of faces) {
+    const minD = Math.min(w, h, d);
+    // Abgerundete Kanten: grössere Kästen bekommen eine Fase, kleine Details (Augen, Krallen) bleiben scharf
+    const bv = b.glow || b.eye || minD < 0.14 ? 0 : Math.min(minD * 0.24, 0.28);
+    const xi0 = x0 + bv, xi1 = x1 - bv, yi0 = y0 + bv, yi1 = y1 - bv, zi0 = z0 + bv, zi1 = z1 - bv;
+    // Gegenschattierung: oben heller, unten dunkler (wie Licht von oben und Schatten am Bauch)
+    const tone = (y: number, shade: number) => (b.glow ? 1 : shade * (0.78 + 0.24 * ((y - y0) / Math.max(0.01, h))));
+    const tmp = new THREE.Vector3();
+    const tmp2 = new THREE.Vector3();
+    const poly = (vs: number[][], n: number[], shade: number, uL: number, vL: number) => {
+      // Windung prüfen: Dreiecke müssen von aussen gegen den Uhrzeigersinn laufen
+      tmp.set(vs[1][0] - vs[0][0], vs[1][1] - vs[0][1], vs[1][2] - vs[0][2]);
+      tmp2.set(vs[2][0] - vs[0][0], vs[2][1] - vs[0][1], vs[2][2] - vs[0][2]);
+      const flip = tmp.cross(tmp2).dot(new THREE.Vector3(n[0], n[1], n[2])) < 0;
+      const order = flip ? [...vs].reverse() : vs;
       const base = pos.length / 3;
-      const k = b.glow ? 1 : shade;
       const u = Math.max(1, Math.round(uL * UV_PER_M * 4)) / 4;
       const vv = Math.max(1, Math.round(vL * UV_PER_M * 4)) / 4;
       const uvs = [[0, 0], [u, 0], [u, vv], [0, vv]];
-      for (let i = 0; i < 4; i++) {
-        pos.push(...v[i]);
-        nor.push(...n);
-        uv.push(...uvs[i]);
-        col.push(c.r * k, c.g * k, c.b * k);
-      }
-      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      order.forEach((v, k) => {
+        pos.push(v[0], v[1], v[2]);
+        nor.push(n[0], n[1], n[2]);
+        uv.push(uvs[k][0], uvs[k][1]);
+        const t = tone(v[1], shade);
+        col.push(c.r * t, c.g * t, c.b * t);
+      });
+      if (order.length === 4) idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      else idx.push(base, base + 1, base + 2);
+    };
+    // Sechs Hauptflächen (um die Fase verkleinert)
+    poly([[xi0, y1, zi1], [xi1, y1, zi1], [xi1, y1, zi0], [xi0, y1, zi0]], [0, 1, 0], 1, w, d);
+    poly([[xi0, y0, zi0], [xi1, y0, zi0], [xi1, y0, zi1], [xi0, y0, zi1]], [0, -1, 0], 0.62, w, d);
+    poly([[xi0, yi0, z1], [xi1, yi0, z1], [xi1, yi1, z1], [xi0, yi1, z1]], [0, 0, 1], 0.92, w, h);
+    poly([[xi1, yi0, z0], [xi0, yi0, z0], [xi0, yi1, z0], [xi1, yi1, z0]], [0, 0, -1], 0.92, w, h);
+    poly([[x1, yi0, zi1], [x1, yi0, zi0], [x1, yi1, zi0], [x1, yi1, zi1]], [1, 0, 0], 0.84, d, h);
+    poly([[x0, yi0, zi0], [x0, yi0, zi1], [x0, yi1, zi1], [x0, yi1, zi0]], [-1, 0, 0], 0.84, d, h);
+    if (bv > 0) {
+      const r2 = Math.SQRT1_2;
+      const r3 = 1 / Math.sqrt(3);
+      // Zwölf Kantenstreifen
+      for (const sy of [1, -1])
+        for (const sz of [1, -1]) {
+          const y = sy > 0 ? y1 : y0, yi = sy > 0 ? yi1 : yi0, z = sz > 0 ? z1 : z0, zi = sz > 0 ? zi1 : zi0;
+          poly([[xi0, y, zi], [xi1, y, zi], [xi1, yi, z], [xi0, yi, z]], [0, sy * r2, sz * r2], sy > 0 ? 0.97 : 0.74, w, bv);
+        }
+      for (const sy of [1, -1])
+        for (const sx of [1, -1]) {
+          const y = sy > 0 ? y1 : y0, yi = sy > 0 ? yi1 : yi0, x = sx > 0 ? x1 : x0, xi = sx > 0 ? xi1 : xi0;
+          poly([[xi, y, zi0], [xi, y, zi1], [x, yi, zi1], [x, yi, zi0]], [sx * r2, sy * r2, 0], sy > 0 ? 0.93 : 0.7, d, bv);
+        }
+      for (const sx of [1, -1])
+        for (const sz of [1, -1]) {
+          const x = sx > 0 ? x1 : x0, xi = sx > 0 ? xi1 : xi0, z = sz > 0 ? z1 : z0, zi = sz > 0 ? zi1 : zi0;
+          poly([[x, yi0, zi], [x, yi1, zi], [xi, yi1, z], [xi, yi0, z]], [sx * r2, 0, sz * r2], 0.88, h, bv);
+        }
+      // Acht Eckdreiecke
+      for (const sx of [1, -1])
+        for (const sy of [1, -1])
+          for (const sz of [1, -1]) {
+            const x = sx > 0 ? x1 : x0, xi = sx > 0 ? xi1 : xi0, y = sy > 0 ? y1 : y0, yi = sy > 0 ? yi1 : yi0, z = sz > 0 ? z1 : z0, zi = sz > 0 ? zi1 : zi0;
+            poly([[x, yi, zi], [xi, y, zi], [xi, yi, z]], [sx * r3, sy * r3, sz * r3], sy > 0 ? 0.92 : 0.7, bv, bv);
+          }
     }
   }
   const g = new THREE.BufferGeometry();
@@ -414,11 +454,12 @@ function boxGeometry(boxes: Bx[], origin: V3): THREE.BufferGeometry {
   return g;
 }
 
-let litBase: THREE.MeshLambertMaterial | null = null;
+let litBase: THREE.MeshStandardMaterial | null = null;
 let glowMat: THREE.MeshBasicMaterial | null = null;
 function materials() {
   if (!litBase) {
-    litBase = new THREE.MeshLambertMaterial({ map: tex('rauschen'), vertexColors: true });
+    litBase = new THREE.MeshStandardMaterial({ map: tex('rauschen'), vertexColors: true, roughness: 0.68, metalness: 0 });
+    litBase.color.setScalar(1.35);
     glowMat = new THREE.MeshBasicMaterial({ map: tex('rauschen'), vertexColors: true });
     glowMat.toneMapped = false;
     glowMat.color.setScalar(1.3);
