@@ -107,30 +107,54 @@ function roomSign(p: Project, total: number, accent: string): THREE.MeshStandard
   g.fillText(p.room.toUpperCase(), 48, 264);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  // Schräg von unten gesehen: volle anisotrope Filterung hält die Schrift scharf
+  t.anisotropy = 16;
   return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.45, metalness: 0.4 });
 }
 
-/** Ausleger-Schild quer zum Gang: Raumnummer und Kurzname, beim Gehen aus beiden Richtungen lesbar */
+/** Ausleger-Schild quer zum Gang: Raumnummer und Kurzname, beim Gehen aus beiden Richtungen lesbar.
+ * Gemeldet: Namen aus der Ferne nicht lesbar. Darum grösser (1,5 × 0,72 m statt 1,15 × 0,54 m), feinere Textur und
+ * der Name so gross wie möglich, bei langen Namen auf zwei Zeilen statt kleiner. */
 function bladeSign(p: Project, accent: string): THREE.CanvasTexture {
+  const W = 1024, H = 492;
   const c = document.createElement('canvas');
-  c.width = 640; c.height = 300;
+  c.width = W; c.height = H;
   const g = c.getContext('2d')!;
   g.fillStyle = '#141312';
-  g.fillRect(0, 0, 640, 300);
+  g.fillRect(0, 0, W, H);
   g.fillStyle = accent;
-  g.fillRect(0, 0, 640, 14);
-  g.font = '500 96px "IBM Plex Mono"';
+  g.fillRect(0, 0, W, 20);
   g.textBaseline = 'alphabetic';
-  g.fillText(`R${p.index}`, 36, 140);
-  g.fillStyle = '#f3f3ef';
-  let size = 60;
-  g.font = `600 ${size}px "IBM Plex Sans"`;
-  while (g.measureText(p.name).width > 570 && size > 30) { size -= 2; g.font = `600 ${size}px "IBM Plex Sans"`; }
-  g.fillText(p.name, 36, 232);
+  g.font = '600 112px "IBM Plex Mono"';
+  g.fillText(`R${p.index}`, 56, 150);
+  g.fillStyle = '#f6f6f2';
+  const maxW = W - 112;
+  const fit = (text: string, start: number, min: number) => {
+    let size = start;
+    g.font = `600 ${size}px "IBM Plex Sans"`;
+    while (g.measureText(text).width > maxW && size > min) { size -= 2; g.font = `600 ${size}px "IBM Plex Sans"`; }
+    return size;
+  };
+  const one = fit(p.name, 116, 84);
+  if (g.measureText(p.name).width <= maxW) {
+    g.fillText(p.name, 56, 330);
+  } else {
+    // Zwei Zeilen: Umbruch am Leerzeichen, das die Zeilen am ehesten gleich lang macht
+    const words = p.name.split(' ');
+    let best = 1, bestDiff = Infinity;
+    for (let k = 1; k < words.length; k++) {
+      const d = Math.abs(words.slice(0, k).join(' ').length - words.slice(k).join(' ').length);
+      if (d < bestDiff) { bestDiff = d; best = k; }
+    }
+    const l1 = words.slice(0, best).join(' '), l2 = words.slice(best).join(' ');
+    const size = Math.min(fit(l1, 96, 52), fit(l2, 96, 52), one + 12);
+    g.font = `600 ${size}px "IBM Plex Sans"`;
+    g.fillText(l1, 56, 280);
+    g.fillText(l2, 56, 280 + size * 1.1);
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  t.anisotropy = 16;
   return t;
 }
 
@@ -774,16 +798,16 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       const bladeMat = new THREE.MeshBasicMaterial({ map: bladeSign(p, themeHex), toneMapped: false, color: new THREE.Color(0.86, 0.86, 0.86) });
       const blade = new THREE.Group();
       for (const ry of [Math.PI / 2, -Math.PI / 2]) {
-        const face = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.54), bladeMat);
+        const face = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.72), bladeMat);
         face.rotation.y = ry;
         face.position.x = ry > 0 ? 0.016 : -0.016;
         blade.add(face);
       }
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.56, 1.17), mats.blackMetal);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.74, 1.52), mats.blackMetal);
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.03, 0.3), mats.blackMetal);
-      arm.position.set(0, 0.2, -0.72);
+      arm.position.set(0, 0.28, -0.9);
       blade.add(body, arm);
-      blade.position.set(-side * 6.14, 3.35, 0.78);
+      blade.position.set(-side * 6.14, 3.35, 0.96);
       bay.add(blade);
     }
 
