@@ -2,7 +2,15 @@
 
 ## 10. Dezember 2026 · (22) Raum 12: WILDKAMM als Insel-Diorama
 
-- **Stand:** PR 19 in `main` gemergt (6726452), dazu die Korrektur des Spiellinks. Enthält PR 16 (Eintrag 21).
+- **Stand:** `main` 76facef (PR 19, 23, 24; enthält PR 16 aus Eintrag 21). **Live seit 10. Dezember 2026, 23:21 Uhr**,
+  freigegeben von Andrin (Entscheid im Projekt-Thread). Kein Tag.
+- **Deployment:** `https://nexus-ovbfjn38c-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`,
+  über `npm run deploy:prod` (Freigabeprüfung bestanden: Pipeline https://github.com/Momik-jpg/nexus/actions/runs/48606138961).
+- **Rückweg:** `npx vercel@latest rollback nexus-nypcpod5k-momik.vercel.app --scope momik` (`v2026.12.05.1`). Nicht ausgeführt.
+- **Freigabelauf** auf Andrins PC (Windows, Node 24.11.1), Ordner `NEXUS-release`: 185 Tests bestanden, 3 mit bekanntem
+  Grund übersprungen, 0 gescheitert (22:09 UTC). Ein erster Lauf auf 6726452 hatte zwei Firefox-Tests mit axe über dem
+  Zeitlimit von 90 s (`keyboard.spec.ts:83`, `lite.spec.ts:88`); im Lauf auf 76facef bestanden beide. Ursache nicht geklärt.
+- Nach dem Deployment geprüft: Startseite 200, zwölf Projekte in der Projektansicht, `images/room_wildkamm.webp` 200.
 - **Neu:** Raum 12 «Island Diorama» zeigt das Spiel WILDKAMM (`games/wildkamm`) als Inselmodell. Konzept in
   `docs/RAUM-WILDKAMM.md`. Der Knopf im Panel öffnet https://wildkamm.vercel.app/ mit derselben
   Inselnummer. Die Adresse lieferte am Nachmittag kurz den NEXUS-Katalog (PR 23 blendete den Knopf aus); nach der
@@ -25,12 +33,11 @@
 
 ### Offen
 
-- Freigabelauf mit Grafikkarte (`npm run e2e:release`), Firefox und WebKit mit 3D.
 - Bildrate des neuen Raums auf echter Hardware nicht gemessen.
 
 ## 9. Dezember 2026 · (21) Schatten-Shader beim Gehen
 
-- **Stand:** Branch `claude/project-thread-jd3mzb` (PR 16), **nicht gemergt, nicht deployt**.
+- **Stand:** Branch `claude/project-thread-jd3mzb` (PR 16), gemergt; live mit Eintrag 22.
 
 ### Zugeordnet und geändert
 
