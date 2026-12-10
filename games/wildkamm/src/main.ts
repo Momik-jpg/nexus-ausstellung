@@ -1,6 +1,10 @@
 // Einstieg: Startmenü, Qualitätswahl, Spielstand laden oder neue Insel erzeugen.
 import { Game, type Quality } from './game/game.ts';
 import { parseSave, SAVE_KEY } from './logic/save.ts';
+import { loadModels, CREATURE_MODELS, PROP_MODELS } from './game/assets.ts';
+
+// Blender-Modelle sofort laden, während das Startmenü offen ist
+const models = loadModels([...CREATURE_MODELS, ...PROP_MODELS]);
 
 const QUALITY_KEY = 'wildkamm.quality';
 const $ = (id: string) => document.getElementById(id)!;
@@ -34,7 +38,7 @@ if (matchMedia('(pointer: coarse)').matches) $('start-note').textContent += ' WI
 
 let game: Game | null = null;
 
-function begin(fromSave: boolean): void {
+async function begin(fromSave: boolean): Promise<void> {
   if (!webgl2()) {
     $('start-note').textContent = 'Dein Browser bietet kein WebGL 2 an. WILDKAMM braucht es für die 3D-Welt.';
     return;
@@ -43,6 +47,8 @@ function begin(fromSave: boolean): void {
   // ?insel=1234 erzeugt immer dieselbe Insel (zum Teilen und für Tests)
   const fixed = Number(new URLSearchParams(location.search).get('insel'));
   const seed = save?.seed ?? (Number.isInteger(fixed) && fixed > 0 ? fixed : Math.floor(Math.random() * 1e6));
+  $('start-note').textContent = 'Lade Modelle …';
+  await models;
   $('start').hidden = true;
   $('hud').hidden = false;
   game = new Game($('gl') as HTMLCanvasElement, seed, quality.value as Quality, save);
@@ -53,7 +59,7 @@ function begin(fromSave: boolean): void {
   (window as unknown as { wildkamm: Game }).wildkamm = game;
 }
 
-$('btn-continue').onclick = () => begin(true);
+$('btn-continue').onclick = () => void begin(true);
 // Mit vorhandenem Spielstand braucht «Neue Insel» einen zweiten Klick, damit nichts versehentlich verloren geht
 let armed = false;
 $('btn-new').onclick = () => {
@@ -62,7 +68,7 @@ $('btn-new').onclick = () => {
     $('btn-new').textContent = 'Wirklich? Spielstand wird ersetzt';
     return;
   }
-  begin(false);
+  void begin(false);
 };
 $('btn-resume').onclick = () => game?.pause(false);
 $('btn-save').onclick = () => game?.save();

@@ -2,7 +2,9 @@
 // Zustandsmaschine, unabhängig von der Darstellung.
 import type { ItemId } from './items.ts';
 
-export type SpeciesId = 'moosbock' | 'stelzhuhn' | 'grathund' | 'panzerschnecke' | 'glutmaehne';
+export type SpeciesId = 'moosbock' | 'stelzhuhn' | 'grathund' | 'panzerschnecke' | 'glutmaehne'
+  // Echte Dinosaurier, nach Fossilbefunden in eigenem Stil gestaltet
+  | 'raptor' | 'trex' | 'parasaurolophus' | 'triceratops' | 'stegosaurus' | 'brachiosaurus';
 
 /** passiv: füttern, solange das Tier wach und ruhig ist; betaeuben: erst bewusstlos schlagen, dann füttern */
 export type TameMethod = 'passiv' | 'betaeuben';
@@ -36,7 +38,13 @@ export const SPECIES: Record<SpeciesId, Species> = {
   stelzhuhn: { name: 'Stelzhuhn', temper: 'passiv', health: 30, speed: 5.5, damage: 0, torpor: 20, tameMethod: 'passiv', tameFood: 'beeren', tameFeeds: 4, loot: { fleisch: 1, faser: 2 }, size: 0.7, color: 0xd9b27a, nocturnal: false },
   grathund: { name: 'Grathund', temper: 'jaeger', health: 70, speed: 6.4, damage: 11, torpor: 50, tameMethod: 'betaeuben', tameFood: 'braten', tameFeeds: 3, loot: { fleisch: 2, fell: 4 }, size: 1.0, color: 0x4a4f5c, nocturnal: true },
   panzerschnecke: { name: 'Panzerschnecke', temper: 'passiv', health: 140, speed: 1.2, damage: 0, torpor: 80, tameMethod: 'passiv', tameFood: 'beeren', tameFeeds: 6, loot: { fleisch: 2, stein: 6, harz: 3 }, size: 1.1, color: 0x9a6b4f, nocturnal: false },
-  glutmaehne: { name: 'Glutmähne', temper: 'jaeger', health: 220, speed: 6.0, damage: 12, torpor: 110, tameMethod: 'betaeuben', tameFood: 'braten', tameFeeds: 6, loot: { fleisch: 5, fell: 6, harz: 4 }, size: 1.35, color: 0x6b3020, nocturnal: false, saddle: 'sattel_glut', fire: true }
+  glutmaehne: { name: 'Glutmähne', temper: 'jaeger', health: 220, speed: 6.0, damage: 12, torpor: 110, tameMethod: 'betaeuben', tameFood: 'braten', tameFeeds: 6, loot: { fleisch: 5, fell: 6, harz: 4 }, size: 1.35, color: 0x6b3020, nocturnal: false, saddle: 'sattel_glut', fire: true },
+  raptor: { name: 'Raptor', temper: 'jaeger', health: 120, speed: 8.2, damage: 13, torpor: 90, tameMethod: 'betaeuben', tameFood: 'braten', tameFeeds: 5, loot: { fleisch: 4, fell: 3 }, size: 1.0, color: 0xa8673a, nocturnal: false, saddle: 'sattel_raptor' },
+  trex: { name: 'T. rex', temper: 'jaeger', health: 950, speed: 7.0, damage: 42, torpor: 620, tameMethod: 'betaeuben', tameFood: 'braten', tameFeeds: 14, loot: { fleisch: 22, fell: 12 }, size: 3.2, color: 0x5e5a3a, nocturnal: false, saddle: 'sattel_rex' },
+  parasaurolophus: { name: 'Parasaurolophus', temper: 'passiv', health: 320, speed: 7.4, damage: 0, torpor: 220, tameMethod: 'betaeuben', tameFood: 'koeder', tameFeeds: 6, loot: { fleisch: 8, fell: 6 }, size: 2.0, color: 0x5f7a3a, nocturnal: false, saddle: 'sattel_para' },
+  triceratops: { name: 'Triceratops', temper: 'neutral', health: 620, speed: 5.2, damage: 26, torpor: 360, tameMethod: 'betaeuben', tameFood: 'koeder', tameFeeds: 8, loot: { fleisch: 12, fell: 8 }, size: 2.2, color: 0x8a6a42, nocturnal: false, saddle: 'sattel_trike' },
+  stegosaurus: { name: 'Stegosaurus', temper: 'neutral', health: 700, speed: 4.4, damage: 30, torpor: 420, tameMethod: 'betaeuben', tameFood: 'koeder', tameFeeds: 9, loot: { fleisch: 12, fell: 6, stein: 8 }, size: 2.0, color: 0x6a7452, nocturnal: false, saddle: 'sattel_stego' },
+  brachiosaurus: { name: 'Brachiosaurus', temper: 'neutral', health: 2600, speed: 4.2, damage: 55, torpor: 1500, tameMethod: 'betaeuben', tameFood: 'koeder', tameFeeds: 20, loot: { fleisch: 40, fell: 20 }, size: 4.0, color: 0x6f7f88, nocturnal: false, saddle: 'sattel_brachio' }
 };
 
 export const MAX_WILD_LEVEL = 30;

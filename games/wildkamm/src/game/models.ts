@@ -84,6 +84,10 @@ export interface CreatureModel {
   seat: number;
   /** Maulposition für den Feueratem (Modellmasse) */
   mouth: THREE.Vector3;
+  /** Nur Blender-Modelle: Skelett-Animationen */
+  anim?: import('./assets.ts').Animator;
+  /** Nur Blender-Modelle: Sitzpunkt am Knochen, bewegt sich mit dem Tier */
+  seatObj?: THREE.Object3D;
 }
 
 /** Glühmaterial: leuchtet auch nachts, ohne echte Lichtquelle */
@@ -185,6 +189,11 @@ export function creatureModel(id: SpeciesId): CreatureModel {
       mouth = new THREE.Vector3(0, 1.42, 1.85);
       break;
     }
+    default:
+      // Ersatz, falls ein Blender-Modell nicht geladen werden konnte
+      geo = merge([part(new THREE.BoxGeometry(0.6, 0.6, 1.4), sp.color, [0, 0.9, 0]), part(new THREE.BoxGeometry(0.35, 0.35, 0.5), sp.color, [0, 1.2, 0.85]), part(new THREE.ConeGeometry(0.15, 0.9, 5), sp.color, [0, 0.95, -1.05], [-Math.PI / 2, 0, 0])]);
+      for (const [x, z] of [[0.2, 0.15], [-0.2, 0.15]]) leg(x, z, 0.65, 0.16, sp.color);
+      seat = 1.25;
   }
   const body = new THREE.Mesh(geo, flatMat.clone());
   body.castShadow = true;

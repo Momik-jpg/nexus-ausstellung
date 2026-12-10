@@ -5,7 +5,8 @@ export type ItemId =
   | 'steinaxt' | 'steinhacke' | 'speer' | 'metallaxt' | 'metallhacke' | 'feldflasche' | 'feldflasche_voll'
   | 'lagerfeuer' | 'werkbank' | 'schmelzofen' | 'truhe' | 'schlafmatte'
   | 'fundament' | 'wand' | 'tuerrahmen' | 'decke' | 'zaun' | 'koeder'
-  | 'knueppel' | 'daemmerbeere' | 'sattel_bock' | 'sattel_glut' | 'blasrohr' | 'daemmerpfeil';
+  | 'knueppel' | 'daemmerbeere' | 'sattel_bock' | 'sattel_glut' | 'blasrohr' | 'daemmerpfeil'
+  | 'sattel_raptor' | 'sattel_rex' | 'sattel_para' | 'sattel_trike' | 'sattel_stego' | 'sattel_brachio';
 
 /** blasrohr: Fernwaffe, verschiesst Dämmerpfeile (betäubt auf Distanz) */
 export type ToolKind = 'axt' | 'hacke' | 'waffe' | 'knueppel' | 'blasrohr';
@@ -59,7 +60,13 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   sattel_bock: { name: 'Moosbock-Sattel', stack: 1, weight: 8 },
   sattel_glut: { name: 'Glutmähnen-Sattel', stack: 1, weight: 10 },
   blasrohr: { name: 'Blasrohr', stack: 1, tool: { kind: 'blasrohr', power: 0, damage: 2, durability: 120, torpor: 55 }, weight: 2 },
-  daemmerpfeil: { name: 'Dämmerpfeil', stack: 50, weight: 0.05 }
+  daemmerpfeil: { name: 'Dämmerpfeil', stack: 50, weight: 0.05 },
+  sattel_raptor: { name: 'Raptor-Sattel', stack: 1, weight: 7 },
+  sattel_para: { name: 'Parasaurolophus-Sattel', stack: 1, weight: 10 },
+  sattel_trike: { name: 'Triceratops-Sattel', stack: 1, weight: 14 },
+  sattel_stego: { name: 'Stegosaurus-Sattel', stack: 1, weight: 15 },
+  sattel_rex: { name: 'T.-rex-Sattel', stack: 1, weight: 22 },
+  sattel_brachio: { name: 'Brachiosaurus-Plattform', stack: 1, weight: 30 }
 };
 
 /** Gerät, in dessen Nähe (4 m) ein Rezept gefertigt werden muss */
@@ -95,6 +102,12 @@ export const RECIPES: Recipe[] = [
   { out: 'schmelzofen', count: 1, needs: { stein: 40, holz: 10, feuerstein: 6 }, station: 'werkbank', time: 3 },
   { out: 'sattel_bock', count: 1, needs: { fell: 12, faser: 20, holz: 10 }, station: 'werkbank', time: 3 },
   { out: 'sattel_glut', count: 1, needs: { fell: 20, metall: 6, harz: 6, faser: 20 }, station: 'werkbank', time: 4 },
+  { out: 'sattel_raptor', count: 1, needs: { fell: 14, faser: 20, holz: 8 }, station: 'werkbank', time: 3 },
+  { out: 'sattel_para', count: 1, needs: { fell: 18, faser: 25, holz: 12 }, station: 'werkbank', time: 3 },
+  { out: 'sattel_trike', count: 1, needs: { fell: 25, faser: 30, holz: 15, harz: 4 }, station: 'werkbank', time: 4 },
+  { out: 'sattel_stego', count: 1, needs: { fell: 25, faser: 30, holz: 15, harz: 6 }, station: 'werkbank', time: 4 },
+  { out: 'sattel_rex', count: 1, needs: { fell: 40, metall: 12, harz: 10, faser: 40 }, station: 'werkbank', time: 5 },
+  { out: 'sattel_brachio', count: 1, needs: { fell: 60, metall: 20, holz: 60, harz: 15, faser: 50 }, station: 'werkbank', time: 6 },
   { out: 'braten', count: 1, needs: { fleisch: 1, holz: 1 }, station: 'lagerfeuer', time: 3 },
   { out: 'metall', count: 1, needs: { erz: 2, holz: 1 }, station: 'schmelzofen', time: 3 },
   { out: 'metallaxt', count: 1, needs: { metall: 6, holz: 4, harz: 2 }, station: 'werkbank', time: 3 },

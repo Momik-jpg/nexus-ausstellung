@@ -218,3 +218,50 @@ test('Glutmähne betäuben, zähmen, satteln, reiten und Feuer speien', async ({
   expect(r.xp).toBeGreaterThan(1);
   expect(errors).toEqual([]);
 });
+
+test('Kollision mit Bäumen und Tieren, Ansicht von hinten, Dinosaurier mit Animation', async ({ page }) => {
+  const errors = await startNew(page);
+  const r = await page.evaluate(() => {
+    const g = (window as G).wildkamm;
+    for (const c of g.creatures) c.x += 600;
+    g.time = 0.4;
+    const p = g.player.pos;
+    // Auf den nächsten Baum zulaufen: der Stamm hält den Spieler auf
+    const t = g.world.nodes.filter((n: G) => n.kind === 'baum').sort((a: G, b: G) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+    const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz);
+    p.set(t.x - (dx / d) * 3, g.world.groundAt(t.x - (dx / d) * 3, t.z - (dz / d) * 3), t.z - (dz / d) * 3);
+    g.player.yaw = Math.atan2(-dx, -dz);
+    g.player.keys.add('KeyW');
+    for (let i = 0; i < 30; i++) g.step(0.05);
+    g.player.keys.delete('KeyW');
+    const treeGap = Math.hypot(p.x - t.x, p.z - t.z);
+    // Ein Triceratops vor dem Spieler: man läuft nicht hindurch
+    const yaw = g.player.yaw;
+    const tri = g.debugSpawn('triceratops', p.x - Math.sin(yaw) * 6 + Math.cos(yaw) * 0, p.z - Math.cos(yaw) * 6, 5);
+    tri.tamed = true; tri.mode = 'warten';
+    g.player.yaw += Math.PI; // weg vom Baum
+    const tri2 = g.debugSpawn('triceratops', p.x + Math.sin(yaw) * 0 - Math.sin(g.player.yaw) * 5, p.z - Math.cos(g.player.yaw) * 5, 5);
+    tri2.tamed = true; tri2.mode = 'warten';
+    g.player.keys.add('KeyW');
+    for (let i = 0; i < 40; i++) g.step(0.05);
+    g.player.keys.delete('KeyW');
+    const dinoGap = Math.hypot(p.x - tri2.x, p.z - tri2.z);
+    // Modelle aus Blender mit Animationen, Figur sichtbar, V schaltet in die Ich-Ansicht
+    const rex = g.debugSpawn('trex', p.x + 30, p.z + 30, 8);
+    g.step(0.1);
+    const m = g.models.get(rex.uid);
+    const thirdVisible = g.avatar.root.visible;
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV' }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyV' }));
+    g.step(0.05);
+    return { treeGap, treeR: g.world.nodeRadius(t.id), dinoGap, anim: !!m?.anim, clip: m?.anim?.current, thirdVisible, first: g.player.view, firstVisible: g.avatar.root.visible };
+  });
+  expect(r.treeGap).toBeGreaterThan(r.treeR + 0.3);
+  expect(r.dinoGap).toBeGreaterThan(1.2);
+  expect(r.anim).toBe(true);
+  expect(['stehen', 'gehen', 'rennen', 'angriff', 'bruellen']).toContain(r.clip);
+  expect(r.thirdVisible).toBe(true);
+  expect(r.first).toBe('first');
+  expect(r.firstVisible).toBe(false);
+  expect(errors).toEqual([]);
+});

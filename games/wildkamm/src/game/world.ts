@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { heightAt, biomeAt, generateNodes, WORLD_SIZE, WATER_LEVEL, type ResourceNode, type NodeKind } from '../logic/terrain.ts';
 import { sunElevation } from '../logic/survival.ts';
 import { nodeGeometry, flatMat } from './models.ts';
+import { propGeometry } from './assets.ts';
 
 const SEGMENTS = 200;
 const STEP = WORLD_SIZE / SEGMENTS;
@@ -30,7 +31,12 @@ export class World {
   /** Sekunden bis zum Nachwachsen pro abgebautem Knoten */
   readonly regrow = new Map<number, number>();
   private heights: Float32Array;
-  private instanced = new Map<NodeKind, { mesh: THREE.InstancedMesh; index: Map<number, number> }>();
+  private instanced = new Map<string, { mesh: THREE.InstancedMesh; index: Map<number, number> }>();
+  /** Modellvariante je Knoten (Laubbaum, zweiter Laubbaum, Tanne …) */
+  private variant: string[] = [];
+  /** Raster für Kollisionen mit Stämmen und Felsen: Zelle → Knoten-IDs */
+  private grid = new Map<number, number[]>();
+  private radius: number[] = [];
   private sky: THREE.Mesh;
   private stars: THREE.Points;
   private water: THREE.Mesh;
@@ -162,15 +168,32 @@ export class World {
   }
 
   private buildNodes(): void {
-    const byKind = new Map<NodeKind, ResourceNode[]>();
+    const byVariant = new Map<string, ResourceNode[]>();
     for (const n of this.nodes) {
-      if (!byKind.has(n.kind)) byKind.set(n.kind, []);
-      byKind.get(n.kind)!.push(n);
+      let v: string = n.kind;
+      if (n.kind === 'baum') {
+        const b = biomeAt(n.x, n.z, this.seed);
+        v = b === 'fels' || b === 'gipfel' ? 'tanne' : n.id % 3 === 0 ? 'baum2' : 'baum';
+      }
+      if (!propGeometry(v)) v = n.kind;
+      this.variant[n.id] = v;
+      if (!byVariant.has(v)) byVariant.set(v, []);
+      byVariant.get(v)!.push(n);
+      // Hindernis: Stamm oder Fels; Büsche und Fasern lassen sich durchqueren
+      const r = v === 'tanne' ? 0.32 : v === 'baum' || v === 'baum2' ? 0.42 : n.kind === 'stein' ? 0.95 : n.kind === 'erz' ? 1.0 : 0;
+      this.radius[n.id] = r * n.scale;
+      if (r > 0) {
+        const key = this.cell(n.x, n.z);
+        if (!this.grid.has(key)) this.grid.set(key, []);
+        this.grid.get(key)!.push(n.id);
+      }
     }
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
-    for (const [kind, list] of byKind) {
-      const mesh = new THREE.InstancedMesh(nodeGeometry(kind), flatMat, list.length);
+    for (const [v, list] of byVariant) {
+      const prop = propGeometry(v);
+      const kind = list[0].kind;
+      const mesh = new THREE.InstancedMesh(prop?.geometry ?? nodeGeometry(kind), prop?.material ?? flatMat, list.length);
       mesh.castShadow = kind === 'baum' || kind === 'stein' || kind === 'erz';
       mesh.receiveShadow = true;
       const index = new Map<number, number>();
@@ -182,14 +205,45 @@ export class World {
       });
       mesh.computeBoundingSphere();
       this.scene.add(mesh);
-      this.instanced.set(kind, { mesh, index });
+      this.instanced.set(v, { mesh, index });
     }
+  }
+
+  private cell(x: number, z: number): number {
+    return Math.floor(x / 8) * 4096 + Math.floor(z / 8);
+  }
+
+  /**
+   * Stamm oder Fels, der einen Kreis (Mitte x/z, Radius r) überlappt: Knoten-ID oder -1.
+   * Abgebaute Knoten zählen nicht.
+   */
+  blockingNode(x: number, z: number, r: number): number {
+    const cx = Math.floor(x / 8);
+    const cz = Math.floor(z / 8);
+    for (let i = cx - 1; i <= cx + 1; i++)
+      for (let j = cz - 1; j <= cz + 1; j++) {
+        const ids = this.grid.get(i * 4096 + j);
+        if (!ids) continue;
+        for (const id of ids) {
+          if (this.hits[id] <= 0) continue;
+          const n = this.nodes[id];
+          const rr = this.radius[id] + r;
+          const dx = x - n.x;
+          const dz = z - n.z;
+          if (dx * dx + dz * dz < rr * rr) return id;
+        }
+      }
+    return -1;
+  }
+
+  nodeRadius(id: number): number {
+    return this.radius[id];
   }
 
   /** Blendet einen Knoten ein oder aus (abgebaut / nachgewachsen) */
   setNodeVisible(id: number, visible: boolean): void {
     const n = this.nodes[id];
-    const inst = this.instanced.get(n.kind)!;
+    const inst = this.instanced.get(this.variant[id])!;
     const i = inst.index.get(id)!;
     const m = new THREE.Matrix4();
     const s = visible ? n.scale : 0.0001;

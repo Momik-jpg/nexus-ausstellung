@@ -5,6 +5,8 @@ import { Player, type Box } from './player.ts';
 import { Hud } from './hud.ts';
 import { sfx } from './sfx.ts';
 import { creatureModel, structureGeometry, toolModel, flatMat, type CreatureModel } from './models.ts';
+import { gltfCreature, modelScale, Avatar } from './views.ts';
+import { NODE_REGROW } from './world.ts';
 import { ITEMS, harvestYield, type ItemId, type Recipe, type Station, type PlaceKind } from '../logic/items.ts';
 import { Inventory, HOTBAR, type Slot } from '../logic/inventory.ts';
 import { freshVitals, tickVitals, eat, isNight, clockLabel, DAY_LENGTH, clamp, type Vitals } from '../logic/survival.ts';
@@ -81,6 +83,7 @@ export class Game {
   private fireLights: THREE.PointLight[] = [];
   private flames: THREE.Mesh[] = [];
   private held: THREE.Object3D | null = null;
+  private heldIn: THREE.Object3D | null = null;
   private heldKey = '';
   private rand: () => number;
   private uid = 1;
@@ -91,6 +94,9 @@ export class Game {
   private mouseDown = false;
   private lastCause = '';
   private rafId = 0;
+  /** Sichtbare Spielfigur (Ansicht von hinten) */
+  readonly avatar: Avatar;
+  private wasOnGround = true;
 
   constructor(readonly canvas: HTMLCanvasElement, readonly seed: number, quality: Quality, save: SaveData | null) {
     this.q = QUALITY[quality];
@@ -106,6 +112,8 @@ export class Game {
     this.world.scene.add(this.camera);
     this.player = new Player(this.camera);
     this.rand = rng(seed + 99);
+    this.avatar = new Avatar();
+    this.world.scene.add(this.avatar.root);
 
     // Fester Pool von Feuerlichtern, damit sich die Shader beim Bauen eines Feuers nicht neu übersetzen
     for (let i = 0; i < 3; i++) {
@@ -234,6 +242,10 @@ export class Game {
       }
       if (e.code === 'KeyR') this.rotStep = (this.rotStep + 1) % 4;
       if (e.code === 'KeyC') this.commandPet();
+      if (e.code === 'KeyV') {
+        this.player.view = this.player.view === 'third' ? 'first' : 'third';
+        this.hud.log(this.player.view === 'third' ? 'Ansicht von hinten (V)' : 'Ansicht aus den Augen (V)', '');
+      }
       if (e.code === 'Space') e.preventDefault();
     });
     addEventListener('keyup', (e) => this.player.keys.delete(e.code));
@@ -356,7 +368,7 @@ export class Game {
       this.weight = this.inv.slots.reduce((w, sl) => w + (sl ? ITEMS[sl.id].weight * sl.n : 0), 0);
       const over = this.weight > pd.maxWeight;
       if (this.riding) this.rideStep(dt);
-      else this.player.update(dt, (x, z) => this.world.groundAt(x, z), this.boxes, over ? 0 : this.vitals.stamina, over ? 0.45 : 1);
+      else this.player.update(dt, (x, z) => this.world.groundAt(x, z), this.boxes, over ? 0 : this.vitals.stamina, over ? 0.45 : 1, (x, z, r) => this.solidForPlayer(x, z, r));
       const night = isNight(this.time);
       // Wärme: Lagerfeuer oder eine gezähmte Glutmähne in der Nähe
       const nearFire = this.nearKind('lagerfeuer', 6) || this.creatures.some((c) => c.tamed && SPECIES[c.species].fire && c.mode !== 'tot' && Math.hypot(c.x - this.player.pos.x, c.z - this.player.pos.z) < 7);
@@ -384,6 +396,7 @@ export class Game {
     this.updateTarget();
     this.updateGhost();
     this.updateHeld(dt);
+    this.updateAvatar(dt);
     this.updateFires(dt);
     this.world.updateSky(this.time, this.player.pos, this.q.view);
     this.camera.far = this.q.view * 1.2 + 900;
@@ -414,8 +427,15 @@ export class Game {
     return this.inv.slots[this.hot];
   }
 
+  /** Ausgangspunkt fürs Zielen: in der Ansicht von hinten die Kameralinie auf Höhe der Figur, sonst die Augen */
+  private aimOrigin(): THREE.Vector3 {
+    if (this.player.view === 'first' || this.riding) return this.player.eye();
+    const fwd = this.player.forward();
+    return this.camera.position.clone().addScaledVector(fwd, this.player.camDist);
+  }
+
   private updateTarget(): void {
-    const eye = this.player.eye();
+    const eye = this.aimOrigin();
     const fwd = this.player.forward();
     let best: Target | null = null;
     const consider = (p: THREE.Vector3, radius: number, reach: number, t: Target) => {
@@ -542,6 +562,7 @@ export class Game {
     if (this.attackCd > 0) return;
     this.attackCd = 0.5;
     this.swing = 1;
+    this.avatar.anim?.once('schlag', 1.3);
     const t = this.target;
     const sel = this.selected();
     const tool = sel ? ITEMS[sel.id].tool : undefined;
@@ -575,7 +596,7 @@ export class Game {
     this.attackCd = 1.1;
     this.wearSelected();
     sfx.dart();
-    const eye = this.player.eye();
+    const eye = this.aimOrigin();
     const fwd = this.player.forward();
     let hit: CreatureState | null = null;
     let best = 40;
@@ -787,14 +808,15 @@ export class Game {
     this.player.sprinting = false;
     this.player.inWater = false;
     const m = this.models.get(c.uid)!;
-    const seatY = Math.max(this.world.groundAt(c.x, c.z), -0.6) + m.seat * size;
-    this.player.pos.set(c.x, seatY + 0.85 - 1.65, c.z);
+    this.poseCreature(c, m, Math.abs(speed), false, performance.now() / 1000, dt);
+    const seat = this.seatPos(c, m);
+    this.player.pos.set(seat.x, seat.y + 0.85 - 1.65, seat.z);
+    const view = this.player.view;
+    this.player.view = 'first';
     this.player.syncCamera();
-    // Beim Reiten schaut die Kamera von hinten über das Tier (Schulterblick), damit Kopf und Mähne nicht die Sicht nehmen
-    const back = this.player.forward().multiplyScalar(-(3.5 + size * 2.2));
-    this.camera.position.add(back).add(new THREE.Vector3(0, 1.2 + size * 0.4, 0));
-    const gy = this.world.groundAt(this.camera.position.x, this.camera.position.z) + 0.5;
-    if (this.camera.position.y < gy) this.camera.position.y = gy;
+    this.player.view = view;
+    // Von hinten schaut die Kamera über das Tier, damit Kopf und Mähne nicht die Sicht nehmen
+    if (view === 'third') this.player.pullBack(3.2 + size * 2.4, 0, 1.0 + size * 0.45);
     const e = this.fireEnergy.get(c.uid) ?? 100;
     this.fireEnergy.set(c.uid, Math.min(100, e + dt * 9));
     (c as CreatureState & { speedNow?: number }).speedNow = Math.abs(speed);
@@ -1049,7 +1071,7 @@ export class Game {
 
   /** Punkt auf Gelände oder Bauteil, auf den der Spieler zielt */
   private aimPoint(max: number): { x: number; z: number } | null {
-    const eye = this.player.eye();
+    const eye = this.aimOrigin();
     const fwd = this.player.forward();
     for (let t = 0.5; t < max; t += 0.2) {
       const x = eye.x + fwd.x * t;
@@ -1133,13 +1155,25 @@ export class Game {
     const key = sel?.id ?? '';
     if (key !== this.heldKey) {
       this.heldKey = key;
-      if (this.held) this.camera.remove(this.held);
+      this.held?.parent?.remove(this.held);
       this.held = tool ? toolModel(tool.kind, sel!.id.startsWith('metall')) : null;
-      if (this.held) {
-        this.held.scale.setScalar(0.55);
-        this.camera.add(this.held);
-      }
+      this.heldIn = null;
     }
+    // Werkzeug: in der Ansicht von hinten in der rechten Hand der Figur, sonst vor der Kamera
+    const holder = this.player.view === 'third' && this.avatar.hand ? this.avatar.hand : this.camera;
+    if (this.held && this.heldIn !== holder) {
+      holder.add(this.held);
+      this.heldIn = holder;
+    }
+    if (this.held && holder !== this.camera) {
+      this.held.visible = !this.riding;
+      this.held.scale.setScalar(1);
+      // Griff in der Faust, Kopf nach vorne
+      this.held.position.set(0, -0.05, 0.03);
+      this.held.rotation.set(Math.PI / 2, 0, 0);
+      return;
+    }
+    if (this.held) this.held.scale.setScalar(0.55);
     this.swing = Math.max(0, this.swing - dt * 3.5);
     if (this.held) this.held.visible = !this.riding;
     if (this.held) {
@@ -1154,17 +1188,31 @@ export class Game {
 
   private biomeSpecies(b: Biome, night: boolean): SpeciesId | null {
     const r = this.rand();
+    const wild = (sp: SpeciesId) => this.creatures.filter((c) => c.species === sp && !c.tamed && c.mode !== 'tot').length;
+    // Grosse Arten bleiben selten, damit die Insel nicht überfüllt wird
+    const rare = (sp: SpeciesId, max: number) => (wild(sp) < max ? sp : null);
     switch (b) {
       case 'strand':
-        return r < 0.7 ? 'panzerschnecke' : 'stelzhuhn';
+        return r < 0.55 ? 'panzerschnecke' : r < 0.8 ? 'stelzhuhn' : rare('parasaurolophus', 4) ?? 'stelzhuhn';
       case 'wiese':
-        return r < 0.5 ? 'stelzhuhn' : r < 0.85 ? 'moosbock' : night ? 'grathund' : 'panzerschnecke';
+        if (r < 0.28) return 'stelzhuhn';
+        if (r < 0.48) return 'moosbock';
+        if (r < 0.64) return rare('parasaurolophus', 6) ?? 'moosbock';
+        if (r < 0.78) return rare('triceratops', 4) ?? 'moosbock';
+        if (r < 0.86) return rare('brachiosaurus', 2) ?? 'stelzhuhn';
+        if (r < 0.94) return rare('raptor', 5) ?? 'stelzhuhn';
+        return night ? 'grathund' : 'panzerschnecke';
       case 'wald':
-        return r < 0.45 ? 'moosbock' : r < (night ? 0.95 : 0.7) ? 'grathund' : 'stelzhuhn';
+        if (r < 0.3) return 'moosbock';
+        if (r < 0.48) return rare('stegosaurus', 4) ?? 'moosbock';
+        if (r < 0.64) return rare('raptor', 6) ?? 'grathund';
+        if (r < 0.7) return rare('trex', 2) ?? 'grathund';
+        return r < (night ? 0.95 : 0.85) ? 'grathund' : 'stelzhuhn';
       case 'fels':
       case 'gipfel':
         // Glutmähnen leben am Grat, aber höchstens drei wilde gleichzeitig
-        if (r < 0.22 && this.creatures.filter((c) => c.species === 'glutmaehne' && !c.tamed).length < 3) return 'glutmaehne';
+        if (r < 0.22 && wild('glutmaehne') < 3) return 'glutmaehne';
+        if (r < 0.3) return rare('trex', 2) ?? 'grathund';
         return r < 0.75 ? 'grathund' : 'moosbock';
       default:
         return null;
@@ -1174,7 +1222,7 @@ export class Game {
   /** Wildstufe: meist niedrig, selten hoch; Glutmähnen ab Stufe 5 */
   private wildLevel(sp: SpeciesId): number {
     const l = 1 + Math.floor(Math.pow(this.rand(), 1.8) * MAX_WILD_LEVEL);
-    return sp === 'glutmaehne' ? Math.max(5, l) : l;
+    return sp === 'glutmaehne' || sp === 'trex' ? Math.max(5, l) : l;
   }
 
   private spawnWild(initial: boolean): void {
@@ -1201,7 +1249,7 @@ export class Game {
 
   addCreature(c: CreatureState): void {
     this.creatures.push(c);
-    const m = creatureModel(c.species);
+    const m = gltfCreature(c.species) ?? creatureModel(c.species);
     if (c.tamed) (m.body.material as THREE.MeshStandardMaterial).emissive.setHex(0x1a2a10);
     this.models.set(c.uid, m);
     this.world.scene.add(m.root);
@@ -1254,7 +1302,7 @@ export class Game {
       }
       (m.body.material as THREE.MeshStandardMaterial).emissive.setHex(c.burn > 0 && !sp.fire ? 0x802000 : c.tamed ? 0x1a2a10 : 0x000000);
       if (m.saddle) m.saddle.visible = c.saddled;
-      if (m.mane) {
+      if (m.mane && !m.anim) {
         const f = 1 + Math.sin(now * 9 + c.uid) * 0.06;
         m.mane.scale.set(f, 1 + Math.sin(now * 13 + c.uid) * 0.1, f);
       }
@@ -1265,17 +1313,18 @@ export class Game {
         // Auf der Seite liegend, langsam atmend
         m.root.rotation.z = Math.min(Math.PI / 2.2, m.root.rotation.z + dt * 3);
         m.root.position.set(c.x, Math.max(this.world.groundAt(c.x, c.z), -0.6) + 0.1, c.z);
-        m.body.scale.y = 1 + Math.sin(now * 2) * 0.03;
-        m.legs.forEach((leg) => (leg.rotation.x = 0.3));
+        if (m.anim) {
+          m.anim.loop('stehen', 0.25);
+          if (dist < 120) m.anim.update(dt);
+        } else {
+          m.body.scale.y = 1 + Math.sin(now * 2) * 0.03;
+          m.legs.forEach((leg) => (leg.rotation.x = 0.3));
+        }
         continue;
       }
       m.root.rotation.z = Math.max(0, m.root.rotation.z - dt * 3);
-      m.body.scale.y = 1;
-      if (c.mode === 'geritten') {
-        const sn = (c as CreatureState & { speedNow?: number }).speedNow ?? 0;
-        this.poseCreature(c, m, sn, night, now);
-        continue;
-      }
+      if (!m.anim) m.body.scale.y = 1;
+      if (c.mode === 'geritten') continue;
       // Weit entfernte wilde Tiere ruhen (keine KI, nur Darstellung)
       if (!c.tamed && dist > 160) {
         m.root.visible = dist < this.q.view;
@@ -1283,6 +1332,7 @@ export class Game {
       }
       const target = this.riding && c.mode === 'jagen' ? this.riding : null;
       const intent = think(c, { px, pz, night, enemy: c.tamed ? enemy : undefined }, dt, this.rand);
+      if (intent.attack || intent.breath) m.anim?.once(intent.breath && m.anim.has('feuer') ? 'feuer' : 'angriff');
       if (intent.breath) {
         const dir = new THREE.Vector3(intent.dx, 0, intent.dz).normalize();
         c.heading = Math.atan2(intent.dx, intent.dz);
@@ -1303,11 +1353,14 @@ export class Game {
         const nx = c.x + intent.dx * speed * dt;
         const nz = c.z + intent.dz * speed * dt;
         const ok = this.world.groundAt(nx, nz) > 0.25 || c.tamed;
-        const blocked = this.boxes.some((b) => b.hy > 0.3 && Math.abs(nx - b.x) < b.hx + 0.5 * sp.size && Math.abs(nz - b.z) < b.hz + 0.5 * sp.size && b.y + b.hy > this.world.groundAt(nx, nz) + 0.6);
-        if (ok && !blocked) {
+        const free = (x: number, z: number) => !this.creatureBlocked(c, x, z);
+        // Erst gerade, dann an Hindernissen entlanggleiten
+        if (ok && free(nx, nz)) {
           c.x = nx;
           c.z = nz;
-        } else {
+        } else if (ok && free(nx, c.z)) c.x = nx;
+        else if (ok && free(c.x, nz)) c.z = nz;
+        else {
           c.tx = c.x - intent.dx * 15;
           c.tz = c.z - intent.dz * 15;
         }
@@ -1328,14 +1381,160 @@ export class Game {
         c.x = px - Math.sin(this.player.yaw) * -3;
         c.z = pz - Math.cos(this.player.yaw) * -3;
       }
-      this.poseCreature(c, m, speed, night, now);
+      this.poseCreature(c, m, speed, night, now, dt, dist);
+    }
+    this.separate();
+  }
+
+  /** Kreis-Radius eines Tiers für Kollisionen */
+  private bodyRadius(c: CreatureState): number {
+    return 0.45 * SPECIES[c.species].size;
+  }
+
+  /** Steht dem Tier an dieser Stelle ein Bauteil, Stamm oder Fels im Weg? Grosse Tiere (ab T. rex) brechen Bäume um. */
+  private creatureBlocked(c: CreatureState, x: number, z: number): boolean {
+    const size = SPECIES[c.species].size;
+    const g = this.world.groundAt(x, z);
+    if (this.boxes.some((b) => b.hy > 0.3 && Math.abs(x - b.x) < b.hx + 0.5 * size && Math.abs(z - b.z) < b.hz + 0.5 * size && b.y + b.hy > g + 0.6)) return true;
+    const id = this.world.blockingNode(x, z, this.bodyRadius(c));
+    if (id < 0) return false;
+    const n = this.world.nodes[id];
+    if (size >= 3 && n.kind === 'baum') {
+      this.world.depleteNode(id, NODE_REGROW.baum);
+      if (Math.hypot(x - this.player.pos.x, z - this.player.pos.z) < 40) sfx.wood();
+      return false;
+    }
+    return true;
+  }
+
+  /** Spieler kollidiert mit Stämmen, Felsen und Tieren (nicht mit dem eigenen Reittier) */
+  private solidForPlayer(x: number, z: number, r: number): boolean {
+    if (this.world.blockingNode(x, z, r) >= 0) return true;
+    for (const c of this.creatures) {
+      if (c.mode === 'tot' || c === this.riding) continue;
+      // Körper als Kapsel entlang der Blickrichtung des Tiers (vorne Brust, hinten Hüfte)
+      const half = 0.45 * SPECIES[c.species].size;
+      const hx = Math.sin(c.heading) * half;
+      const hz = Math.cos(c.heading) * half;
+      const rr = this.bodyRadius(c) * 0.85 + r;
+      const inside = (px: number, pz: number) => {
+        const t = THREE.MathUtils.clamp(((px - c.x) * hx + (pz - c.z) * hz) / (half * half), -1, 1);
+        const dx = px - (c.x + hx * t);
+        const dz = pz - (c.z + hz * t);
+        return dx * dx + dz * dz < rr * rr;
+      };
+      // Nur blockieren, wenn man nicht schon darin steckt (sonst bliebe man hängen)
+      if (inside(x, z) && !inside(this.player.pos.x, this.player.pos.z)) return true;
+    }
+    return false;
+  }
+
+  /** Tiere schieben sich gegenseitig und den Spieler sanft auseinander, statt ineinander zu stehen */
+  private separate(): void {
+    const list = this.creatures.filter((c) => c.mode !== 'tot' && c !== this.riding);
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      const ra = this.bodyRadius(a);
+      for (let j = i + 1; j < list.length; j++) {
+        const b = list[j];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const rr = ra + this.bodyRadius(b);
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= rr * rr || d2 < 1e-6) continue;
+        const d = Math.sqrt(d2);
+        const push = (rr - d) * 0.5;
+        // Schwere Tiere geben weniger nach
+        const wa = SPECIES[b.species].size / (SPECIES[a.species].size + SPECIES[b.species].size);
+        const wb = 1 - wa;
+        const ax = a.x - (dx / d) * push * wa * 2;
+        const az = a.z - (dz / d) * push * wa * 2;
+        const bx = b.x + (dx / d) * push * wb * 2;
+        const bz = b.z + (dz / d) * push * wb * 2;
+        if (a.mode !== 'bewusstlos' && this.world.blockingNode(ax, az, ra) < 0) {
+          a.x = ax;
+          a.z = az;
+        }
+        if (b.mode !== 'bewusstlos' && this.world.blockingNode(bx, bz, this.bodyRadius(b)) < 0) {
+          b.x = bx;
+          b.z = bz;
+        }
+      }
+      // Spieler: steckt er im Tier, wird er hinausgeschoben
+      if (this.riding) continue;
+      const dx = this.player.pos.x - a.x;
+      const dz = this.player.pos.z - a.z;
+      const rr = ra + 0.35;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < rr * rr && d2 > 1e-6 && this.player.pos.y < this.world.groundAt(a.x, a.z) + SPECIES[a.species].size * 1.6) {
+        const d = Math.sqrt(d2);
+        const nx = a.x + (dx / d) * rr;
+        const nz = a.z + (dz / d) * rr;
+        if (this.world.blockingNode(nx, nz, 0.35) < 0) {
+          this.player.pos.x = nx;
+          this.player.pos.z = nz;
+        }
+      }
     }
   }
 
-  private poseCreature(c: CreatureState, m: CreatureModel, speed: number, night: boolean, now: number): void {
+  /** Weltposition des Sitzes auf einem Reittier */
+  private seatPos(c: CreatureState, m: CreatureModel): THREE.Vector3 {
+    if (m.seatObj) {
+      m.root.updateMatrixWorld(true);
+      return m.seatObj.getWorldPosition(new THREE.Vector3());
+    }
+    return new THREE.Vector3(c.x, Math.max(this.world.groundAt(c.x, c.z), -0.6) + m.seat * SPECIES[c.species].size, c.z);
+  }
+
+  /** Spielfigur: sichtbar in der Ansicht von hinten und für andere Blickwinkel beim Reiten */
+  private updateAvatar(dt: number): void {
+    const a = this.avatar;
+    const p = this.player;
+    a.root.visible = p.view === 'third' && !this.dead;
+    if (!a.anim) return;
+    if (this.riding) {
+      const m = this.models.get(this.riding.uid);
+      const seat = m ? this.seatPos(this.riding, m) : p.pos;
+      a.root.position.set(seat.x, seat.y - 0.88, seat.z);
+      a.root.rotation.y = this.riding.heading;
+      a.anim.loop('reiten');
+    } else {
+      a.root.position.copy(p.pos);
+      // Figur schaut in Laufrichtung, beim Stehen in Blickrichtung
+      const v = Math.hypot(p.vel.x, p.vel.z);
+      let want = p.yaw + Math.PI;
+      if (v > 0.5) want = Math.atan2(p.vel.x, p.vel.z);
+      let d = want - a.root.rotation.y;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      a.root.rotation.y += d * Math.min(1, dt * 12);
+      if (p.inWater) a.anim.loop('schwimmen');
+      else if (!p.onGround && this.wasOnGround && p.vel.y > 1) a.anim.once('sprung', 1.2);
+      else if (v > 6) a.anim.loop('rennen', v / 8.5);
+      else if (v > 0.5) a.anim.loop('gehen', Math.max(0.6, v / 4.2));
+      else a.anim.loop('stehen');
+    }
+    this.wasOnGround = p.onGround;
+    a.anim.update(dt);
+  }
+
+  private poseCreature(c: CreatureState, m: CreatureModel, speed: number, night: boolean, now: number, dt = 0, dist = 0): void {
     m.root.visible = true;
     m.root.position.set(c.x, Math.max(this.world.groundAt(c.x, c.z), -0.6), c.z);
     m.root.rotation.y = c.heading;
+    if (m.anim) {
+      const st = stats(c);
+      const rel = speed / st.speed;
+      // Schrittlänge des Modells wächst mit seiner Grösse: grosse Tiere setzen ihre Füsse langsamer
+      const stride = Math.max(0.5, modelScale(c.species) * (SPECIES[c.species].size > 1.5 ? 1 : 1));
+      if (speed < 0.05) m.anim.loop(c.species === 'brachiosaurus' && Math.sin(now * 0.05 + c.uid) > 0.6 ? 'fressen' : 'stehen');
+      else if (rel < 0.95) m.anim.loop('gehen', Math.min(2, Math.max(0.5, speed / (1.6 * stride))));
+      else m.anim.loop('rennen', Math.min(2, Math.max(0.6, speed / (4.5 * stride))));
+      if (m.eyes) m.eyes.visible = night || SPECIES[c.species].fire === true;
+      // Weit weg genügt ein seltenes Nachführen der Animation
+      if (dist < 90 || (dist < this.q.view && Math.random() < 0.25)) m.anim.update(dist < 90 ? dt : dt * 4);
+      return;
+    }
     const phase = now * (4 + speed * 1.4);
     m.legs.forEach((leg, i) => (leg.rotation.x = speed > 0 ? Math.sin(phase + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI : 0)) * 0.6 : 0));
     if (m.head) m.head.rotation.x = speed > 0 ? Math.sin(phase * 2) * 0.2 : Math.sin(now / 0.7) * 0.1;

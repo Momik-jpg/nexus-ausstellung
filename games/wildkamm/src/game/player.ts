@@ -18,6 +18,11 @@ export class Player {
   moving = false;
   inWater = false;
   readonly keys = new Set<string>();
+  /** Ansicht: von hinten über die Schulter (Standard) oder aus den Augen; V schaltet um */
+  view: 'third' | 'first' = 'third';
+  /** Abstand der Kamera hinter der Figur (Mausrad im Spiel ändert ihn nicht, damit die Schnellleiste bleibt) */
+  camDist = 3.6;
+  private groundFn: ((x: number, z: number) => number) | null = null;
 
   constructor(readonly camera: THREE.PerspectiveCamera) {}
 
@@ -34,7 +39,8 @@ export class Player {
     return this.pos.clone().setY(this.pos.y + EYE);
   }
 
-  update(dt: number, ground: (x: number, z: number) => number, boxes: Box[], stamina: number, speedMul = 1): void {
+  update(dt: number, ground: (x: number, z: number) => number, boxes: Box[], stamina: number, speedMul = 1, solid?: (x: number, z: number, r: number) => boolean): void {
+    this.groundFn = ground;
     const k = this.keys;
     const f = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
     const s = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
@@ -67,9 +73,9 @@ export class Player {
     // Horizontal getrennt nach Achsen bewegen, damit man an Wänden entlanggleitet
     const next = this.pos.clone();
     next.x += this.vel.x * dt;
-    if (this.blocked(next, boxes)) next.x = this.pos.x;
+    if (this.blocked(next, boxes) || solid?.(next.x, next.z, RADIUS)) next.x = this.pos.x;
     next.z += this.vel.z * dt;
-    if (this.blocked(next, boxes)) next.z = this.pos.z;
+    if (this.blocked(next, boxes) || solid?.(next.x, next.z, RADIUS)) next.z = this.pos.z;
     next.y += this.vel.y * dt;
 
     // Boden: Gelände oder Oberseite eines Bauteils unter den Füssen
@@ -106,6 +112,18 @@ export class Player {
   syncCamera(): void {
     this.camera.position.copy(this.eye());
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    if (this.view === 'third') this.pullBack(this.camDist, 0.45, 0.25);
+  }
+
+  /** Kamera hinter die Figur setzen: Abstand, seitlicher Versatz (Schulter), Höhe; nie unter den Boden */
+  pullBack(dist: number, side: number, up: number): void {
+    const f = this.forward();
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const p = this.camera.position;
+    p.addScaledVector(f, -dist).addScaledVector(right, side);
+    p.y += up;
+    const g = this.groundFn ? this.groundFn(p.x, p.z) : -Infinity;
+    if (p.y < g + 0.4) p.y = g + 0.4;
   }
 
   /** Steht der Spielerkörper an dieser Stelle in einem Bauteil? Stufen bis 0,6 m werden überstiegen. */

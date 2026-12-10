@@ -883,7 +883,8 @@ def spieler(out):
         r = {}
         for s, p in (('L', 0.0), ('R', 0.5)):
             r['thigh' + s] = (X, -S(t, 1, p + p0) * amp)
-            r['shin' + s] = (X, max(0.0, S(t, 1, p + p0 + 0.3)) * amp * 1.5)
+            # Knochen 'foot' führt vom Knie zum Knöchel: dort beugt sich das Knie
+            r['foot' + s] = (X, max(0.0, S(t, 1, p + p0 + 0.3)) * amp * 1.5)
             r['upperArm' + s] = (X, S(t, 1, p) * amp * 0.8)
             r['lowerArm' + s] = (X, -0.25 - 0.2 * max(0.0, S(t, 1, p)))
         return r
@@ -913,11 +914,11 @@ def spieler(out):
         back = math.sin(k * math.pi / 2) * (1 - h)
         return {'upperArmR': [(X, -2.3 * back + 0.8 * h * (1 - max(0.0, (t - 0.75) / 0.25))), (Z, -0.2 * back)],
                 'lowerArmR': (X, -0.6 * back - 0.2), 'spine': [(Y, 0.35 * back - 0.25 * h), (X, 0.12 * h)],
-                'chest': (Y, 0.15 * back - 0.15 * h), 'thighL': (X, -0.2), 'shinL': (X, 0.2)}
+                'chest': (Y, 0.15 * back - 0.15 * h), 'thighL': (X, -0.2), 'footL': (X, 0.2)}
 
     def jump(t):
         k = math.sin(t * math.pi)
-        return {'thighL': (X, -0.7 * k), 'shinL': (X, 1.1 * k), 'thighR': (X, -0.3 * k), 'shinR': (X, 0.6 * k),
+        return {'thighL': (X, -0.7 * k), 'footL': (X, 1.1 * k), 'thighR': (X, -0.3 * k), 'footR': (X, 0.6 * k),
                 'upperArmL': (Z, 0.6 * k), 'upperArmR': (Z, -0.6 * k)}
 
     def swim(t):
@@ -927,7 +928,15 @@ def spieler(out):
             r['thigh' + s] = (X, 0.3 * S(t, 2, p))
         r['spine'] = (X, 0.5)
         return r
-    build_creature('spieler', joints, extras, col, {'stehen': (60, idle), 'gehen': (26, walk), 'rennen': (16, run), 'schlag': (14, swing), 'sprung': (20, jump), 'schwimmen': (30, swim)}, out, subdiv=2)
+    def ride(t):
+        r = {'spine': (X, 0.12 + 0.03 * S(t, 2)), '@lift': 0.0}
+        for s, sx in (('L', 1), ('R', -1)):
+            r['thigh' + s] = [(X, -1.4), (Z, 0.3 * sx)]
+            r['foot' + s] = (X, 1.45)
+            r['upperArm' + s] = (X, -0.55)
+            r['lowerArm' + s] = (X, -0.7)
+        return r
+    build_creature('spieler', joints, extras, col, {'stehen': (60, idle), 'gehen': (26, walk), 'rennen': (16, run), 'schlag': (14, swing), 'sprung': (20, jump), 'schwimmen': (30, swim), 'reiten': (40, ride)}, out, subdiv=2)
 
 
 # ---------------------------------------------------------------------------------------------------------------
