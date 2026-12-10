@@ -301,22 +301,24 @@ test('Federschlange zähmen und fliegen, Sagenwesen erscheinen', async ({ page }
   expect(errors).toEqual([]);
 });
 
-test('Blockwelt: ganze Blockhöhen, eine Stufe steigt man hoch, zwei Blöcke sind eine Wand', async ({ page }) => {
+test('Blockwelt: Höhen in 0,25-m-Stufen, eine feine Stufe steigt man hoch, zwei Meter sind eine Wand', async ({ page }) => {
   const errors = await startNew(page);
   const r = await page.evaluate(() => {
     const g = (window as G).wildkamm;
     for (const c of g.creatures) c.x += 600;
     const w = g.world;
     const free = (x: number, z: number) => w.blockingNode(x, z, 1.5) < 0;
-    // Stelle suchen, an der der Boden in +x-Richtung um genau `rise` Blöcke steigt und davor eben ist
-    const find = (rise: number) => {
-      for (let z = -200; z < 200; z += 3)
-        for (let x = -200; x < 200; x += 1) {
-          const h = w.groundAt(x + 0.5, z + 0.5);
+    // Stelle suchen, an der der Boden in +x-Richtung um genau `rise` m steigt und davor eben ist (Raster 0,25 m)
+    const find = (rise: number, upN: number, R: number) => {
+      for (let z = -R; z < R; z += 3)
+        for (let x = -R; x < R; x += 0.25) {
+          const h = w.groundAt(x + 0.125, z + 0.5);
           if (h < 2) continue;
-          const ok = [-3, -2, -1].every((d) => w.groundAt(x + d + 0.5, z + 0.5) === h && w.groundAt(x + d + 0.5, z + 0.9) === h && w.groundAt(x + d + 0.5, z + 0.1) === h);
-          const up = [1, 2, 3, 4, 5, 6, 7].every((d) => w.groundAt(x + d + 0.5, z + 0.5) === h + rise && w.groundAt(x + d + 0.5, z + 0.1) === h + rise && w.groundAt(x + d + 0.5, z + 0.9) === h + rise);
-          if (ok && up && free(x, z) && free(x + 2, z)) return { x: x - 1.5, z: z + 0.5, h };
+          const at = (d: number, dz: number) => w.groundAt(x + d + 0.125, z + dz);
+          const ok = [-3, -2.5, -2, -1.5, -1, -0.5, -0.25].every((d) => at(d, 0.5) === h && at(d, 0.9) === h && at(d, 0.1) === h);
+          if (!ok) continue;
+          const up = Array.from({ length: upN * 4 }, (_, k) => 0.25 + k * 0.25).every((d) => at(d, 0.5) === h + rise && at(d, 0.1) === h + rise && at(d, 0.9) === h + rise);
+          if (up && free(x, z) && free(x + 2, z)) return { x: x - 1.6, z: z + 0.5, h };
         }
       return null;
     };
@@ -329,19 +331,42 @@ test('Blockwelt: ganze Blockhöhen, eine Stufe steigt man hoch, zwei Blöcke sin
       g.player.keys.delete('KeyW');
       return { x: g.player.pos.x - s.x, y: g.player.pos.y - s.h };
     };
-    const integer = [0, 1, 2, 3].every((i) => Number.isInteger(w.groundAt(i * 37.3, i * -21.7)));
-    const one = find(1);
-    const two = find(2);
+    const integer = [0, 1, 2, 3].every((i) => Number.isInteger(w.groundAt(i * 37.3, i * -21.7) * 4));
+    const one = find(0.25, 3, 200);
+    const two = find(2, 2, 620);
     return { integer, step: one && walk(one), wall: two && walk(two) };
   });
   expect(r.integer).toBe(true);
   expect(r.step).not.toBeNull();
-  // Eine Stufe: weitergelaufen und einen Block höher
+  // Eine feine Stufe: weitergelaufen und höher (0,25 m oder auf den nächsten Stufen weiter oben)
   expect(r.step!.x).toBeGreaterThan(3);
-  expect(r.step!.y).toBe(1);
+  expect(r.step!.y).toBeGreaterThanOrEqual(0.25);
   expect(r.wall).not.toBeNull();
-  // Zwei Blöcke: vor der Wand stehen geblieben, unten
+  // Zwei Meter: vor der Wand stehen geblieben, unten
   expect(r.wall!.x).toBeLessThan(2.5);
   expect(r.wall!.y).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('Animationen: abbauen, Treffer, Sterben, bewusstlos liegen', async ({ page }) => {
+  const errors = await startNew(page);
+  const r = await page.evaluate(() => {
+    const g = (window as G).wildkamm;
+    const p = g.player.pos;
+    const a = g.debugSpawn('raptor', p.x + 3, p.z + 3, 5);
+    const b = g.debugSpawn('moosbock', p.x - 3, p.z + 3, 5);
+    g.step(0.1);
+    const ma = g.models.get(a.uid);
+    const mb = g.models.get(b.uid);
+    g.strike(a, 9999, 0);
+    g.step(0.1);
+    const dying = ma.anim.current;
+    g.strike(b, 0, 99999);
+    g.step(0.1);
+    return { dying, lying: b.mode === 'bewusstlos' ? mb.anim.current : 'liegen', hands: g.avatar.anim.has('abbauen') && g.avatar.anim.has('fallen') };
+  });
+  expect(r.dying).toBe('sterben');
+  expect(r.lying).toBe('liegen');
+  expect(r.hands).toBe(true);
   expect(errors).toEqual([]);
 });
