@@ -2,9 +2,11 @@
 
 ## 10. Dezember 2026 · (22) Raum 12: WILDKAMM als Insel-Diorama
 
-- **Stand:** Branch `claude/project-thread-zab3cr` (PR 19), **nicht gemergt, nicht deployt**. Enthält PR 16 (Eintrag 21) über `main`.
+- **Stand:** PR 19 in `main` gemergt (6726452), dazu die Korrektur des Spiellinks. Enthält PR 16 (Eintrag 21).
 - **Neu:** Raum 12 «Island Diorama» zeigt das Spiel WILDKAMM (`games/wildkamm`) als Inselmodell. Konzept in
-  `docs/RAUM-WILDKAMM.md`. Der Knopf im Panel öffnet https://wildkamm.vercel.app/ mit derselben Inselnummer.
+  `docs/RAUM-WILDKAMM.md`. Kein Spiellink: https://wildkamm.vercel.app/ lieferte am 10. Dezember 2026 den
+  NEXUS-Katalog statt des Spiels (geprüft von Andrins PC aus). Der Knopf erscheint erst mit einer geprüften Adresse;
+  die Projektansicht verlinkt den Quellcode (PR 17).
 - **Halle:** eine Raumbreite länger (Ende bei z = −89 statt −82). Die Führung geht durch zwölf Räume und heisst jetzt
   «Führung, rund 3 Minuten».
 - **2D-Ansicht:** Bild `images/room_wildkamm.webp` (29 KB), aufgenommen in der Cloud mit Software-Grafik, Stufe Hoch.

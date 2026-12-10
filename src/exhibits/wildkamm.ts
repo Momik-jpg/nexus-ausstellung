@@ -8,8 +8,11 @@ import { button, note, readouts, segmented, el } from '../ui/controls';
 // WILDKAMM als Inselmodell auf einem Sockel. Das Gelände entsteht mit demselben Verfahren wie im Spiel
 // (games/wildkamm/src/logic/terrain.ts und rng.ts), verkleinert und überhöht. Kein Spielcode, keine eigenen Lichter.
 
-/** Adresse des Spiels; null, solange WILDKAMM nicht online ist (dann erscheint kein Link). Der Link öffnet dieselbe Insel (?insel=). */
-export const WILDKAMM_URL: string | null = 'https://wildkamm.vercel.app/';
+/**
+ * Adresse des Spiels; null, solange keine geprüfte Adresse feststeht (dann erscheint kein Link). Der Link öffnet dieselbe
+ * Insel (?insel=). wildkamm.vercel.app lieferte am 10. Dezember 2026 den NEXUS-Katalog statt des Spiels.
+ */
+export const WILDKAMM_URL: string | null = null;
 
 // --- Geländeverfahren aus WILDKAMM (gleiche Nummer, gleiche Insel) ---
 const WORLD_SIZE = 640;
