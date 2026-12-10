@@ -17,6 +17,21 @@ Die Entwicklungsvorschau läuft unter http://localhost:5191. `npm run build` pr�
 und erzeugt den Produktionsbuild in `dist/`; `npm run preview` liefert ihn unter http://localhost:5192 aus.
 `?insel=1234` in der Adresse erzeugt immer dieselbe Insel.
 
+## Als eigenes Vercel-Projekt bereitstellen
+
+Verwende für WILDKAMM ein eigenes Vercel-Projekt. Der Git-Branch für das Deployment muss den Ordner `games/wildkamm` enthalten. Wähle folgende Einstellungen im Spielprojekt. [Vercel-Anleitung für mehrere Projekte im selben Repository](https://vercel.com/docs/monorepos#add-a-monorepo-through-the-vercel-dashboard)
+
+| Einstellung | Wert |
+| --- | --- |
+| Root Directory | `games/wildkamm` |
+| Framework Preset | Vite |
+| Node.js Version | 24.x |
+| Install Command | `npm ci` |
+| Build Command | `npm run build` |
+| Output Directory | `dist` |
+
+Prüfe zuerst eine Vorschau des Spielprojekts. Öffne ihre Adresse mit `?insel=1337` in einem frischen Browserprofil. Der Tab muss «WILDKAMM» heissen. Wähle «Neue Insel» und prüfe in der Browserkonsole, ob `window.wildkamm.seed` den Wert `1337` hat. Erst nach dieser Prüfung eignet sich die Spieladresse als Ziel für den Knopf im NEXUS-Raum.
+
 ## Was drin ist
 
 | System | Umsetzung |
