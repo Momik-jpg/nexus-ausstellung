@@ -104,6 +104,7 @@ export class World {
   private rainMesh!: THREE.LineSegments;
   private rainPos!: Float32Array;
   private flash = 0;
+  private moon!: THREE.Mesh;
   private nextFlash = 6;
   /** Wird bei einem Blitz aufgerufen (Donner) */
   onThunder: ((delay: number) => void) | null = null;
@@ -144,6 +145,10 @@ export class World {
     this.buildClouds();
     this.buildChips();
     this.buildRain();
+    // Eckiger Mond aus Blöcken, gegenüber der Sonne
+    this.moon = new THREE.Mesh(new THREE.BoxGeometry(34, 34, 2), new THREE.MeshBasicMaterial({ map: tex('schnee'), color: 0xdfe8ff, fog: false, transparent: true }));
+    this.moon.renderOrder = -1;
+    this.scene.add(this.moon);
   }
 
   private col(i: number, j: number): number {
@@ -912,6 +917,11 @@ export class World {
     u.glow.value.setHex(0xffd9a0).multiplyScalar(el > -0.2 ? 1 - wet : 0);
     this.sky.position.copy(center);
     this.stars.position.copy(center);
+    this.moon.position.copy(center).addScaledVector(dir, -780);
+    this.moon.lookAt(center);
+    const mo = 1 - THREE.MathUtils.smoothstep(el, -0.25, 0.08);
+    (this.moon.material as THREE.MeshBasicMaterial).opacity = mo * (1 - wet * 0.9);
+    this.moon.visible = mo > 0.01;
     (this.stars.material as THREE.PointsMaterial).opacity = 1 - THREE.MathUtils.smoothstep(el, -0.2, 0.05);
 
     this.skyColor.copy(u.horizon.value);
@@ -929,11 +939,11 @@ export class World {
     wu.uSunCol.value.copy(this.sun.color).multiplyScalar(el > -0.05 ? 1 : 0.35);
     wu.uSky.value.copy(this.fog.color);
     wu.uSkyTop.value.copy(u.top.value);
-    wu.uDay.value = (0.25 + day * 0.75) * (1 - wet * 0.45) + this.flash * 0.5;
+    wu.uDay.value = (0.1 + day * 0.9) * (1 - wet * 0.45) + this.flash * 0.5;
     // Wolken ziehen mit dem Wind und nehmen die Farbe des Himmels an
     this.clouds.position.x = ((performance.now() / 1000) * 2.2) % 1800 - 0;
     const cm = (this.clouds.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
-    cm.color.setHex(0xffffff).lerp(new THREE.Color(0xffb38a), dusk * 0.5).lerp(new THREE.Color(0x6c7480), wet * 0.8).multiplyScalar(0.18 + day * 0.82);
+    cm.color.setHex(0xffffff).lerp(new THREE.Color(0xffb38a), dusk * 0.5).lerp(new THREE.Color(0x6c7480), wet * 0.8).multiplyScalar(0.05 + day * 0.95);
     cm.opacity = 0.85 + wet * 0.13;
     this.tickRain(1 / 60, center);
     // Ferne Gelände- und Pflanzenstücke ausblenden (hinter dem Nebel)
