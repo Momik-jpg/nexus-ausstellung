@@ -1,4 +1,4 @@
-// Die ganze Führung ohne Eingriff, in Echtzeit (rund 2½ Minuten). Läuft nur in Chromium.
+// Die ganze Führung ohne Eingriff, in Echtzeit (rund 3 Minuten). Läuft nur in Chromium.
 import { expect, test } from '@playwright/test';
 import { expectClean, hasWebGL2, prefer3D, ROOMS, watch } from './helpers';
 
@@ -23,7 +23,7 @@ test('ganze Führung: alle zwölf Räume in der Reihenfolge der Ausstellung, End
   expect(seconds).toBeGreaterThan(12 * 12 - 1);
   expect(seconds).toBeLessThan(12 * 12 + 40);
   await expect(page.locator('.toast.is-on')).toContainText('Führung beendet');
-  await expect(page).toHaveURL(/#umbra$/);
-  await expect(page.locator('.panel-title')).toHaveText('Umbra');
+  await expect(page).toHaveURL(/#wildkamm$/);
+  await expect(page.locator('.panel-title')).toHaveText('WILDKAMM');
   expectClean(problems);
 });
