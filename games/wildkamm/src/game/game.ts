@@ -15,7 +15,7 @@ import { freshVitals, tickVitals, eat, isNight, clockLabel, DAY_LENGTH, clamp, t
 import { SPECIES, think, hurt, feed, spawnCreature, setUidBase, stats, tickUnconscious, MAX_WILD_LEVEL, type CreatureState, type SpeciesId } from '../logic/creatures.ts';
 import { freshProgress, gainXp, spendPoint, derived, STAT_NAME, type Progress, type StatId } from '../logic/progress.ts';
 import { snap, collider, GRID, GRID_KINDS, type Structure, type Placement } from '../logic/building.ts';
-import { findSpawn, biomeAt, WORLD_SIZE, type Biome } from '../logic/terrain.ts';
+import { findSpawn, biomeAt, WORLD_SIZE, WATER_LEVEL, type Biome } from '../logic/terrain.ts';
 import { SAVE_KEY, SAVE_VERSION, serialize, type SaveData } from '../logic/save.ts';
 import { rng } from '../logic/rng.ts';
 
@@ -361,8 +361,10 @@ export class Game {
       const dt = Math.min(0.1, this.clock.getDelta());
       if (this.menu) this.menuStep(dt);
       else this.step(dt);
-      if (this.camera.fov !== settings.fov) {
-        this.camera.fov = settings.fov;
+      // Beim Sprinten weitet sich das Sichtfeld leicht
+      const fovGoal = settings.fov + (!this.menu && this.player.sprinting && this.player.moving ? 7 : 0);
+      if (Math.abs(this.camera.fov - fovGoal) > 0.01) {
+        this.camera.fov += (fovGoal - this.camera.fov) * Math.min(1, dt * 6);
         this.camera.updateProjectionMatrix();
       }
       this.renderer.render(this.world.scene, this.camera);
@@ -1609,6 +1611,7 @@ export class Game {
       let d = want - a.root.rotation.y;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       a.root.rotation.y += d * Math.min(1, dt * 12);
+      this.footFx(dt, v);
       if (p.inWater) a.anim.loop('schwimmen');
       else if (!p.onGround && this.wasOnGround && p.vel.y > 1) a.anim.once('sprung', 1.2);
       else if (v > 6) a.anim.loop('rennen', v / 8.5);
@@ -1617,6 +1620,28 @@ export class Game {
     }
     this.wasOnGround = p.onGround;
     a.anim.update(dt);
+  }
+
+  /** Staub beim Rennen, Aufprall nach Sprüngen, Spritzer im Wasser */
+  private dustT = 0;
+  private wasInWater = false;
+  private airT = 0;
+  private footFx(dt: number, speed: number): void {
+    const p = this.player;
+    const at = (dy: number) => new THREE.Vector3(p.pos.x, p.pos.y + dy, p.pos.z);
+    if (!p.onGround) this.airT += dt;
+    if (p.onGround && !this.wasOnGround && this.airT > 0.35) {
+      this.world.burst(at(0.1), this.world.dustColors(p.pos.x, p.pos.z), 10);
+    }
+    if (p.onGround) this.airT = 0;
+    if (p.inWater !== this.wasInWater) this.world.burst(new THREE.Vector3(p.pos.x, WATER_LEVEL + 0.1, p.pos.z), this.world.dustColors(p.pos.x, p.pos.z), 18);
+    this.wasInWater = p.inWater;
+    this.dustT -= dt;
+    if (this.dustT <= 0 && speed > 0.5 && (p.onGround || p.inWater)) {
+      this.dustT = p.inWater ? 0.35 : p.sprinting ? 0.16 : 0.45;
+      const y = p.inWater ? WATER_LEVEL + 0.05 : p.pos.y + 0.05;
+      this.world.burst(new THREE.Vector3(p.pos.x, y, p.pos.z), this.world.dustColors(p.pos.x, p.pos.z), p.sprinting ? 3 : 2);
+    }
   }
 
   private poseCreature(c: CreatureState, m: CreatureModel, speed: number, night: boolean, now: number, dt = 0, dist = 0): void {

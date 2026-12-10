@@ -37,6 +37,22 @@ const FACES: Record<Block, [string, string, string]> = {
 
 /** Treffer-Punkte je Knotenart (Schläge bis erschöpft) und Nachwachszeit in Sekunden */
 export const NODE_HITS: Record<NodeKind, number> = { baum: 6, busch: 2, faser: 1, stein: 5, erz: 6 };
+/** Staubfarben je Blockart */
+const DUST: Record<string, number[]> = {
+  gras: [0x5c9c34, 0x76b446, 0x744e30],
+  gras2: [0x356d26, 0x4a8834, 0x664428],
+  sand: [0xe2cf94, 0xd8c486, 0xf2e4b6],
+  stein: [0x7e7e7a, 0x9a9a95, 0x6f6f6b],
+  schnee: [0xffffff, 0xe8eef5, 0xdde4ee],
+  erde: [0x744e30, 0x825a38, 0x664428],
+  kies: [0x8a8478, 0x6e695f, 0xa49d8e],
+  feld: [0x6a4428, 0x5e3c22, 0x6f9a34],
+  kalk: [0xd9cca8, 0xcfc09a],
+  inka: [0x9a9488, 0x8a8478],
+  rot: [0xa8362a, 0x9a2f24],
+  glyphe: [0xd9cca8, 0xcfc09a]
+};
+
 /** Farben der Splitter je Rohstoff */
 const CHIP_COLORS: Record<NodeKind | 'blatt', number[]> = {
   baum: [0x6a4a2c, 0x8a6440, 0xb48c58, 0x4e3620],
@@ -656,6 +672,15 @@ export class World {
       this.chips.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3(), life: 0, s: 0 });
     }
     this.scene.add(this.chipMesh);
+  }
+
+  /** Farben des Bodens an einer Stelle (für Staub und Spritzer) */
+  dustColors(x: number, z: number): number[] {
+    if (this.groundAt(x, z) < WATER_LEVEL + 0.2) return [0xeaf6fb, 0xbfe4ef, 0x8fd0e0, 0xffffff];
+    const i = Math.floor(x + HALF);
+    const j = Math.floor(z + HALF);
+    const b = i < 0 || j < 0 || i >= SIZE || j >= SIZE ? 'sand' : BLOCKS[this.kinds[j * SIZE + i]];
+    return DUST[b] ?? DUST.erde;
   }
 
   /** Splitter in den Farben des Materials, vom Schlagenden weg */
