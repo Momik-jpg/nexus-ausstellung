@@ -12,7 +12,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { configureScans } from './world/scans';
 import { PROJECTS } from './data/projects';
-import { AdaptiveQuality, frameStats, guessTier, isTouchDevice, renderMsaaFor, pixelRatioFor, resolutionReport, routeStats, settingsFor, type CompareRow, type RouteResult, type QualityMode, type Tier , mean, type DiagnoseResult, type DiagnoseRow } from './core/quality';
+import { AdaptiveQuality, TIERS, frameStats, guessTier, isTouchDevice, renderMsaaFor, pixelRatioFor, resolutionReport, routeStats, settingsFor, type CompareRow, type RouteResult, type QualityMode, type Tier , mean, type DiagnoseResult, type DiagnoseRow } from './core/quality';
 import { GpuTimer } from './core/gputimer';
 import { Director } from './core/director';
 import { Ambience } from './core/audio';
@@ -181,7 +181,11 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   scene.add(hall.group);
 
   // Lichtpool: wenige Spots, die den nächstgelegenen gebauten Räumen zugeteilt werden (konstante Shaderkosten)
-  const POOL = 3;
+  // Gemeldet: «beim Gehen ist immer nur ein Licht an». Mit 3 Spots bekamen nur die drei nächsten Räume Licht, und
+  // weil die Räume abwechselnd links und rechts alle 7 m liegen, tauschten die Ränge beim Gehen ständig: Ein Raum
+  // wurde hell, der vorherige dunkel. Ab Stufe Hoch reichen 6 Spots für alle Räume, die man vom Gang aus offen
+  // sieht (rund ±20 m). Die Zahl bleibt für die Sitzung fest, sonst müssten alle Shader neu übersetzt werden.
+  const POOL = TIERS.indexOf(quality.tier) >= TIERS.indexOf('high') ? 6 : 3;
   const pool = Array.from({ length: POOL }, () => {
     const s = new THREE.SpotLight(0xffffff, 0, 16, 0.6, 0.6, 1.4);
     scene.add(s, s.target);

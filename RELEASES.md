@@ -30,6 +30,9 @@
   Wand einen grossen Bogen. Jetzt verschiebt der Shader den Ausschnitt je Lamelle (zufällig, fest je Instanz).
 - **Ausleger-Schilder** grösser (1,5 × 0,72 m statt 1,15 × 0,54 m), feinere Textur, Name grösser und bei Bedarf
   zweizeilig; Schilder mit voller anisotroper Filterung.
+- **Raumlichter beim Gehen** (gemeldet: «beim Bewegen ist immer nur ein Licht an»): Der Lichtpool hatte 3 Spots für
+  die nächsten Räume; die Ränge tauschten beim Gehen ständig, ein Raum wurde hell, der vorige dunkel. Ab Stufe Hoch
+  (beim Start) jetzt 6 Spots. Mehrkosten auf Iris Xe nicht gemessen.
 - **Lampenkugeln**: In der Ferne kleiner als zwei Pixel und sehr hell, sie blitzten mit ihrem Glanz auf. Der Shader
   hält sie mindestens rund 2,5 Pixel breit und dunkelt sie im gleichen Mass ab (gleiche Lichtmenge).
 - Regression aus Eintrag 21 behoben: `warmShadows` zeichnete in ein 1 × 1-Ziel. Das Glas-Vorbild (Transmission)
