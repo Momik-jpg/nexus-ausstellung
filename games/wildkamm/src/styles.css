@@ -135,3 +135,62 @@ summary { cursor: pointer; color: var(--ink); }
 .settings output { font-variant-numeric: tabular-nums; color: var(--ink); min-width: 3.2rem; text-align: right; }
 .settings input[type=checkbox] { accent-color: var(--accent); width: 1.1rem; height: 1.1rem; justify-self: start; }
 #fps { position: fixed; right: 12px; bottom: 10px; z-index: 6; font: 12px ui-monospace, monospace; color: var(--dim); text-shadow: 0 1px 2px #000; }
+
+/* ---------------------------------------------------------------------------------------------------------
+   Kompakte Anzeigen: schlankere Leisten am Desktop, runde Anzeigen oben links auf dem Handy */
+#vitals { left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); width: 188px; gap: 3px; }
+#vitals .bar { height: 16px; font-size: 0.66rem; border-width: 1px; }
+#vitals .bar em { width: 18px; height: 14px; }
+#vitals .bar em .ic { width: 13px; height: 13px; }
+#vitals .bar i, #vitals .bar .lag, #vitals .bar::after { left: 20px; }
+#vitals .bar .v { top: 0; right: 5px; opacity: 0.9; }
+#vitals .bar[data-k='health'] { --c: #c8402f; }
+#vitals .bar[data-k='hunger'] { --c: #c7842e; }
+#vitals .bar[data-k='thirst'] { --c: #2f8fd0; }
+#vitals .bar[data-k='stamina'] { --c: #79b23f; }
+#vitals .bar[data-k='warmth'] { --c: #d9a21f; }
+#vitals .bar[data-k='weight'] { --c: #8d8676; }
+/* Volle, unwichtige Werte treten zurück, damit der Blick frei bleibt */
+#vitals .bar[data-k='weight'] .v { opacity: 0.7; }
+#hotbar { bottom: max(14px, env(safe-area-inset-bottom)); }
+#clock { right: max(16px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); }
+#clock b { font-size: 1.2rem; }
+
+@media (max-width: 760px), (max-height: 520px) {
+  #vitals { top: max(10px, env(safe-area-inset-top)); bottom: auto; left: max(10px, env(safe-area-inset-left)); width: auto; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: 70vw; }
+  #level-badge { flex-basis: 100%; grid-template-columns: 18px auto 80px auto; font-size: 0.75rem; }
+  #level-badge .ic { width: 16px; height: 16px; }
+  #vitals .bar { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; overflow: visible; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+    background: conic-gradient(var(--c, #888) calc(var(--f, 1) * 360deg), rgba(0, 0, 0, 0.55) 0); }
+  #vitals .bar::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: rgba(14, 11, 8, 0.85); }
+  #vitals .bar em { position: absolute; inset: 0; width: auto; height: auto; background: none; z-index: 3; }
+  #vitals .bar em .ic { width: 16px; height: 16px; }
+  #vitals .bar i, #vitals .bar .lag, #vitals .bar::after { display: none; }
+  #vitals .bar .v { display: none; }
+  #vitals .bar.low { animation: pulse 0.9s infinite alternate; }
+  #hotbar { gap: 3px; }
+  .slot { width: 40px; height: 40px; border-radius: 5px; }
+  .slot .ic { width: 26px; height: 26px; }
+  .slot .k { font-size: 0.55rem; }
+  .slot .n { font-size: 0.65rem; }
+  #compass { width: 200px; margin-left: -100px; top: max(8px, env(safe-area-inset-top)); }
+  #clock b { font-size: 1rem; }
+  #clock span { font-size: 0.72rem; }
+  #log { right: 10px; bottom: 70px; font-size: 0.75rem; }
+  #target { width: min(260px, 70vw); top: 52px; font-size: 0.78rem; }
+  #mount { top: auto; bottom: 70px; right: 10px; width: 170px; font-size: 0.75rem; }
+  #prompt { font-size: 0.8rem; }
+  .card { padding: 1.2rem; max-height: 92vh; overflow: auto; }
+  .card h1 { font-size: 1.7rem; letter-spacing: 0.12em; }
+  .settings { font-size: 0.8rem; gap: 0.45rem 0.5rem; }
+  #inventory { padding: 0.8rem; grid-template-columns: 1fr; gap: 1rem; max-height: 92vh; }
+  .grid { grid-template-columns: repeat(6, 44px); }
+  .grid .slot { width: 44px; height: 44px; }
+}
+@media (max-height: 520px) {
+  .card { width: min(640px, 86vw); padding: 0.9rem 1.2rem; max-height: 94vh; }
+  .card h1 { font-size: 1.35rem; margin-bottom: 0.2rem; }
+  .card .lead { font-size: 0.82rem; line-height: 1.35; margin: 0.3rem 0 0.6rem; }
+  .card button { padding: 0.45rem 1rem; }
+  .card details { margin-top: 0.3rem; }
+}

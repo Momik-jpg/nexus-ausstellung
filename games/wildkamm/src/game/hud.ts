@@ -55,6 +55,8 @@ export class Hud {
     for (const [k, el] of this.bars) {
       const frac = k === 'weight' ? Math.min(1, weight / maxWeight) : v[k as keyof Vitals] / 100;
       (el.querySelector('i') as HTMLElement).style.transform = `scaleX(${frac})`;
+      // Für die runde Anzeige auf kleinen Bildschirmen
+      el.style.setProperty('--f', frac.toFixed(3));
       const lag = el.querySelector('.lag') as HTMLElement | null;
       if (lag) {
         // Nachlauf: kleine, stetige Abnahme (Hunger) zeigt nichts, ein Treffer bleibt kurz hell stehen
