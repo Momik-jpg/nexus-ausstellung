@@ -1,5 +1,29 @@
 # Veröffentlichungen
 
+## 10. Dezember 2026 · (22) Raum 12: WILDKAMM als Insel-Diorama
+
+- **Stand:** Branch `claude/project-thread-zab3cr` (PR 19), **nicht gemergt, nicht deployt**. Enthält PR 16 (Eintrag 21) über `main`.
+- **Neu:** Raum 12 «Island Diorama» zeigt das Spiel WILDKAMM (`games/wildkamm`) als Inselmodell. Konzept in
+  `docs/RAUM-WILDKAMM.md`. Der Knopf im Panel öffnet https://wildkamm.vercel.app/ mit derselben Inselnummer.
+- **Halle:** eine Raumbreite länger (Ende bei z = −89 statt −82). Die Führung geht durch zwölf Räume und heisst jetzt
+  «Führung, rund 3 Minuten».
+- **2D-Ansicht:** Bild `images/room_wildkamm.webp` (29 KB), aufgenommen in der Cloud mit Software-Grafik, Stufe Hoch.
+
+### Geprüft
+
+- `npm run build`: Typen, Unit-Tests, Ladebudget (3D-Engine 242,6 von 262 KB gzip, Startseite 7,4 von 7,5 KB).
+- Browser-Tests Chromium in der Cloud (SwiftShader, keine Grafikkarte): 56 von 57 grün, ganze Führung grün.
+  Rot: `befund.spec.ts` «langer Text: Tippen blockiert die Seite nicht» (222 bis 317 ms, Grenze 200 ms), schon auf
+  `main` (c4ccf6f) in der Cloud rot. Vermutlich die Software-Grafik; auf einer Grafikkarte nicht nachgeprüft.
+- GitHub-Pipeline auf PR 19: alle Prüfungen grün.
+- Der Vercel-Status «wildkamm» ist auf diesem Branch rot, weil das Projekt `games/wildkamm` baut und der Ordner erst
+  mit PR 17 kommt. Kein Fehler von NEXUS.
+
+### Offen
+
+- Freigabelauf mit Grafikkarte (`npm run e2e:release`), Firefox und WebKit mit 3D.
+- Bildrate des neuen Raums auf echter Hardware nicht gemessen.
+
 ## 9. Dezember 2026 · (21) Schatten-Shader beim Gehen
 
 - **Stand:** Branch `claude/project-thread-jd3mzb` (PR 16), **nicht gemergt, nicht deployt**.

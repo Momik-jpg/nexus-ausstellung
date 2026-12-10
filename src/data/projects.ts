@@ -240,7 +240,7 @@ const RAW: ProjectInput[] = [
 ];
 
 /**
- * Aufnahmen der Räume aus der laufenden 3D-Ausstellung (Stufe Hoch, 2. Dezember 2026).
+ * Aufnahmen der Räume aus der laufenden 3D-Ausstellung (Stufe Hoch, 2. Dezember 2026; WILDKAMM am 10. Dezember 2026, Software-Grafik in der Cloud).
  * Sie zeigen die NEXUS-Demo im Raum, nicht das Originalprojekt; so sind sie auch beschriftet.
  */
 const ROOM_ALT: Record<string, string> = {
@@ -253,7 +253,8 @@ const ROOM_ALT: Record<string, string> = {
   ml: 'Raum Learning Table: Tisch mit blauer Fläche, darauf weisse und orange Punkte und eine kreisförmige Trennlinie',
   cvp: 'Raum Armory: drei Sockel mit Voxel-Objekten (Klinge, Rüstung und ein Pokal als Bossbelohnung) vor einer hellen Wand',
   befund: 'Raum Version Vault: Eichenschubladen an der Rückwand, davor ein schwarzes Gestell und die Infotafel',
-  umbra: 'Raum Shadow Theatre: drei schwarze Figuren (Baum, Mensch, Torbogen) werfen Schatten auf eine helle Wand, davor eine Lampe'
+  umbra: 'Raum Shadow Theatre: drei schwarze Figuren (Baum, Mensch, Torbogen) werfen Schatten auf eine helle Wand, davor eine Lampe',
+  wildkamm: 'Raum Island Diorama: runder Sockel mit einem Inselmodell aus Wald, Wiesen und verschneitem Grat in blauem Wasser, davor eine kleine Hütte, an der Wand das Schild WILDKAMM, Insel 1337'
 };
 function roomMedia(id: string, room: string): Media[] {
   const alt = ROOM_ALT[id];
