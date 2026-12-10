@@ -1691,6 +1691,214 @@ def amaru(out):
     build_creature('amaru', joints, e, col, {'stehen': (72, idle), 'gehen': (36, lambda t: wave(t, 0.22)), 'rennen': (22, lambda t: wave(t, 0.3)), 'angriff': (24, strike)}, out, emissive_parts=glow)
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Bauwerke im Stil mittel- und südamerikanischer Hochkulturen (frei gestaltet). Masse wie src/logic/landmarks.ts.
+# ---------------------------------------------------------------------------------------------------------------
+
+def gbox(cx, y0, cz, hx, h, hz, rot=0.0):
+    return _at(cube(2 * hx, 2 * hz, h), (cx, y0 + h / 2, cz), (0, rot, 0))
+
+
+def frustum(s0, s1, h, y0):
+    """Quadratischer Stumpf (Böschung), Kantenlänge 2·s0 unten, 2·s1 oben"""
+    bm = cone(s0 * math.sqrt(2), s1 * math.sqrt(2), h, 4)
+    return _at(bm, (0, y0 + h / 2, 0), (0, math.pi / 4, 0))
+
+
+def stone(base, var=0.12, sc=3.0):
+    b = hexcol(base)
+    return lambda p, n: b * (1 - var + var * 2 * (0.5 + 0.5 * noise.noise(p * sc))) * (0.92 if n.y < 0.5 else 1.0)
+
+
+def pyramide(out):
+    P_TIERS, TIER_H, STAIR_HALF, STEPS, STEP_H = [11, 8.8, 6.6, 4.4], 2.4, 2.0, 24, 0.4
+    lime = stone(0xd4c6a6)
+    parts = []
+    for i, s in enumerate(P_TIERS):
+        y0 = i * TIER_H
+        talud = TIER_H * 0.55
+        parts.append((frustum(s + 0.05, s - 0.45, talud, y0), lime))
+        # Tafel mit Rahmen (Tablero) und vertiefter, rot bemalter Fläche
+        parts.append((gbox(0, y0 + talud, 0, s - 0.35, TIER_H - talud, s - 0.35), lime))
+        for side in range(4):
+            a = side * math.pi / 2
+            dx, dz = math.sin(a), math.cos(a)
+            parts.append((_at(cube(2 * (s - 0.7), 0.08, (TIER_H - talud) * 0.55), ((s - 0.33) * dx, y0 + talud + (TIER_H - talud) / 2, (s - 0.33) * dz), (0, a, 0)), hexcol(0xa8402a)))
+    top = len(P_TIERS) * TIER_H
+    run = (P_TIERS[0] - P_TIERS[-1]) / STEPS
+    for k in range(STEPS):
+        h = (k + 1) * STEP_H
+        z = P_TIERS[0] + 0.6 - (k + 0.5) * run
+        parts.append((gbox(0, h - STEP_H, z, STAIR_HALF, STEP_H, run / 2 + 0.01), stone(0xc8b896, 0.08)))
+    # Wangen der Treppe mit Schlangenköpfen am Fuss (eigene, vereinfachte Form)
+    for sx in (1, -1):
+        L = math.hypot(P_TIERS[0] - P_TIERS[-1] + 0.6, top)
+        ang = math.atan2(top, P_TIERS[0] - P_TIERS[-1] + 0.6)
+        mid = (P_TIERS[0] + 0.6 + P_TIERS[-1]) / 2
+        parts.append((_at(cube(0.6, L, 0.6), ((STAIR_HALF + 0.3) * sx, top / 2 + 0.25, mid), (ang, 0, 0)), stone(0xbcae8e, 0.08)))
+        head = displace(uvsphere(0.55, 10, 8), 0.05, 4, sx)
+        parts.append((_at(head, ((STAIR_HALF + 0.3) * sx, 0.5, P_TIERS[0] + 1.1), scale=(0.8, 0.8, 1.3)), stone(0x9a8e70, 0.15)))
+        for k in range(2):
+            parts.append((_at(cone(0.06, 0.0, 0.25, 4), ((STAIR_HALF + 0.3 + (k - 0.5) * 0.3) * sx, 0.25, P_TIERS[0] + 1.75), (math.pi, 0, 0)), hexcol(0xece4cc)))
+        parts.append((_at(ico(0.12, 1), ((STAIR_HALF + 0.3 + 0.28) * sx, 0.8, P_TIERS[0] + 1.5)), hexcol(0x3aa8a0)))
+        parts.append((_at(ico(0.12, 1), ((STAIR_HALF + 0.3 - 0.28) * sx, 0.8, P_TIERS[0] + 1.5)), hexcol(0x3aa8a0)))
+        # Federkranz um den Kopf
+        for k in range(7):
+            a = (k - 3) * 0.35
+            parts.append((feather(((STAIR_HALF + 0.3) * sx, 0.6, P_TIERS[0] + 0.7), (math.sin(a) * 0.9, math.cos(a), -0.3), 0.7, 0.12), hexcol(0x2a9a7a)))
+    # Tempelhaus oben
+    tz, thx, thz, th, wall, door = -0.6, 3.0, 2.5, 3.2, 0.35, 0.9
+    white = stone(0xe8e0cc, 0.06)
+    parts.append((gbox(0, top, tz - thz + wall / 2, thx, th, wall / 2), white))
+    parts.append((gbox(thx - wall / 2, top, tz, wall / 2, th, thz), white))
+    parts.append((gbox(-thx + wall / 2, top, tz, wall / 2, th, thz), white))
+    sw = (thx - door) / 2
+    parts.append((gbox(door + sw, top, tz + thz - wall / 2, sw, th, wall / 2), white))
+    parts.append((gbox(-door - sw, top, tz + thz - wall / 2, sw, th, wall / 2), white))
+    parts.append((gbox(0, top + th - 0.7, tz + thz - wall / 2, door, 0.7, wall / 2), white))
+    parts.append((gbox(0, top + th, tz, thx + 0.3, 0.5, thz + 0.3), hexcol(0xa8402a)))
+    # Stufenfries in Türkis und Zinnen auf dem Dach
+    for k in range(13):
+        x = -thx + 0.25 + k * (2 * thx - 0.5) / 12
+        hk = 0.25 + 0.25 * (k % 2)
+        parts.append((gbox(x, top + th - 0.65 - (0.25 if k % 2 else 0), tz + thz + 0.02, 0.2, hk, 0.06), hexcol(0x3aa8a0)))
+    for k in range(7):
+        x = -thx + 0.3 + k * (2 * thx - 0.6) / 6
+        parts.append((frustum(0.28, 0.12, 0.7, top + th + 0.5), hexcol(0xd4c6a6)))
+        last = parts[-1][0]
+        bmesh.ops.translate(last, vec=Vector((x, -(tz + thz), 0)), verts=last.verts)
+        parts.append((frustum(0.28, 0.12, 0.7, top + th + 0.5), hexcol(0xd4c6a6)))
+        last = parts[-1][0]
+        bmesh.ops.translate(last, vec=Vector((x, -(tz - thz), 0)), verts=last.verts)
+    # Feuerschalen an der Tür
+    for sx in (1, -1):
+        parts.append((_at(cone(0.35, 0.2, 0.4, 8), (1.6 * sx, top + 0.2, tz + thz + 0.9)), hexcol(0x6a5a44)))
+    static_export('pyramide', parts, out, rough=0.92)
+
+
+def inka_wall(parts, x0, z0, x1, z1, h, thick, rnd, col):
+    """Mauer aus unregelmässigen, dicht gefügten Blöcken (vieleckig wie bei Inka-Mauern), leicht nach innen geneigt"""
+    L = math.hypot(x1 - x0, z1 - z0)
+    ang = math.atan2(x1 - x0, z1 - z0)
+    rows = max(1, int(h / 0.55))
+    for r_ in range(rows):
+        y = r_ * h / rows
+        rh = h / rows
+        pos = 0.0
+        while pos < L - 0.05:
+            w = min(L - pos, rnd.uniform(0.5, 1.1) * (1.0 - r_ * 0.05))
+            t = (pos + w / 2) / L
+            cx, cz = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
+            blk = displace(cube(thick * (1 - r_ * 0.03), w - 0.03, rh - 0.03), 0.03, 4, rnd.random() * 10)
+            # Ecken leicht abgerundet: Blöcke etwas aufblähen
+            for v in blk.verts:
+                v.co *= 1.0 + 0.02 * rnd.random()
+            parts.append((_at(blk, (cx, y + rh / 2, cz), (0, ang, 0)), col))
+            pos += w
+
+
+def ruine(out):
+    HALF, WALL, HEIGHTS, GATE = 6.0, 0.5, [2.6, 1.4, 3.0, 2.2], 1.0
+    rnd = random.Random(21)
+    parts = []
+    grey = stone(0x8f8a7e, 0.18, 2.0)
+    seg = (HALF - GATE) / 2
+    front, right, back, left = HEIGHTS
+    inka_wall(parts, GATE, HALF, HALF, HALF, front, WALL, rnd, grey)
+    inka_wall(parts, -HALF, HALF, -GATE, HALF, front, WALL, rnd, grey)
+    inka_wall(parts, HALF, -HALF, HALF, HALF, right, WALL, rnd, grey)
+    inka_wall(parts, -HALF, -HALF, HALF, -HALF, back, WALL, rnd, grey)
+    inka_wall(parts, -HALF, -HALF, -HALF, HALF, left, WALL, rnd, grey)
+    # Trapezförmiges Tor: zwei geneigte Pfosten und ein Sturz
+    for sx in (1, -1):
+        parts.append((_at(cube(0.5, 0.6, 3.0), (sx * (GATE - 0.05), 1.5, HALF), (0, 0, sx * 0.08)), stone(0x9a9488, 0.1)))
+    parts.append((gbox(0, 3.0, HALF, GATE + 0.4, 0.5, 0.35), stone(0x9a9488, 0.1)))
+    # Trapeznischen in der Rückwand
+    for k in range(3):
+        x = -3 + k * 3
+        nb = cone(0.45, 0.3, 1.1, 4)
+        parts.append((_at(nb, (x, 1.3, -HALF + 0.28), (0, math.pi / 4, 0), (1, 1, 0.4)), hexcol(0x3a3630)))
+    # Umgestürzte Blöcke, Moos und eine Steinscheibe mit eigenem Sonnenmuster
+    for i in range(9):
+        a = rnd.uniform(0, math.pi * 2)
+        d = rnd.uniform(3, 9)
+        blk = displace(cube(rnd.uniform(0.5, 1.0), rnd.uniform(0.6, 1.2), rnd.uniform(0.4, 0.7)), 0.04, 3, i)
+        parts.append((_at(blk, (math.cos(a) * d, 0.2, math.sin(a) * d), (rnd.uniform(-0.3, 0.3), a, rnd.uniform(-0.3, 0.3))), grey))
+    for i in range(14):
+        a = rnd.uniform(0, math.pi * 2)
+        parts.append((_at(displace(ico(rnd.uniform(0.2, 0.4), 1), 0.05, 5, i), (math.cos(a) * HALF, rnd.uniform(1.0, 2.4), math.sin(a) * HALF), scale=(1.2, 0.4, 1.2)), hexcol(0x4f7a37)))
+    disc = cylinder_disc(1.4, 0.35, 24)
+    parts.append((_at(disc, (0, 1.6, -HALF + 0.6), (math.pi / 2, 0, 0)), lambda p, n: mix(hexcol(0xb8a070), hexcol(0x6a5a40), 0.5 + 0.5 * math.sin(math.hypot(p.x, p.y - 1.6) * 14))))
+    for k in range(12):
+        a = k / 12 * math.pi * 2
+        parts.append((_at(cone(0.16, 0.0, 0.5, 4), (math.cos(a) * 1.65, 1.6 + math.sin(a) * 1.65, -HALF + 0.6), (0, 0, -a + math.pi / 2)), hexcol(0xb8a070)))
+    static_export('ruine', parts, out, rough=0.95)
+
+
+def farn(out):
+    rnd = random.Random(31)
+    parts = []
+    for i in range(9):
+        a = i / 9 * math.pi * 2 + rnd.uniform(-0.2, 0.2)
+        d = Vector((math.cos(a), 0.9, math.sin(a)))
+        L = rnd.uniform(0.8, 1.2)
+        parts.append((feather((0, 0.05, 0), tuple(d), L, 0.16), lambda p, n: mix(hexcol(0x2f6a2a), hexcol(0x6aa84a), min(1.0, p.length * 0.8))))
+    static_export('farn', parts, out)
+
+
+def blattpflanze(out):
+    rnd = random.Random(32)
+    parts = []
+    for i in range(6):
+        a = i / 6 * math.pi * 2 + rnd.uniform(-0.3, 0.3)
+        h = rnd.uniform(0.7, 1.3)
+        tip = Vector((math.cos(a) * 0.5, h, math.sin(a) * 0.5))
+        parts.append((tube([V(0, 0, 0), V(*(tip * 0.5 + Vector((0, 0.1, 0)))), V(*tip)], [0.03, 0.025, 0.02], 5), hexcol(0x3a6a2a)))
+        leaf = uvsphere(0.55, 12, 8)
+        for v in leaf.verts:
+            v.co.z *= 0.08
+            v.co.z += 0.12 * (v.co.x ** 2 + v.co.y ** 2) ** 0.5
+        parts.append((_at(leaf, tuple(tip + Vector((math.cos(a) * 0.35, 0.05, math.sin(a) * 0.35))), (0.5, -a + math.pi / 2, 0), (0.6, 1, 1.1)),
+                      lambda p, n: mix(hexcol(0x1f5a2a), hexcol(0x4c9a40), 0.5 + 0.5 * noise.noise(p * 4))))
+    static_export('blattpflanze', parts, out)
+
+
+def blumen(out):
+    """Büschel orangegelber Blumen (wie Studentenblumen auf Märkten der Anden und Mexikos)"""
+    rnd = random.Random(33)
+    parts = []
+    for i in range(7):
+        a = rnd.uniform(0, math.pi * 2)
+        d = rnd.uniform(0, 0.3)
+        h = rnd.uniform(0.35, 0.6)
+        base = Vector((math.cos(a) * d, 0, math.sin(a) * d))
+        top = base + Vector((0, h, 0))
+        parts.append((tube([V(*base), V(*top)], [0.012, 0.01], 4), hexcol(0x3a6a2a)))
+        parts.append((_at(displace(ico(0.07, 2), 0.02, 30, i), tuple(top), scale=(1, 0.7, 1)), hexcol(0xf09a20) if i % 3 else hexcol(0xe8c030)))
+    for i in range(5):
+        a = i / 5 * math.pi * 2
+        parts.append((feather((0, 0.02, 0), (math.cos(a), 0.5, math.sin(a)), 0.3, 0.08), hexcol(0x3f7a32)))
+    static_export('blumen', parts, out)
+
+
+def mais(out):
+    """Maisstauden für die Terrassenfelder"""
+    rnd = random.Random(34)
+    parts = []
+    for i in range(4):
+        x, z = rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4)
+        h = rnd.uniform(1.6, 2.1)
+        parts.append((tube([V(x, 0, z), V(x, h, z)], [0.03, 0.015], 5), hexcol(0x6a8a3a)))
+        for k in range(5):
+            a = rnd.uniform(0, math.pi * 2)
+            y = 0.4 + k * (h - 0.5) / 5
+            parts.append((feather((x, y, z), (math.cos(a), 0.6, math.sin(a)), 0.7, 0.07), lambda p, n: mix(hexcol(0x4a7a2a), hexcol(0x9ab04a), 0.4)))
+        parts.append((_at(uvsphere(0.05, 6, 5), (x + 0.04, h * 0.6, z), scale=(1, 3, 1)), hexcol(0xe8c040)))
+        for k in range(4):
+            parts.append((tube([V(x, h, z), V(x + rnd.uniform(-0.15, 0.15), h + 0.25, z + rnd.uniform(-0.15, 0.15))], [0.01, 0.004], 3), hexcol(0xd8b860)))
+    static_export('mais', parts, out)
+
+
 def static_export(name, parts, out, rough=0.88):
     reset()
     mat = vc_material(name, rough)
@@ -1861,6 +2069,12 @@ def main():
         'busch': lambda: static_export('busch', bush(6), out),
         'faser': lambda: static_export('faser', fiber(8), out),
         'gras': lambda: static_export('gras', grass_tuft(9), out),
+        'pyramide': lambda: pyramide(out),
+        'ruine': lambda: ruine(out),
+        'farn': lambda: farn(out),
+        'blattpflanze': lambda: blattpflanze(out),
+        'blumen': lambda: blumen(out),
+        'mais': lambda: mais(out),
     }
     for name, job in jobs.items():
         if only is None or name in only:

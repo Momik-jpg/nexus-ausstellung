@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 export const CREATURE_MODELS = ['spieler', 'moosbock', 'stelzhuhn', 'grathund', 'panzerschnecke', 'glutmaehne', 'raptor', 'trex', 'parasaurolophus', 'triceratops', 'stegosaurus', 'brachiosaurus', 'federschlange', 'kondor', 'jaguargeist', 'ahuizotl', 'amaru'] as const;
-export const PROP_MODELS = ['baum', 'baum2', 'tanne', 'stein', 'erz', 'busch', 'faser', 'gras'] as const;
+export const PROP_MODELS = ['baum', 'baum2', 'tanne', 'stein', 'erz', 'busch', 'faser', 'gras', 'pyramide', 'ruine', 'farn', 'blattpflanze', 'blumen', 'mais'] as const;
 
 export interface ModelAsset {
   scene: THREE.Object3D;
