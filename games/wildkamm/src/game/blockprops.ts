@@ -118,6 +118,8 @@ export function matFor(name: string, variants = false): THREE.Material {
   if (!name.startsWith('sprite:')) macroTint(m, LEAVES.has(name), variants ? (SPIN.has(name) ? 2 : MIRROR.has(name) ? 1 : 0) : 0);
   if (LEAVES.has(name)) {
     (m as THREE.MeshLambertMaterial).alphaTest = 0.5;
+    // Durchscheinendes Laub: auch die Unterseite der Krone bleibt grün statt schwarz
+    (m as THREE.MeshLambertMaterial).emissive.setHex(name === 'bluete' ? 0x3a1420 : 0x1e3614);
     m.side = THREE.DoubleSide;
   }
   shaded.set(key, m);
@@ -167,6 +169,14 @@ function macroTint(m: THREE.Material, wind = false, vary: 0 | 1 | 2 = 0): void {
         float wave = sin(vCell.x * 0.045 + sin(vCell.z * 0.031) * 2.0) * 0.5 + sin(vCell.z * 0.052 + 1.7) * 0.5;
         diffuseColor.rgb *= 1.0 + jit + wave * 0.05;
         diffuseColor.g *= 1.0 + wave * 0.025;`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        #if NUM_DIR_LIGHTS > 0
+          // Durchscheinen nur bei Tag: in der Nacht leuchtet das Laub nicht
+          totalEmissiveRadiance *= smoothstep(1.2, 3.2, length(directionalLights[0].color));
+        #endif`
       )
       .replace(
         '#include <normal_fragment_maps>',
