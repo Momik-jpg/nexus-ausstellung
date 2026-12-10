@@ -60,7 +60,7 @@
       <canvas id="map-canvas" width="512" height="512"></canvas>
     </div>
 
-    <div id="start" class="overlay">
+    <div id="start" class="overlay menu">
       <div class="card">
         <h1>WILDKAMM</h1>
         <p class="lead">Gestrandet auf einer Insel mit einem Gebirgskamm in der Mitte. Sammle, baue dir ein Lager, zähme die Tiere der Insel und überlebe die kalten Nächte.</p>
@@ -93,9 +93,11 @@
             <dt>Esc</dt><dd>Pause und Speichern</dd>
           </dl>
         </details>
+        <details class="settings-slot"><summary>Einstellungen</summary></details>
         <p class="small" id="start-note"></p>
       </div>
     </div>
+    <div id="fps" hidden></div>
 
     <div id="pause" class="overlay" hidden>
       <div class="card">
@@ -106,6 +108,7 @@
           <button id="btn-save">Speichern</button>
           <button id="btn-menu" class="ghost">Hauptmenü</button>
         </div>
+        <details class="settings-slot"><summary>Einstellungen</summary></details>
       </div>
     </div>
 

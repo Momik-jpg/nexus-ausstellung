@@ -1,4 +1,5 @@
 // Kleine synthetische Geräusche über Web Audio, ohne Audiodateien.
+import { settings } from './settings.ts';
 let ctx: AudioContext | null = null;
 
 function ac(): AudioContext | null {
@@ -26,7 +27,7 @@ function noise(dur: number, freq: number, gain: number, q = 1): void {
   f.frequency.value = freq;
   f.Q.value = q;
   const g = a.createGain();
-  g.gain.value = gain;
+  g.gain.value = gain * settings.volume;
   src.connect(f).connect(g).connect(a.destination);
   src.start();
 }
@@ -39,7 +40,7 @@ function tone(freq: number, dur: number, gain: number, type: OscillatorType = 's
   o.frequency.value = freq;
   if (slide) o.frequency.exponentialRampToValueAtTime(freq * slide, a.currentTime + dur);
   const g = a.createGain();
-  g.gain.setValueAtTime(gain, a.currentTime);
+  g.gain.setValueAtTime(Math.max(0.0002, gain * settings.volume), a.currentTime);
   g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + dur);
   o.connect(g).connect(a.destination);
   o.start();

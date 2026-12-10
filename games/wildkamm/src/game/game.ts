@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { World } from './world.ts';
 import { Player, type Box } from './player.ts';
 import { Hud } from './hud.ts';
+import { settings } from './settings.ts';
 import { sfx } from './sfx.ts';
 import { type CreatureModel } from './models.ts';
 import { blockStructure, blockTool } from './blockprops.ts';
@@ -97,6 +98,11 @@ export class Game {
   /** Sichtbare Spielfigur (Ansicht von hinten) */
   readonly avatar: Avatar;
   private wasOnGround = true;
+  /** Hauptmenü: die Insel läuft im Hintergrund, die Kamera kreist langsam */
+  menu = false;
+  private menuT = 0;
+  private fpsT = 0;
+  private fpsN = 0;
 
   constructor(readonly canvas: HTMLCanvasElement, readonly seed: number, quality: Quality, save: SaveData | null) {
     this.q = QUALITY[quality];
@@ -226,7 +232,7 @@ export class Game {
 
   private bindInput(): void {
     addEventListener('keydown', (e) => {
-      if (this.dead) return;
+      if (this.dead || this.menu) return;
       if (e.code === 'Tab' || e.code === 'KeyI') {
         e.preventDefault();
         this.togglePanel('inv');
@@ -259,7 +265,7 @@ export class Game {
     addEventListener('keyup', (e) => this.player.keys.delete(e.code));
     addEventListener('blur', () => this.player.keys.clear());
     this.canvas.addEventListener('mousedown', (e) => {
-      if (this.paused || this.dead || this.panel) return;
+      if (this.paused || this.dead || this.panel || this.menu) return;
       if (document.pointerLockElement !== this.canvas) {
         this.lock();
         return;
@@ -275,7 +281,7 @@ export class Game {
     addEventListener('mousemove', (e) => {
       // Chromium meldet unter Pointer Lock gelegentlich riesige Sprünge (z. B. beim Klicken); die würden die Sicht
       // herumreissen. Echte Handbewegungen liegen pro Ereignis weit unter 250 px.
-      if (document.pointerLockElement === this.canvas && Math.abs(e.movementX) < 250 && Math.abs(e.movementY) < 250) this.player.look(e.movementX, e.movementY, 0.0022);
+      if (document.pointerLockElement === this.canvas && Math.abs(e.movementX) < 250 && Math.abs(e.movementY) < 250) this.player.look(e.movementX, settings.invertY ? -e.movementY : e.movementY, 0.0022 * settings.sens);
     });
     addEventListener('wheel', (e) => {
       if (this.paused || this.panel) return;
@@ -283,7 +289,7 @@ export class Game {
     });
     document.addEventListener('pointerlockchange', () => {
       // Esc im Spiel gibt den Mauszeiger frei: dann pausieren, ausser ein Fenster wurde absichtlich geöffnet
-      if (document.pointerLockElement !== this.canvas && !this.panel && !this.dead && !this.paused) this.pause(true);
+      if (document.pointerLockElement !== this.canvas && !this.panel && !this.dead && !this.paused && !this.menu) this.pause(true);
     });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.save(true);
@@ -353,14 +359,48 @@ export class Game {
     const loop = () => {
       this.rafId = requestAnimationFrame(loop);
       const dt = Math.min(0.1, this.clock.getDelta());
-      this.step(dt);
+      if (this.menu) this.menuStep(dt);
+      else this.step(dt);
+      if (this.camera.fov !== settings.fov) {
+        this.camera.fov = settings.fov;
+        this.camera.updateProjectionMatrix();
+      }
       this.renderer.render(this.world.scene, this.camera);
+      this.fpsN++;
+      this.fpsT += dt;
+      if (this.fpsT > 0.5) {
+        const el = document.getElementById('fps');
+        if (el) {
+          el.hidden = !settings.fps || this.menu;
+          el.textContent = `${Math.round(this.fpsN / this.fpsT)} FPS`;
+        }
+        this.fpsT = 0;
+        this.fpsN = 0;
+      }
     };
     loop();
   }
 
   stop(): void {
     cancelAnimationFrame(this.rafId);
+  }
+
+  /** Hauptmenü: Kamerafahrt um den Startplatz, Morgenlicht, Wellen und Wind laufen weiter */
+  private menuStep(dt: number): void {
+    this.menuT += dt;
+    this.time = 0.3 + Math.sin(this.menuT * 0.02) * 0.04;
+    const p = this.player.pos;
+    const a = this.menuT * 0.045 + 0.6;
+    const r = 34;
+    const cx = p.x + Math.cos(a) * r;
+    const cz = p.z + Math.sin(a) * r;
+    const cy = Math.max(this.world.groundAt(cx, cz), 0) + 14 + Math.sin(this.menuT * 0.1) * 3;
+    this.camera.position.set(cx, cy, cz);
+    this.camera.lookAt(p.x, p.y + 4, p.z);
+    this.world.tickFx(dt);
+    this.updateAvatar(dt);
+    this.world.updateSky(this.time, p, this.q.view);
+    this.camera.far = this.q.view * 1.2 + 900;
   }
 
   step(dt: number): void {
