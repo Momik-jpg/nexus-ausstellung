@@ -260,7 +260,8 @@ export function structureGeometry(kind: PlaceKind): THREE.BufferGeometry {
 }
 
 /** Handgehaltenes Werkzeug für die Ich-Ansicht */
-export function toolModel(kind: 'axt' | 'hacke' | 'waffe' | 'knueppel', metal: boolean): THREE.Mesh {
+export function toolModel(kind: 'axt' | 'hacke' | 'waffe' | 'knueppel' | 'blasrohr', metal: boolean): THREE.Mesh {
+  if (kind === 'blasrohr') return new THREE.Mesh(merge([part(new THREE.CylinderGeometry(0.025, 0.03, 1.1, 6), 0xa08a5a, [0, 0.2, 0]), part(new THREE.CylinderGeometry(0.04, 0.04, 0.08, 6), WOOD_DARK, [0, -0.3, 0])]), flatMat);
   const head = metal ? 0xc87533 : 0x8a8780;
   const parts = [part(new THREE.CylinderGeometry(0.03, 0.035, 0.75, 5), WOOD_DARK, [0, 0, 0])];
   if (kind === 'axt') parts.push(part(new THREE.BoxGeometry(0.06, 0.2, 0.22), head, [0, 0.3, 0.1]));

@@ -36,7 +36,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
   stelzhuhn: { name: 'Stelzhuhn', temper: 'passiv', health: 30, speed: 5.5, damage: 0, torpor: 20, tameMethod: 'passiv', tameFood: 'beeren', tameFeeds: 4, loot: { fleisch: 1, faser: 2 }, size: 0.7, color: 0xd9b27a, nocturnal: false },
   grathund: { name: 'Grathund', temper: 'jaeger', health: 70, speed: 6.4, damage: 11, torpor: 50, tameMethod: 'betaeuben', tameFood: 'braten', tameFeeds: 3, loot: { fleisch: 2, fell: 4 }, size: 1.0, color: 0x4a4f5c, nocturnal: true },
   panzerschnecke: { name: 'Panzerschnecke', temper: 'passiv', health: 140, speed: 1.2, damage: 0, torpor: 80, tameMethod: 'passiv', tameFood: 'beeren', tameFeeds: 6, loot: { fleisch: 2, stein: 6, harz: 3 }, size: 1.1, color: 0x9a6b4f, nocturnal: false },
-  glutmaehne: { name: 'Glutmähne', temper: 'jaeger', health: 220, speed: 7.4, damage: 20, torpor: 150, tameMethod: 'betaeuben', tameFood: 'braten', tameFeeds: 6, loot: { fleisch: 5, fell: 6, harz: 4 }, size: 1.35, color: 0x6b3020, nocturnal: false, saddle: 'sattel_glut', fire: true }
+  glutmaehne: { name: 'Glutmähne', temper: 'jaeger', health: 220, speed: 6.0, damage: 12, torpor: 110, tameMethod: 'betaeuben', tameFood: 'braten', tameFeeds: 6, loot: { fleisch: 5, fell: 6, harz: 4 }, size: 1.35, color: 0x6b3020, nocturnal: false, saddle: 'sattel_glut', fire: true }
 };
 
 export const MAX_WILD_LEVEL = 30;

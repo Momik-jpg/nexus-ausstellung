@@ -24,12 +24,12 @@ und erzeugt den Produktionsbuild in `dist/`; `npm run preview` liefert ihn unter
 | Welt | Prozedurale Insel (`src/logic/terrain.ts`): Höhe aus fraktalem Rauschen, Küste, Grat, sechs Biome (Strand, Wiese, Wald, Fels, Gipfel, Wasser), Himmel als eigener Shader, Wasser, Nebel |
 | Rohstoffe | Rund 1600 Knoten (Bäume, Beerenbüsche, Faserpflanzen, Gestein, Kupferadern) als Instanced Meshes; abgebaute Knoten wachsen nach |
 | Werkzeuge | Hand, Stein- und Kupferwerkzeuge mit Haltbarkeit; das Werkzeug bestimmt den Ertrag, Erz verlangt eine Hacke |
-| Fertigen | 22 Rezepte mit Warteschlange; manche nur in der Nähe von Werkbank, Lagerfeuer oder Schmelzofen |
+| Fertigen | 24 Rezepte mit Warteschlange; manche nur in der Nähe von Werkbank, Lagerfeuer oder Schmelzofen |
 | Bauen | Fundamente, Wände, Türrahmen und Decken rasten in einem 4-m-Raster ein, Palisaden und Geräte frei; Vorschau grün oder rot mit Begründung, R dreht |
 | Überleben | Leben, Hunger, Durst, Ausdauer und Wärme; nachts ist es kalt, ausser am Feuer oder unter einem Dach; trinken am Wasser, Feldflasche füllen, Fleisch am Feuer braten |
 | Tiere | Moosbock, Stelzhuhn, Grathund, Panzerschnecke und die Glutmähne, jeweils mit Stufe 1–30 und eigenem Verhalten (fliehen, sich wehren, jagen; Grathunde nachts mutiger) |
 | Glutmähne | Grosse Katze mit einer Mähne aus Glut, lebt am Grat (höchstens drei wilde). Speit Feuer, setzt Ziele in Brand, ist selbst feuerfest und wärmt in der Nacht wie ein Lagerfeuer; gezähmt und gesattelt reitbar, F speit Feuer |
-| Zähmen | Friedliche Arten wach mit ihrem Lieblingsfutter füttern. Wehrhafte Arten erst mit Fäusten oder dem Holzknüppel bewusstlos schlagen (Betäubungsbalken), dann Futter in ihren Vorrat legen; sie fressen alle 3 Sekunden. Dämmerbeeren halten sie im Schlaf, Schaden senkt die Wirksamkeit und damit die Bonusstufen. Gezähmte Tiere folgen, warten auf Befehl (C) und kämpfen mit |
+| Zähmen | Friedliche Arten wach mit ihrem Lieblingsfutter füttern. Wehrhafte Arten erst bewusstlos machen (Betäubungsbalken): aus der Nähe mit Fäusten oder dem Holzknüppel, aus bis zu 40 m mit dem Blasrohr und Dämmerpfeilen, dann Futter in ihren Vorrat legen; sie fressen alle 3 Sekunden. Dämmerbeeren halten sie im Schlaf, Schaden senkt die Wirksamkeit und damit die Bonusstufen. Gezähmte Tiere folgen, warten auf Befehl (C) und kämpfen mit |
 | Reiten | Sattel fertigen (Moosbock, Glutmähne), mit E anlegen, mit E auf- und absteigen; Maus lenkt, W/S fährt, Umschalt sprintet, Klick beisst; Schulterkamera beim Reiten |
 | Stufen | Erfahrung aus Sammeln, Fertigen, Betäuben, Jagen und Zähmen; jede Stufe gibt einen Punkt für Leben, Ausdauer, Tragkraft, Nahkampf oder Kälteschutz |
 | Gewicht | Jeder Gegenstand wiegt etwas; wer mehr trägt als seine Tragkraft, ist langsam und kann nicht sprinten |

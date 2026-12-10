@@ -253,7 +253,9 @@ export class Game {
     addEventListener('mouseup', () => (this.mouseDown = false));
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => {
-      if (document.pointerLockElement === this.canvas) this.player.look(e.movementX, e.movementY, 0.0022);
+      // Chromium meldet unter Pointer Lock gelegentlich riesige Sprünge (z. B. beim Klicken); die würden die Sicht
+      // herumreissen. Echte Handbewegungen liegen pro Ereignis weit unter 250 px.
+      if (document.pointerLockElement === this.canvas && Math.abs(e.movementX) < 250 && Math.abs(e.movementY) < 250) this.player.look(e.movementX, e.movementY, 0.0022);
     });
     addEventListener('wheel', (e) => {
       if (this.paused || this.panel) return;
@@ -505,7 +507,8 @@ export class Game {
         } else if (ko) {
           prompt = `<kbd>E</kbd>${sel?.id === 'daemmerbeere' ? 'Dämmerbeere geben (hält im Schlaf)' : `${food} in den Vorrat${this.inv.count(sp.tameFood) ? '' : ' (fehlt)'}`}`;
         } else {
-          prompt = `<kbd>Klick</kbd>${ITEMS[sel?.id ?? 'holz'].tool?.kind === 'knueppel' ? 'betäuben' : 'angreifen'}${sp.tameMethod === 'passiv' ? ` · <kbd>E</kbd>füttern mit ${food}` : ''}`;
+          const k = ITEMS[sel?.id ?? 'holz'].tool?.kind;
+          prompt = `<kbd>Klick</kbd>${k === 'knueppel' || k === 'blasrohr' ? 'betäuben' : 'angreifen'}${sp.tameMethod === 'passiv' ? ` · <kbd>E</kbd>füttern mit ${food}` : ''}`;
         }
         this.hud.prompt(prompt);
         break;
@@ -542,6 +545,7 @@ export class Game {
     const t = this.target;
     const sel = this.selected();
     const tool = sel ? ITEMS[sel.id].tool : undefined;
+    if (tool?.kind === 'blasrohr') return this.shoot(tool.torpor ?? 0, tool.damage);
     if (!t) return;
     if (t.kind === 'node') {
       const n = this.world.nodes[t.id];
@@ -563,6 +567,42 @@ export class Game {
       if (tool) this.wearSelected();
       this.strike(c, dmg, torpor);
     }
+  }
+
+  /** Blasrohr: Dämmerpfeil entlang der Blickrichtung, trifft das erste Tier bis 40 m */
+  private shoot(torpor: number, damage: number): void {
+    if (!this.inv.remove('daemmerpfeil', 1)) return void this.hud.log('Keine Dämmerpfeile.', 'bad');
+    this.attackCd = 1.1;
+    this.wearSelected();
+    sfx.dart();
+    const eye = this.player.eye();
+    const fwd = this.player.forward();
+    let hit: CreatureState | null = null;
+    let best = 40;
+    for (const c of this.creatures) {
+      if (c.mode === 'tot' || c.tamed) continue;
+      const s = SPECIES[c.species].size;
+      const center = new THREE.Vector3(c.x, this.world.groundAt(c.x, c.z) + 0.9 * s, c.z);
+      const to = center.sub(eye);
+      const along = to.dot(fwd);
+      if (along < 0 || along > best) continue;
+      if (to.addScaledVector(fwd, -along).length() < 1.3 * s) {
+        best = along;
+        hit = c;
+      }
+    }
+    // Leuchtspur des Pfeils
+    const end = eye.clone().addScaledVector(fwd, hit ? best : 40);
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([eye.clone().addScaledVector(fwd, 0.8).add(new THREE.Vector3(0, -0.15, 0)), end]), new THREE.LineBasicMaterial({ color: 0x9fb4ff, transparent: true, opacity: 0.9 }));
+    this.world.scene.add(line);
+    setTimeout(() => {
+      this.world.scene.remove(line);
+      line.geometry.dispose();
+    }, 180);
+    if (!hit) return;
+    const melee = derived(this.progress).melee;
+    this.strike(hit, damage, torpor * melee);
+    if (hit.mode !== 'bewusstlos' && hit.mode !== 'tot') this.hud.log(`Treffer: ${SPECIES[hit.species].name} betäubt ${Math.round((hit.torpor / stats(hit).torpor) * 100)} %`, '');
   }
 
   /** Treffer an einer wilden Kreatur durch Spieler oder Reittier */

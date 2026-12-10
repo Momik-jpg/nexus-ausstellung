@@ -5,9 +5,10 @@ export type ItemId =
   | 'steinaxt' | 'steinhacke' | 'speer' | 'metallaxt' | 'metallhacke' | 'feldflasche' | 'feldflasche_voll'
   | 'lagerfeuer' | 'werkbank' | 'schmelzofen' | 'truhe' | 'schlafmatte'
   | 'fundament' | 'wand' | 'tuerrahmen' | 'decke' | 'zaun' | 'koeder'
-  | 'knueppel' | 'daemmerbeere' | 'sattel_bock' | 'sattel_glut';
+  | 'knueppel' | 'daemmerbeere' | 'sattel_bock' | 'sattel_glut' | 'blasrohr' | 'daemmerpfeil';
 
-export type ToolKind = 'axt' | 'hacke' | 'waffe' | 'knueppel';
+/** blasrohr: Fernwaffe, verschiesst Dämmerpfeile (betäubt auf Distanz) */
+export type ToolKind = 'axt' | 'hacke' | 'waffe' | 'knueppel' | 'blasrohr';
 
 export interface ItemDef {
   name: string;
@@ -56,7 +57,9 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   knueppel: { name: 'Holzknüppel', stack: 1, tool: { kind: 'knueppel', power: 1, damage: 4, durability: 90, torpor: 18 }, weight: 3 },
   daemmerbeere: { name: 'Dämmerbeere', stack: 50, food: { hunger: 2, thirst: 0, health: 0 }, weight: 0.1 },
   sattel_bock: { name: 'Moosbock-Sattel', stack: 1, weight: 8 },
-  sattel_glut: { name: 'Glutmähnen-Sattel', stack: 1, weight: 10 }
+  sattel_glut: { name: 'Glutmähnen-Sattel', stack: 1, weight: 10 },
+  blasrohr: { name: 'Blasrohr', stack: 1, tool: { kind: 'blasrohr', power: 0, damage: 2, durability: 120, torpor: 55 }, weight: 2 },
+  daemmerpfeil: { name: 'Dämmerpfeil', stack: 50, weight: 0.05 }
 };
 
 /** Gerät, in dessen Nähe (4 m) ein Rezept gefertigt werden muss */
@@ -79,6 +82,8 @@ export const RECIPES: Recipe[] = [
   { out: 'schlafmatte', count: 1, needs: { faser: 20, fell: 4 }, station: 'hand', time: 2 },
   { out: 'koeder', count: 2, needs: { beeren: 6, faser: 2 }, station: 'hand', time: 1 },
   { out: 'knueppel', count: 1, needs: { holz: 8, faser: 4 }, station: 'hand', time: 1.5 },
+  { out: 'blasrohr', count: 1, needs: { holz: 6, faser: 12, harz: 2 }, station: 'hand', time: 2 },
+  { out: 'daemmerpfeil', count: 3, needs: { daemmerbeere: 4, faser: 2, feuerstein: 1 }, station: 'hand', time: 1 },
   { out: 'werkbank', count: 1, needs: { holz: 25, stein: 15, faser: 10 }, station: 'hand', time: 3 },
   { out: 'fundament', count: 1, needs: { holz: 12, stein: 4 }, station: 'werkbank', time: 1 },
   { out: 'wand', count: 1, needs: { holz: 10, faser: 2 }, station: 'werkbank', time: 1 },

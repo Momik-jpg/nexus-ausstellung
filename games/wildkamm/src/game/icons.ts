@@ -31,6 +31,8 @@ const ICONS: Record<string, string> = {
   metallaxt: `${handle()}<path d="M13 4 L19 3 L21 9 L16 11 Z" fill="${COPPER}" ${O}/>`,
   metallhacke: `${handle()}<path d="M8 6 C12 3 18 3 22 7 L20 8 C17 6 13 6 10 8 Z" fill="${COPPER}" ${O}/>`,
   knueppel: `<path d="M5 20 L10 14" stroke="${DARK}" stroke-width="2.6" stroke-linecap="round"/><path d="M9 13 C9 8 13 3 17 3 C21 3 21 8 18 11 C15 14 11 16 9 13 Z" fill="${WOOD}" ${O}/><circle cx="15" cy="7" r="1" fill="${DARK}"/>`,
+  blasrohr: `<path d="M3 20 L20 4" stroke="#a08a5a" stroke-width="3" stroke-linecap="round"/><path d="M3 20 L20 4" stroke="#1a140e" stroke-width="0.8" stroke-dasharray="2 3"/><circle cx="4" cy="19" r="2" fill="#6b4b2f" ${O}/>`,
+  daemmerpfeil: `<path d="M4 20 L17 7" stroke="#8a6440" stroke-width="1.8" stroke-linecap="round"/><path d="M15 5 L21 3 L19 9 Z" fill="#3d52a8" ${O}/><path d="M4 20 L3 16 M4 20 L8 21" stroke="#cfc6b0" stroke-width="1.6"/>`,
   feldflasche: `<rect x="6" y="7" width="12" height="14" rx="4" fill="#a07850" ${O}/><rect x="10" y="3" width="4" height="4" fill="${DARK}" ${O}/>`,
   feldflasche_voll: `<rect x="6" y="7" width="12" height="14" rx="4" fill="#a07850" ${O}/><rect x="7.5" y="12" width="9" height="7.5" rx="3" fill="#3a86b5"/><rect x="10" y="3" width="4" height="4" fill="${DARK}" ${O}/>`,
   koeder: `<path d="M12 3 L12 21" stroke="${DARK}" stroke-width="1.6"/><circle cx="12" cy="7" r="3" fill="#6b3a96" ${O}/><circle cx="12" cy="12.5" r="3" fill="#c0504d" ${O}/><circle cx="12" cy="18" r="3" fill="#8fae4f" ${O}/>`,
