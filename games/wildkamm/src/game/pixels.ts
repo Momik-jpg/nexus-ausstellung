@@ -123,6 +123,17 @@ function hqSurface(pal: number[], extra?: (px: (x: number, y: number, c: number)
   };
 }
 
+/** Blätter mit Lücken: Pixel in dunklen Rauschtälern bleiben durchsichtig */
+function holes(paint: Paint): Paint {
+  return (px, r) => {
+    const n = tileNoise(rng(77), 8);
+    paint((x, y, c, a) => {
+      if (n(x, y) < 0.22 && x > 0 && y > 0 && x < H - 1 && y < H - 1) return;
+      px(x, y, c, a);
+    }, r);
+  };
+}
+
 /** Grashalme: kurze helle und dunkle Striche */
 function blades(px: (x: number, y: number, c: number) => void, r: () => number, light: number, dark: number, count: number): void {
   for (let k = 0; k < count; k++) {
@@ -360,10 +371,10 @@ export function tex(name: string): THREE.CanvasTexture {
           }
       }, false, H);
     case 'laub':
-      return make(name, cobble([0x1a4a1c, 0x24622a, 0x2f7a2c, 0x3a8c34, 0x4a9a3a, 0x5aac44], 22, 0x123a14, 0.3), false, H);
+      return make(name, holes(cobble([0x1a4a1c, 0x24622a, 0x2f7a2c, 0x3a8c34, 0x4a9a3a, 0x5aac44], 22, 0x123a14, 0.3)), true, H);
     case 'laub2':
       return make(name, (px, r) => {
-        cobble([0x36621c, 0x447a24, 0x4f8a2a, 0x5c9a30, 0x6aa838], 20, 0x24481a, 0.3)(px, r);
+        holes(cobble([0x36621c, 0x447a24, 0x4f8a2a, 0x5c9a30, 0x6aa838], 20, 0x24481a, 0.3))(px, r);
         for (let i = 0; i < 9; i++) {
           const x = Math.floor(r() * (H - 1));
           const y = Math.floor(r() * (H - 1));
@@ -371,14 +382,14 @@ export function tex(name: string): THREE.CanvasTexture {
           px(x + 1, y, 0xd8b030);
           px(x, y + 1, 0xc89a28);
         }
-      }, false, H);
+      }, true, H);
     case 'nadel':
       return make(name, (px, r) => {
         const n = layered(r);
         const pal = [0x163222, 0x1e4430, 0x26523a, 0x2e6044, 0x386e4e];
         for (let y = 0; y < H; y++)
-          for (let x = 0; x < H; x++) px(x, y, rampC(pal, n(x, y) + (((x + y) % 4 === 0) ? 0.18 : 0) - (((x - y + 64) % 6 === 0) ? 0.15 : 0)));
-      }, false, H);
+          for (let x = 0; x < H; x++) if (n(x, y) > 0.2 || r() < 0.5) px(x, y, rampC(pal, n(x, y) + (((x + y) % 4 === 0) ? 0.18 : 0) - (((x - y + 64) % 6 === 0) ? 0.15 : 0)));
+      }, true, H);
     case 'beeren':
       return make(name, (px, r) => {
         speckle([0x3f6b35, 0x355e2c, 0x4a7a3e, 0x2a4e24], [3, 3, 2, 2])(px, r);
@@ -414,6 +425,35 @@ export function tex(name: string): THREE.CanvasTexture {
     case 'rauschen':
       // Feines Fellrauschen für die Tiere; die Farbe kommt aus den Vertexfarben
       return make(name, speckle([0xffffff, 0xf4f4f4, 0xe8e8e8, 0xdcdcdc], [4, 3, 2, 1]));
+    case 'palmstamm':
+      return make(name, (px, r) => {
+        const n = layered(r);
+        const pal = [0x6a5236, 0x7a603e, 0x8a6e48, 0x9a7c52, 0xa88a5e];
+        for (let y = 0; y < H; y++)
+          for (let x = 0; x < H; x++) {
+            const ring = y % 6;
+            let c = rampC(pal, n(x, y) * 0.6 + (ring < 2 ? 0.35 : 0));
+            if (ring === 5) c = 0x4e3a24;
+            px(x, y, c);
+          }
+      }, false, H);
+    case 'palmblatt':
+      return make(name, (px, r) => {
+        const n = layered(r);
+        for (let y = 0; y < H; y++)
+          for (let x = 0; x < H; x++) {
+            // Fiederblätter: Mittelrippe und schräge Blättchen mit Lücken
+            const rib = Math.abs(x - 15.5) < 1;
+            const leaflet = (y + Math.abs(x - 15.5) * 0.6) % 4 < 2.6;
+            if (rib) px(x, y, 0x8a9a3a);
+            else if (leaflet && Math.abs(x - 15.5) < 15) px(x, y, rampC([0x2e6a20, 0x3a7c28, 0x468e30, 0x56a03a], n(x, y)));
+          }
+      }, true, H);
+    case 'bluete':
+      return make(name, (px, r) => {
+        cobble([0xb8285a, 0xd03a6e, 0xe05282, 0xf0709a], 18, 0x7a1838, 0.4)(px, r);
+        for (let i = 0; i < 14; i++) px(Math.floor(r() * H), Math.floor(r() * H), 0xf8e070);
+      }, false, H);
     case 'planke':
       return make(name, (px, r) => {
         const n = layered(r);

@@ -315,7 +315,7 @@ test('Blockwelt: ganze Blockhöhen, eine Stufe steigt man hoch, zwei Blöcke sin
           const h = w.groundAt(x + 0.5, z + 0.5);
           if (h < 2) continue;
           const ok = [-3, -2, -1].every((d) => w.groundAt(x + d + 0.5, z + 0.5) === h && w.groundAt(x + d + 0.5, z + 0.9) === h && w.groundAt(x + d + 0.5, z + 0.1) === h);
-          const up = [1, 2, 3].every((d) => w.groundAt(x + d + 0.5, z + 0.5) === h + rise && w.groundAt(x + d + 0.5, z + 0.1) === h + rise && w.groundAt(x + d + 0.5, z + 0.9) === h + rise);
+          const up = [1, 2, 3, 4, 5, 6, 7].every((d) => w.groundAt(x + d + 0.5, z + 0.5) === h + rise && w.groundAt(x + d + 0.5, z + 0.1) === h + rise && w.groundAt(x + d + 0.5, z + 0.9) === h + rise);
           if (ok && up && free(x, z) && free(x + 2, z)) return { x: x - 1.5, z: z + 0.5, h };
         }
       return null;

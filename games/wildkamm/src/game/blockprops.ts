@@ -2,6 +2,11 @@
 // liefert eine Geometrie mit Gruppen je Material (passt für InstancedMesh).
 import * as THREE from 'three';
 import { blockMat, spriteMat } from './pixels.ts';
+import { rng } from '../logic/rng.ts';
+
+/** Gemeinsame Windzeit für wiegende Blätter (setzt die Welt jedes Bild) */
+export const windTime = { value: 0 };
+const LEAVES = new Set(['laub', 'laub2', 'nadel', 'palmblatt', 'bluete']);
 
 type Faces = string | { top: string; side: string; bottom?: string };
 
@@ -103,7 +108,11 @@ export function matFor(name: string): THREE.Material {
   const base = name.startsWith('sprite:') ? spriteMat(name.slice(7)) : blockMat(name);
   const m = base.clone();
   m.vertexColors = true;
-  if (!name.startsWith('sprite:')) macroTint(m);
+  if (!name.startsWith('sprite:')) macroTint(m, LEAVES.has(name));
+  if (LEAVES.has(name)) {
+    (m as THREE.MeshLambertMaterial).alphaTest = 0.5;
+    m.side = THREE.DoubleSide;
+  }
   shaded.set(name, m);
   return m;
 }
@@ -112,13 +121,23 @@ export function matFor(name: string): THREE.Material {
  * Jeder Block bekommt eine leicht eigene Helligkeit und grosse Flächen eine sanfte Farbwelle,
  * damit sich die Kacheln nicht sichtbar wiederholen.
  */
-function macroTint(m: THREE.Material): void {
+function macroTint(m: THREE.Material, wind = false): void {
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uWind = windTime;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCell;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCell;\nuniform float uWind;')
       .replace(
         '#include <project_vertex>',
-        `#include <project_vertex>
+        `${wind ? `{
+          vec3 bp = vec3(0.0);
+          #ifdef USE_INSTANCING
+            bp = instanceMatrix[3].xyz;
+          #endif
+          float k = smoothstep(1.5, 9.0, transformed.y);
+          transformed.x += sin(uWind * 1.3 + bp.x * 0.21 + bp.z * 0.17 + transformed.y * 0.3) * 0.08 * k;
+          transformed.z += cos(uWind * 1.05 + bp.z * 0.19 + transformed.x * 0.2) * 0.06 * k;
+        }` : ''}
+        #include <project_vertex>
         vec4 wpM = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           wpM = instanceMatrix * wpM;
@@ -139,7 +158,7 @@ function macroTint(m: THREE.Material): void {
         diffuseColor.g *= 1.0 + wave * 0.025;`
       );
   };
-  m.customProgramCacheKey = () => 'macro-tint';
+  m.customProgramCacheKey = () => (wind ? 'macro-tint-wind' : 'macro-tint');
 }
 
 const LOG = { top: 'holz_oben', side: 'rinde' };
@@ -156,6 +175,155 @@ function layer(v: VoxBuilder, y: number, size: number, mat: string, h = 1, ox = 
   v.box(ox - s + 1, y, oz + s - 1, ox + s - 1, y + h, oz + s, mat);
 }
 
+
+/** Rundliche Blätterwolke aus Blöcken: Kugel mit ausgefransten Rändern */
+function blob(v: VoxBuilder, cx: number, cy: number, cz: number, rx: number, ry: number, rz: number, mat: string, r: () => number): void {
+  for (let y = Math.floor(-ry); y <= Math.ceil(ry); y++)
+    for (let x = Math.floor(-rx); x <= Math.ceil(rx); x++) {
+      // Säulen zusammenfassen: pro (x,y) eine Reihe in z
+      let z0: number | null = null;
+      const flush = (z1: number) => {
+        if (z0 === null) return;
+        v.box(cx + x - 0.5, cy + y, cz + z0 - 0.5, cx + x + 0.5, cy + y + 1, cz + z1 - 0.5, mat);
+        z0 = null;
+      };
+      for (let z = Math.floor(-rz); z <= Math.ceil(rz) + 1; z++) {
+        const d = (x / (rx + 0.5)) ** 2 + (y / (ry + 0.5)) ** 2 + (z / (rz + 0.5)) ** 2;
+        const inside = z <= Math.ceil(rz) && d < 1 - (d > 0.6 ? r() * 0.35 : 0);
+        if (inside && z0 === null) z0 = z;
+        if (!inside) flush(z);
+      }
+    }
+}
+
+/** Ast aus Blöcken von a nach b (Schritte zu 1 m) */
+function branch(v: VoxBuilder, ax: number, ay: number, az: number, bx: number, by: number, bz: number, t = 0.5): void {
+  const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay, bz - az)));
+  for (let i = 0; i <= n; i++) {
+    const x = ax + ((bx - ax) * i) / n;
+    const y = ay + ((by - ay) * i) / n;
+    const z = az + ((bz - az) * i) / n;
+    v.box(x - t, y - t, z - t, x + t, y + t, z + t, LOG);
+  }
+}
+
+/** Baumarten mit Varianten (Name z. B. 'kapok:2') */
+function tree(v: VoxBuilder, kind: string, variant: number): void {
+  const r = rng(0x7ee + variant * 977 + kind.length * 31);
+  switch (kind) {
+    case 'baum': {
+      // Kapokbaum: hoher Stamm mit Brettwurzeln, zwei, drei Äste mit flachen, weiten Kronen
+      const H = 8 + Math.floor(r() * 4);
+      v.box(-0.5, 0, -0.5, 0.5, H, 0.5, LOG);
+      for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) v.box(x - 0.5, 0, z - 0.5, x + 0.5, 1 + Math.floor(r() * 2), z + 0.5, LOG);
+      const arms = 2 + Math.floor(r() * 2);
+      for (let a = 0; a < arms; a++) {
+        const ang = (a / arms) * Math.PI * 2 + r();
+        const len = 2.5 + r() * 2;
+        const y0 = H - 3 + Math.floor(r() * 2);
+        const bx = Math.round(Math.cos(ang) * len);
+        const bz = Math.round(Math.sin(ang) * len);
+        branch(v, 0, y0, 0, bx, y0 + 2, bz);
+        blob(v, bx, y0 + 2.5, bz, 2.5 + r(), 1, 2.5 + r(), 'laub', r);
+      }
+      blob(v, 0, H + 0.5, 0, 3.5, 1.2, 3.5, 'laub', r);
+      // Lianen
+      for (let k = 0; k < 3; k++) {
+        const x = Math.round((r() * 2 - 1) * 3);
+        const z = Math.round((r() * 2 - 1) * 3);
+        const len = 2 + Math.floor(r() * 3);
+        v.box(x - 0.08, H - len, z - 0.08, x + 0.08, H, z + 0.08, 'laub');
+      }
+      break;
+    }
+    case 'baum2': {
+      // Runder Laubbaum mit Früchten
+      const H = 4 + Math.floor(r() * 2);
+      v.box(-0.5, 0, -0.5, 0.5, H, 0.5, LOG);
+      branch(v, 0, H - 1, 0, 1, H, 1, 0.3);
+      blob(v, 0, H + 0.5, 0, 2.5 + r(), 2, 2.5 + r(), 'laub2', r);
+      break;
+    }
+    case 'tanne': {
+      const H = 9 + Math.floor(r() * 5);
+      v.box(-0.5, 0, -0.5, 0.5, H, 0.5, LOG);
+      let y = 2;
+      let s = Math.floor(H / 3) * 2 + 1;
+      while (y < H + 1) {
+        layer(v, y, Math.max(1, s), 'nadel');
+        layer(v, y + 1, Math.max(1, s - 2), 'nadel');
+        y += 2;
+        s -= 2;
+        if (s < 3) s = 3;
+        if (y >= H - 1) s = 1;
+      }
+      v.box(-0.5, H + 1, -0.5, 0.5, H + 2, 0.5, 'nadel');
+      break;
+    }
+    case 'palme': {
+      // Gebogener Stamm, hängende Wedel, Kokosnüsse
+      const H = 7 + Math.floor(r() * 4);
+      const lean = r() * Math.PI * 2;
+      let x = 0;
+      let z = 0;
+      for (let y = 0; y < H; y++) {
+        const k = (y / H) ** 2 * 2.5;
+        x = Math.cos(lean) * k;
+        z = Math.sin(lean) * k;
+        v.box(x - 0.35, y, z - 0.35, x + 0.35, y + 1, z + 0.35, { top: 'holz_oben', side: 'palmstamm' });
+      }
+      const tx = x;
+      const tz = z;
+      v.box(tx - 0.6, H, tz - 0.6, tx + 0.6, H + 0.6, tz + 0.6, 'palmblatt');
+      for (let f = 0; f < 7; f++) {
+        const a = (f / 7) * Math.PI * 2 + r() * 0.3;
+        const len = 3 + Math.floor(r() * 2);
+        for (let i = 1; i <= len; i++) {
+          const px = tx + Math.cos(a) * i;
+          const pz = tz + Math.sin(a) * i;
+          const py = H + 0.6 - (i * i) / (len * 1.2);
+          v.box(px - 0.5, py - 0.2, pz - 0.5, px + 0.5, py + 0.2, pz + 0.5, 'palmblatt');
+        }
+      }
+      for (let c = 0; c < 3; c++) {
+        const a = c * 2.1;
+        v.centered(tx + Math.cos(a) * 0.55, H - 0.25, tz + Math.sin(a) * 0.55, 0.22, 0.22, 0.22, 'rinde');
+      }
+      break;
+    }
+    case 'riese': {
+      // Seltener Urwaldriese: dicker Stamm, Brettwurzeln, mehrstöckige Krone, Blüten
+      const H = 16 + Math.floor(r() * 5);
+      v.box(-1, 0, -1, 1, H, 1, LOG);
+      for (const [x, z, h] of [[2, 0, 4], [-2, 0, 3], [0, 2, 3], [0, -2, 4], [2, 2, 2], [-2, -2, 2]]) v.box(x - 0.5, 0, z - 0.5, x + 0.5, h, z + 0.5, LOG);
+      for (let a = 0; a < 4; a++) {
+        const ang = (a / 4) * Math.PI * 2 + r() * 0.5;
+        const y0 = H - 6 + a * 2;
+        const bx = Math.round(Math.cos(ang) * 5);
+        const bz = Math.round(Math.sin(ang) * 5);
+        branch(v, 0, y0, 0, bx, y0 + 3, bz, 0.5);
+        blob(v, bx, y0 + 3.5, bz, 3, 1.4, 3, 'laub', r);
+      }
+      blob(v, 0, H + 1, 0, 4.5, 2, 4.5, 'laub', r);
+      for (let k = 0; k < 14; k++) {
+        const a = r() * Math.PI * 2;
+        const d = 1 + r() * 4;
+        v.centered(Math.round(Math.cos(a) * d), H + 2.6 + Math.floor(r() * 1.5), Math.round(Math.sin(a) * d), 0.5, 0.5, 0.5, 'bluete');
+      }
+      for (let k = 0; k < 6; k++) {
+        const x = Math.round((r() * 2 - 1) * 5);
+        const z = Math.round((r() * 2 - 1) * 5);
+        const len = 3 + Math.floor(r() * 5);
+        v.box(x - 0.08, H - 4 - len, z - 0.08, x + 0.08, H - 3, z + 0.08, 'laub');
+      }
+      break;
+    }
+  }
+}
+
+/** Anzahl Varianten je Baumart */
+export const TREE_VARIANTS: Record<string, number> = { baum: 4, baum2: 3, tanne: 3, palme: 3, riese: 2 };
+
 const propCache = new Map<string, { geometry: THREE.BufferGeometry; materials: THREE.Material[] }>();
 
 /** Block-Modelle der Rohstoffe und Pflanzen; Ursprung = Mitte der Bodenzelle */
@@ -163,27 +331,14 @@ export function blockProp(kind: string): { geometry: THREE.BufferGeometry; mater
   const hit = propCache.get(kind);
   if (hit) return hit;
   const v = new VoxBuilder();
+  const [base, vn] = kind.split(':');
+  if (base in TREE_VARIANTS) {
+    tree(v, base, Number(vn ?? 0));
+    const out = v.build();
+    propCache.set(kind, out);
+    return out;
+  }
   switch (kind) {
-    case 'baum':
-      // Breiter Kapokbaum: hoher Stamm mit Brettwurzeln, flache, weite Krone
-      v.box(-0.5, 0, -0.5, 0.5, 7, 0.5, LOG);
-      for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) v.box(x - 0.5, 0, z - 0.5, x + 0.5, 1, z + 0.5, LOG);
-      v.box(0.5, 4, -0.5, 2.5, 5, 0.5, LOG);
-      v.box(-2.5, 5, -0.5, -0.5, 6, 0.5, LOG);
-      layer(v, 6, 9, 'laub');
-      layer(v, 7, 7, 'laub');
-      layer(v, 5, 3, 'laub', 1, 2.5, 0);
-      break;
-    case 'baum2':
-      // Runder Fruchtbaum
-      v.box(-0.5, 0, -0.5, 0.5, 4, 0.5, LOG);
-      layer(v, 3, 5, 'laub2', 2);
-      layer(v, 5, 3, 'laub2');
-      break;
-    case 'tanne':
-      v.box(-0.5, 0, -0.5, 0.5, 7, 0.5, LOG);
-      [[2, 5], [3, 3], [4, 5], [5, 3], [6, 3], [7, 1], [8, 1]].forEach(([y, s]) => layer(v, y, s, 'nadel'));
-      break;
     case 'stein':
       v.box(-1, 0, -1, 1, 1, 1, 'stein');
       v.box(-0.5, 1, -1, 0.5, 2, 0, 'stein');
@@ -226,7 +381,7 @@ export function blockProp(kind: string): { geometry: THREE.BufferGeometry; mater
 }
 
 /** Kollisionsradius der Rohstoffe (Stamm, Fels); Büsche und Fasern lassen sich durchqueren */
-export const PROP_RADIUS: Record<string, number> = { baum: 0.55, baum2: 0.55, tanne: 0.55, stein: 1.1, erz: 1.1 };
+export const PROP_RADIUS: Record<string, number> = { baum: 0.55, baum2: 0.55, tanne: 0.55, palme: 0.45, riese: 1.2, stein: 1.1, erz: 1.1 };
 
 const structCache = new Map<string, { geometry: THREE.BufferGeometry; materials: THREE.Material[] }>();
 

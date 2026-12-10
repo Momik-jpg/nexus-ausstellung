@@ -8,7 +8,7 @@ import { SPECIES, type SpeciesId } from './logic/creatures.ts';
 
 const q = new URLSearchParams(location.search);
 const CREATURES = ['spieler', ...Object.keys(SPECIES)];
-const PROPS = ['baum', 'baum2', 'tanne', 'stein', 'erz', 'busch', 'faser', 'gras', 'blumen', 'farn', 'blattpflanze', 'mais'];
+const PROPS = ['baum', 'baum:1', 'baum:2', 'baum2', 'tanne', 'palme', 'riese', 'stein', 'erz', 'busch', 'faser', 'gras', 'blumen', 'farn', 'blattpflanze', 'mais'];
 const names = q.get('only')?.split(',') ?? [...CREATURES, ...PROPS];
 
 const canvas = document.getElementById('gl') as HTMLCanvasElement;

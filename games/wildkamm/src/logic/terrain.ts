@@ -129,9 +129,9 @@ export interface ResourceNode {
 /** Welche Rohstoffe in welchem Biom wachsen, mit relativer Dichte */
 const SPAWN: Record<Biome, Partial<Record<NodeKind, number>>> = {
   wasser: {},
-  strand: { stein: 0.15, faser: 0.25 },
-  wiese: { baum: 0.12, busch: 0.35, stein: 0.12, faser: 0.5 },
-  wald: { baum: 0.9, busch: 0.25, faser: 0.3, stein: 0.05 },
+  strand: { baum: 0.12, stein: 0.1, faser: 0.25 },
+  wiese: { baum: 0.22, busch: 0.35, stein: 0.12, faser: 0.5 },
+  wald: { baum: 1.1, busch: 0.25, faser: 0.3, stein: 0.05 },
   fels: { stein: 0.55, erz: 0.22 },
   gipfel: { stein: 0.3, erz: 0.45 }
 };

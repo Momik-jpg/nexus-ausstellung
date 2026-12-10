@@ -6,7 +6,7 @@ import { landmarkBoxes, landmarkColumns, landmarkSolids, type LandmarkBox } from
 import { fbm, rng } from '../logic/rng.ts';
 import { sunElevation } from '../logic/survival.ts';
 import { tex } from './pixels.ts';
-import { VoxBuilder, blockProp, PROP_RADIUS } from './blockprops.ts';
+import { VoxBuilder, blockProp, PROP_RADIUS, TREE_VARIANTS, windTime } from './blockprops.ts';
 
 const SIZE = WORLD_SIZE;
 const HALF = SIZE / 2;
@@ -524,12 +524,14 @@ export class World {
       let v: string = n.kind;
       if (n.kind === 'baum') {
         const b = BLOCKS[this.kinds[Math.floor(n.x + HALF) + Math.floor(n.z + HALF) * SIZE]];
-        v = b === 'stein' || b === 'schnee' || n.y > 20 ? 'tanne' : n.id % 3 === 0 ? 'baum2' : 'baum';
+        const h = (n.id * 2654435761) >>> 0;
+        const art = b === 'sand' || n.y < 2.5 ? 'palme' : b === 'stein' || b === 'schnee' || n.y > 20 ? 'tanne' : b === 'gras2' && h % 23 === 0 ? 'riese' : h % 3 === 0 ? 'baum2' : 'baum';
+        v = `${art}:${(h >>> 8) % TREE_VARIANTS[art]}`;
       }
       this.variant[n.id] = v;
       if (!byVariant.has(v)) byVariant.set(v, []);
       byVariant.get(v)!.push(n);
-      const r = PROP_RADIUS[v] ?? 0;
+      const r = PROP_RADIUS[v.split(':')[0]] ?? 0;
       this.radius[n.id] = r;
       if (r > 0) {
         const key = this.cell(n.x, n.z);
@@ -668,6 +670,7 @@ export class World {
     // Ozean: Zeit, Sonne und Himmel für den Wasser-Shader
     const wu = (this.water.material as THREE.ShaderMaterial).uniforms;
     wu.uTime.value = performance.now() / 1000;
+    windTime.value = wu.uTime.value;
     wu.uSunDir.value.copy(lightDir);
     wu.uSunCol.value.copy(this.sun.color).multiplyScalar(el > -0.05 ? 1 : 0.35);
     wu.uSky.value.copy(this.fog.color);
