@@ -300,7 +300,7 @@ function buildSky(): THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
         col = mix(col, horizon * 1.12 + vec3(0.02), exp(-max(h, 0.0) * 14.0) * (0.35 + 0.4 * haze));
         // Abendrot: Horizont auf der Sonnenseite glüht orange
         vec3 red = vec3(1.0, 0.45, 0.18);
-        col = mix(col, red, dusk * pow(max(mu, 0.0), 3.0) * exp(-max(h, 0.0) * 5.0) * 0.8);
+        col = mix(col, red, clamp(dusk * pow(max(mu, 0.0), 2.0) * exp(-max(h, 0.0) * 4.0) * 1.1, 0.0, 0.9));
         // Unter dem Horizont: Dunst über dem Meer
         if (h < 0.0) col = mix(col, horizon * 0.75, clamp(-h * 5.0, 0.0, 1.0));
         // Licht um die Sonne (Mie-Streuung): breiter Hof und enger Kranz
@@ -411,7 +411,7 @@ function buildClouds(n: number): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMa
         // Seiten: weiter oben heller (Licht dringt von oben ein)
         float lift = 0.75 + 0.25 * smoothstep(0.0, 28.0, vRel);
         vec3 col = uAlbedo * (amb * thick * lift * (0.92 + 0.14 * vVar) + uSunCol * ndl * (0.55 + 0.45 * up));
-        col += vec3(0.85, 0.9, 1.0) * uFlash * 1.2;
+        col += vec3(0.75, 0.8, 1.0) * uFlash * 0.6;
         float dist = length(vW.xz - cameraPosition.xz);
         col = mix(col, uHorizon, smoothstep(uFade.x, uFade.y, dist));
         gl_FragColor = vec4(col, 1.0);
@@ -526,7 +526,7 @@ function buildBolt(): THREE.Mesh {
     o += p.getAttribute('position').count * 3;
   }
   merged.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-  const mesh = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ color: 0xeef3ff, fog: false, transparent: true, toneMapped: false }));
+  const mesh = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ color: 0xd8e0ff, fog: false, transparent: true, toneMapped: false }));
   mesh.frustumCulled = false;
   mesh.visible = false;
   return mesh;

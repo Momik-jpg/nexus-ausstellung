@@ -1046,7 +1046,7 @@ export class World {
     const sunCol = new THREE.Color(el > -0.05 ? 0xfff4e0 : 0x9fb4ff).lerp(new THREE.Color(0xff8a45), el > -0.05 ? low * 0.75 * (1 - wet * 0.6) : 0);
     // Wolken vor der Sonne und Regen schlucken das direkte Licht; das Himmelslicht bleibt
     const cloudDim = 1 - this.atmo.shadeHere * 0.15;
-    let sunI = el > -0.05 ? 0.15 + day * 3.0 * THREE.MathUtils.smoothstep(el, -0.05, 0.12) : 0.45;
+    let sunI = el > -0.05 ? 0.15 + day * 3.0 * THREE.MathUtils.smoothstep(el, -0.05, 0.12) : 0.6;
     sunI *= (1 - wet * 0.82) * (1 - mist * 0.45) * cloudDim;
     this.sun.color.copy(sunCol);
     this.sun.intensity = sunI;
@@ -1059,7 +1059,7 @@ export class World {
     const dayHor = new THREE.Color(0xb4cde4);
     const nightHor = new THREE.Color(0x0b1324);
     const top = nightTop.clone().lerp(dayTop, day);
-    const hor = nightHor.clone().lerp(dayHor, day).lerp(new THREE.Color(0xf09a62), dusk * 0.6);
+    const hor = nightHor.clone().lerp(dayHor, day).lerp(new THREE.Color(0xf29358), dusk * 0.75);
     // Regenwetter: grauer Himmel; Nebel: helles Grau; Blitze hellen alles kurz auf
     const storm = new THREE.Color(0x5a6472).multiplyScalar(0.2 + day * 0.8);
     top.lerp(storm, wet * 0.88);
@@ -1067,11 +1067,11 @@ export class World {
     const fogGrey = new THREE.Color(0xc9d1d9).multiplyScalar(0.12 + day * 0.88);
     hor.lerp(fogGrey, mist * 0.75);
     top.lerp(fogGrey, mist * 0.35);
-    top.lerp(new THREE.Color(0xdfe6ff), this.flash * 0.6);
-    hor.lerp(new THREE.Color(0xdfe6ff), this.flash * 0.6);
+    top.lerp(new THREE.Color(0xc8d0f0), this.flash * 0.4);
+    hor.lerp(new THREE.Color(0xc8d0f0), this.flash * 0.4);
 
     // Umgebungslicht vom Himmel, vom Boden zurückgeworfenes Grün-Braun
-    this.hemi.intensity = (0.4 + day * 0.7) * (1 - wet * 0.2) + this.flash * 2.5;
+    this.hemi.intensity = (0.48 + day * 0.62) * (1 - wet * 0.2) + this.flash * 2.5;
     this.hemi.color.copy(top).lerp(hor, 0.5).lerp(new THREE.Color(0xbfd8ff), 0.35 * day);
     this.hemi.groundColor.setHex(0x5a5236).lerp(new THREE.Color(0x1a1f2a), 1 - day);
 
