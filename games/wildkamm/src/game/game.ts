@@ -1,5 +1,6 @@
 // Das Spiel: verbindet Welt, Spieler, Kreaturen, Bauen, Fertigung, Lebenswerte und Speichern.
 import * as THREE from 'three';
+import { PostFx, type AtmoQuality } from './atmosphere.ts';
 import { World } from './world.ts';
 import { Player, type Box } from './player.ts';
 import { Hud } from './hud.ts';
@@ -21,10 +22,11 @@ import { SAVE_KEY, SAVE_VERSION, serialize, type SaveData } from '../logic/save.
 import { rng } from '../logic/rng.ts';
 
 export type Quality = 'niedrig' | 'hoch' | 'ultra';
-const QUALITY: Record<Quality, { pr: number; shadows: number; view: number }> = {
-  niedrig: { pr: 0.85, shadows: 0, view: 170 },
-  hoch: { pr: 1.5, shadows: 1024, view: 280 },
-  ultra: { pr: 2, shadows: 2048, view: 400 }
+const QUALITY: Record<Quality, { pr: number; view: number; atmo: AtmoQuality }> = {
+  // Handy: eine Schattenkaskade um den Spieler, kleineres Wolkenraster, keine Umgebungsverdeckung
+  niedrig: { pr: 0.85, view: 170, atmo: { cascades: [34], shadowSize: 1024, softness: 1.2, ao: 'aus', cloudGrid: 64, cloudCell: 18, drops: 1100 } },
+  hoch: { pr: 1.5, view: 280, atmo: { cascades: [22, 110], shadowSize: 2048, softness: 1.6, ao: 'halb', cloudGrid: 96, cloudCell: 14, drops: 2200 } },
+  ultra: { pr: 2, view: 400, atmo: { cascades: [16, 64, 220], shadowSize: 2048, softness: 2, ao: 'voll', cloudGrid: 128, cloudCell: 12, drops: 3200 } }
 };
 
 const REACH = 3.4;
@@ -93,6 +95,7 @@ export class Game {
   private spawnTimer = 0;
   private clock = new THREE.Clock();
   private q: (typeof QUALITY)[Quality];
+  private post: PostFx;
   private mouseDown = false;
   private lastCause = '';
   private rafId = 0;
@@ -113,14 +116,16 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.q.pr));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.shadowMap.enabled = this.q.shadows > 0;
-    this.renderer.shadowMap.type = quality === 'ultra' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.renderer.shadowMap.enabled = this.q.atmo.cascades.length > 0;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.world = new World(seed, quality === 'niedrig' ? 0.35 : quality === 'hoch' ? 0.8 : 1.2);
     // Pyramiden und Ruinen: begehbar wie Bauteile
     this.boxes.push(...this.world.landmarkBoxes);
     this.world.onThunder = (delay) => setTimeout(() => sfx.thunder(), delay * 1000);
-    this.world.sun.shadow.mapSize.set(this.q.shadows || 512, this.q.shadows || 512);
+    this.world.atmo.configure(this.q.atmo);
+    this.world.view = this.camera;
+    this.post = new PostFx(this.renderer, this.world.scene, this.camera, this.q.atmo.ao, quality === 'niedrig' ? 0 : 4);
     this.world.scene.add(this.camera);
     this.player = new Player(this.camera);
     // Kamera von hinten: nicht in Felsen, Stämme oder Bauteile
@@ -372,7 +377,7 @@ export class Game {
         this.camera.fov += (fovGoal - this.camera.fov) * Math.min(1, dt * 6);
         this.camera.updateProjectionMatrix();
       }
-      this.renderer.render(this.world.scene, this.camera);
+      this.post.render();
       this.fpsN++;
       this.fpsT += dt;
       if (this.fpsT > 0.5) {
@@ -406,7 +411,7 @@ export class Game {
     this.camera.lookAt(p.x, p.y + 4, p.z);
     this.world.tickFx(dt);
     this.updateAvatar(dt);
-    this.world.updateSky(this.time, p, this.q.view);
+    this.world.updateSky(this.time, p, this.q.view, this.day);
     this.camera.far = this.q.view * 1.2 + 900;
   }
 
@@ -456,14 +461,14 @@ export class Game {
     this.updateFires(dt);
     const rainGoal = this.weatherOverride ?? this.world.rainAt(this.day, this.time);
     this.world.rain += (rainGoal - this.world.rain) * Math.min(1, dt * (this.weatherOverride !== null ? 5 : 0.15));
-    this.world.updateSky(this.time, this.player.pos, this.q.view);
+    this.world.updateSky(this.time, this.player.pos, this.q.view, this.day);
     this.camera.far = this.q.view * 1.2 + 900;
     const pdv = derived(this.progress);
     this.hud.vitals(this.vitals, pdv.maxHealth, pdv.maxStamina, this.weight, pdv.maxWeight);
     this.hud.level(this.progress);
     const r = this.riding;
     this.hud.mount(r ? { name: `${r.name ?? SPECIES[r.species].name} · Stufe ${r.level}`, health: r.health / stats(r).health, fire: SPECIES[r.species].fire ? (this.fireEnergy.get(r.uid) ?? 100) / 100 : null } : null);
-    this.hud.clock(clockLabel(this.time) + (this.world.rain > 0.75 ? ' · Gewitter' : this.world.rain > 0.3 ? ' · Regen' : ''), this.day);
+    this.hud.clock(clockLabel(this.time) + (this.world.rain > 0.75 ? ' · Gewitter' : this.world.rain > 0.3 ? ' · Regen' : this.world.mist > 0.6 ? ' · Nebel' : ''), this.day);
     this.hud.compass(this.player.yaw);
     this.hud.hotbar(this.inv, this.hot);
     const job = this.queue[0];
@@ -475,6 +480,7 @@ export class Game {
     const w = innerWidth;
     const h = innerHeight;
     this.renderer.setSize(w, h, false);
+    this.post.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }

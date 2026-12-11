@@ -8,6 +8,7 @@ import { sunElevation } from '../logic/survival.ts';
 import { tex } from './pixels.ts';
 import { VoxBuilder, blockProp, PROP_RADIUS, TREE_VARIANTS, windTime } from './blockprops.ts';
 import { windStrength } from './wind.ts';
+import { Atmosphere } from './atmosphere.ts';
 
 const SIZE = WORLD_SIZE;
 const HALF = SIZE / 2;
@@ -103,7 +104,6 @@ export class World {
   /** Raster für Kollisionen mit Stämmen und Felsen: Zelle → Knoten-IDs */
   private grid = new Map<number, number[]>();
   private radius: number[] = [];
-  private sky: THREE.Mesh;
   private stars: THREE.Points;
   private water: THREE.Mesh;
   private waterTex: THREE.Texture;
@@ -113,7 +113,6 @@ export class World {
   readonly landmarkBoxes: LandmarkBox[] = [];
   /** Gelände- und Pflanzenstücke, damit ferne ausgeblendet werden */
   private chunks: { obj: THREE.Object3D; cx: number; cz: number }[] = [];
-  private clouds = new THREE.Group();
   /** Wackelnde Knoten nach einem Schlag: Restzeit */
   private shaking = new Map<number, number>();
   /** Splitter: kleine Blöcke mit Geschwindigkeit, die herumfliegen und liegen bleiben */
@@ -124,9 +123,16 @@ export class World {
   rain = 0;
   /** 0 = Nacht, 1 = voller Tag (für Ton und Musik) */
   daylight = 1;
-  private rainMesh!: THREE.LineSegments;
-  private rainPos!: Float32Array;
+  /** Bodennebel 0..1 (Morgendunst und Nebelwetter) */
+  mist = 0;
+  /** Nebelwetter erzwingen (Tests, Konsole): null = natürlicher Verlauf */
+  mistOverride: number | null = null;
+  /** Sonne, Schattenkaskaden, Himmel, Wolken, Regen und Blitze */
+  readonly atmo: Atmosphere;
+  /** Kamera (für Schattenkaskaden und Blitze); setzt das Spiel */
+  view: THREE.Camera | null = null;
   private flash = 0;
+  private lastSky = performance.now() / 1000;
   private moon!: THREE.Mesh;
   private nextFlash = 6;
   /** Wird bei einem Blitz aufgerufen (Donner) */
@@ -145,29 +151,18 @@ export class World {
     this.waterTex = tex('wasser').clone();
     this.water = this.buildWater();
     this.scene.add(this.water);
-    this.sky = this.buildSky();
-    this.scene.add(this.sky);
     this.stars = this.buildStars();
     this.scene.add(this.stars);
 
-    this.sun.castShadow = true;
-    this.sun.shadow.bias = -0.0008;
-    this.sun.shadow.normalBias = 0.04;
-    const cam = this.sun.shadow.camera;
-    cam.left = cam.bottom = -45;
-    cam.right = cam.top = 45;
-    cam.near = 1;
-    cam.far = 260;
     this.scene.add(this.sun, this.sun.target, this.hemi);
+    this.atmo = new Atmosphere(this.scene, this.sun, (x, z) => this.groundAt(x, z));
 
     this.nodes = generateNodes(seed);
     this.hits = this.nodes.map((n) => NODE_HITS[n.kind]);
     this.buildNodes();
     this.buildLandmarks();
     this.buildDecor();
-    this.buildClouds();
     this.buildChips();
-    this.buildRain();
     // Eckiger Mond aus Blöcken, gegenüber der Sonne
     this.moon = new THREE.Mesh(new THREE.BoxGeometry(34, 34, 2), new THREE.MeshBasicMaterial({ map: tex('schnee'), color: 0xdfe8ff, fog: false, transparent: true }));
     this.moon.renderOrder = -1;
@@ -697,48 +692,6 @@ export class World {
     }
   }
 
-  /** Flache, eckige Wolken aus Blöcken; sie ziehen langsam über die Insel */
-  private buildClouds(): void {
-    // Unbeleuchtet und leicht durchscheinend; die Unterseite etwas dunkler (Vertexfarben)
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false });
-    const v = new VoxBuilder();
-    const cell = 12;
-    for (let j = -75; j < 75; j++)
-      for (let i = -75; i < 75; i++) {
-        const nse = fbm(i * 0.11, j * 0.11, this.seed + 404, 3);
-        if (nse < 0.6) continue;
-        v.box(i * cell, 140, j * cell, (i + 1) * cell, 144, (j + 1) * cell, 'wolke');
-      }
-    const { geometry } = v.build();
-    geometry.clearGroups();
-    const mesh = new THREE.Mesh(geometry, mat);
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 2;
-    this.clouds.add(mesh);
-    this.scene.add(this.clouds);
-  }
-
-  private buildSky(): THREE.Mesh {
-    // Himmelskuppel mit Verlauf vom Horizont zum Zenit; die Farben setzt updateSky
-    const g = new THREE.SphereGeometry(900, 24, 12);
-    const m = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, glow: { value: new THREE.Color() } },
-      vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 glow; varying vec3 vDir;
-        void main(){ float h = clamp(vDir.y, 0.0, 1.0); vec3 col = mix(horizon, top, pow(h, 0.6));
-          float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
-          col += glow * (pow(s, 8.0) * 0.5 + pow(s, 400.0) * 2.0);
-          gl_FragColor = vec4(col, 1.0); }`
-    });
-    const mesh = new THREE.Mesh(g, m);
-    mesh.renderOrder = -1;
-    mesh.frustumCulled = false;
-    return mesh;
-  }
-
   private buildStars(): THREE.Points {
     const n = 900;
     const p = new Float32Array(n * 3);
@@ -900,25 +853,6 @@ export class World {
     this.scene.add(this.chipMesh);
   }
 
-  /** Regenstriche in einem Würfel um die Kamera */
-  private buildRain(): void {
-    const n = 2400;
-    this.rainPos = new Float32Array(n * 6);
-    for (let i = 0; i < n; i++) {
-      const x = (Math.random() - 0.5) * 70;
-      const y = Math.random() * 40;
-      const z = (Math.random() - 0.5) * 70;
-      this.rainPos.set([x, y, z, x + 0.06, y + 0.9, z + 0.02], i * 6);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(this.rainPos, 3));
-    const m = new THREE.LineBasicMaterial({ color: 0xaebfd0, transparent: true, opacity: 0, depthWrite: false });
-    this.rainMesh = new THREE.LineSegments(g, m);
-    this.rainMesh.frustumCulled = false;
-    this.rainMesh.visible = false;
-    this.scene.add(this.rainMesh);
-  }
-
   /** Wetter für einen Zeitpunkt: Regenschauer kommen und gehen, ab und zu ein Gewitter */
   rainAt(day: number, time: number): number {
     const t = day + time;
@@ -926,28 +860,7 @@ export class World {
     return THREE.MathUtils.smoothstep(n, 0.56, 0.72);
   }
 
-  private tickRain(dt: number, cam: THREE.Vector3): void {
-    const on = this.rain > 0.02;
-    this.rainMesh.visible = on;
-    if (!on) return;
-    (this.rainMesh.material as THREE.LineBasicMaterial).opacity = 0.18 + this.rain * 0.4;
-    this.rainMesh.position.set(Math.floor(cam.x), Math.floor(cam.y) - 15, Math.floor(cam.z));
-    const p = this.rainPos;
-    const fall = (22 + this.rain * 10) * dt;
-    const count = Math.floor((p.length / 6) * Math.min(1, 0.3 + this.rain));
-    for (let i = 0; i < p.length / 6; i++) {
-      const k = i * 6;
-      if (i >= count) {
-        p[k + 1] = p[k + 4] = -999;
-        continue;
-      }
-      if (p[k + 1] < -100) p[k + 1] = Math.random() * 40;
-      p[k + 1] -= fall;
-      if (p[k + 1] < 0) p[k + 1] += 40;
-      p[k + 4] = p[k + 1] + 0.9;
-      p[k + 3] = p[k] + 0.08;
-    }
-    this.rainMesh.geometry.getAttribute('position').needsUpdate = true;
+  private tickRain(dt: number): void {
     // Blitze bei starkem Regen
     this.flash = Math.max(0, this.flash - dt * 4);
     if (this.rain > 0.75) {
@@ -955,7 +868,10 @@ export class World {
       if (this.nextFlash <= 0) {
         this.flash = 1;
         this.nextFlash = 5 + Math.random() * 14;
-        this.onThunder?.(0.4 + Math.random() * 1.8);
+        const delay = 0.4 + Math.random() * 1.8;
+        this.onThunder?.(delay);
+        const cam = this.view;
+        if (cam) this.atmo.strike(cam.position, cam.getWorldDirection(new THREE.Vector3()));
       }
     }
   }
@@ -1094,56 +1010,88 @@ export class World {
     }
   }
 
+  /** Nebelwetter für einen Zeitpunkt: ab und zu liegt den ganzen Vormittag dichter Nebel (0..1) */
+  mistAt(day: number, time: number): number {
+    const n = fbm((day + time) * 1.6, 8.3, this.seed + 777, 2);
+    const morning = THREE.MathUtils.smoothstep(time, 0.18, 0.24) * (1 - THREE.MathUtils.smoothstep(time, 0.42, 0.55));
+    return THREE.MathUtils.smoothstep(n, 0.58, 0.7) * (0.35 + 0.65 * morning);
+  }
+
+  /** Bewölkung ohne Regen (0 = klar, 1 = bedeckt) */
+  coverAt(day: number, time: number): number {
+    return THREE.MathUtils.clamp(fbm((day + time) * 3.1, 1.9, this.seed + 4242, 2) * 1.4 - 0.25, 0.1, 0.85);
+  }
+
   /** Himmel, Sonne, Nebel und Sterne passend zur Tageszeit; `center` ist die Spielerposition */
-  updateSky(time: number, center: THREE.Vector3, viewDistance: number): void {
+  updateSky(time: number, center: THREE.Vector3, viewDistance: number, day0 = 0): void {
+    const dt = Math.min(0.1, Math.max(0, performance.now() / 1000 - this.lastSky));
+    this.lastSky = performance.now() / 1000;
     const el = sunElevation(time);
     const ang = (time - 0.25) * Math.PI * 2;
     const dir = new THREE.Vector3(Math.cos(ang) * 0.85, Math.sin(ang), 0.45).normalize();
     // Nachts übernimmt der Mond (gegenüber) mit kühlem, schwachem Licht
     const lightDir = el > -0.05 ? dir : dir.clone().multiplyScalar(-1);
-    this.sun.position.copy(center).addScaledVector(lightDir, 120);
-    this.sun.target.position.copy(center);
     const day = THREE.MathUtils.smoothstep(el, -0.15, 0.25);
     this.daylight = day;
-    const dusk = Math.max(0, 1 - Math.abs(el) * 4) * (1 - this.rain * 0.8);
     const wet = this.rain;
-    this.sun.intensity = el > -0.05 ? 0.2 + day * 2.6 : 0.55;
-    this.sun.color.setHex(el > -0.05 ? 0xfff1d6 : 0x9fb4ff).lerp(new THREE.Color(0xff9a5a), el > -0.05 ? dusk * 0.6 : 0);
-    this.sun.intensity *= 1 - wet * 0.75;
-    this.hemi.intensity = (0.45 + day * 0.55) * (1 - wet * 0.25) + this.flash * 2.5;
-    this.hemi.color.setHex(0x6f86c8).lerp(new THREE.Color(0xbfd8ff), day);
+    // Morgennebel in der Dämmerung, dazu Nebelwetter; Regen bringt etwas Dunst
+    const dawnMist = Math.exp(-Math.pow((time - 0.27) / 0.05, 2)) * 0.55;
+    const mistGoal = this.mistOverride ?? Math.max(dawnMist, this.mistAt(day0, time));
+    this.mist += (mistGoal - this.mist) * Math.min(1, dt * (this.mistOverride !== null ? 5 : 0.3));
+    const mist = this.mist;
+    const dusk = Math.max(0, 1 - Math.abs(el) * 4) * (1 - wet * 0.8);
+    this.tickRain(dt);
+    // Sonnenfarbe: mittags weiss-gelb, tief am Himmel orange (längerer Weg durch die Luft)
+    const low = 1 - THREE.MathUtils.smoothstep(el, 0.0, 0.45);
+    const sunCol = new THREE.Color(el > -0.05 ? 0xfff4e0 : 0x9fb4ff).lerp(new THREE.Color(0xff8a45), el > -0.05 ? low * 0.75 * (1 - wet * 0.6) : 0);
+    // Wolken vor der Sonne und Regen schlucken das direkte Licht; das Himmelslicht bleibt
+    const cloudDim = 1 - this.atmo.shadeHere * 0.15;
+    let sunI = el > -0.05 ? 0.15 + day * 3.0 * THREE.MathUtils.smoothstep(el, -0.05, 0.12) : 0.45;
+    sunI *= (1 - wet * 0.82) * (1 - mist * 0.45) * cloudDim;
+    this.sun.color.copy(sunCol);
+    this.sun.intensity = sunI;
+    this.sun.position.copy(center).addScaledVector(lightDir, 120);
+    this.sun.target.position.copy(center);
 
-    const u = (this.sky.material as THREE.ShaderMaterial).uniforms;
-    const dayTop = new THREE.Color(0x3f7fc8);
-    const nightTop = new THREE.Color(0x050914);
-    const dayHor = new THREE.Color(0xa9c4dc);
-    const nightHor = new THREE.Color(0x0d1526);
-    u.top.value.copy(nightTop).lerp(dayTop, day);
-    u.horizon.value.copy(nightHor).lerp(dayHor, day).lerp(new THREE.Color(0xe08a5a), dusk * 0.55);
-    u.sunDir.value.copy(dir);
-    // Regenwetter: grauer Himmel, keine Sonnenscheibe; Blitze hellen alles kurz auf
-    const storm = new THREE.Color(0x5a6472).multiplyScalar(0.25 + day * 0.75);
-    u.top.value.lerp(storm, wet * 0.85);
-    u.horizon.value.lerp(storm.clone().multiplyScalar(1.15), wet * 0.85);
-    u.top.value.lerp(new THREE.Color(0xdfe6ff), this.flash * 0.6);
-    u.horizon.value.lerp(new THREE.Color(0xdfe6ff), this.flash * 0.6);
-    u.glow.value.setHex(0xffd9a0).multiplyScalar(el > -0.2 ? 1 - wet : 0);
-    this.sky.position.copy(center);
+    // Himmelsfarben
+    const dayTop = new THREE.Color(0x2f6fc6);
+    const nightTop = new THREE.Color(0x03060f);
+    const dayHor = new THREE.Color(0xb4cde4);
+    const nightHor = new THREE.Color(0x0b1324);
+    const top = nightTop.clone().lerp(dayTop, day);
+    const hor = nightHor.clone().lerp(dayHor, day).lerp(new THREE.Color(0xf09a62), dusk * 0.6);
+    // Regenwetter: grauer Himmel; Nebel: helles Grau; Blitze hellen alles kurz auf
+    const storm = new THREE.Color(0x5a6472).multiplyScalar(0.2 + day * 0.8);
+    top.lerp(storm, wet * 0.88);
+    hor.lerp(storm.clone().multiplyScalar(1.18), wet * 0.85);
+    const fogGrey = new THREE.Color(0xc9d1d9).multiplyScalar(0.12 + day * 0.88);
+    hor.lerp(fogGrey, mist * 0.75);
+    top.lerp(fogGrey, mist * 0.35);
+    top.lerp(new THREE.Color(0xdfe6ff), this.flash * 0.6);
+    hor.lerp(new THREE.Color(0xdfe6ff), this.flash * 0.6);
+
+    // Umgebungslicht vom Himmel, vom Boden zurückgeworfenes Grün-Braun
+    this.hemi.intensity = (0.4 + day * 0.7) * (1 - wet * 0.2) + this.flash * 2.5;
+    this.hemi.color.copy(top).lerp(hor, 0.5).lerp(new THREE.Color(0xbfd8ff), 0.35 * day);
+    this.hemi.groundColor.setHex(0x5a5236).lerp(new THREE.Color(0x1a1f2a), 1 - day);
+
+    const cam = this.view;
+    const forward = cam ? cam.getWorldDirection(new THREE.Vector3()) : new THREE.Vector3(0, 0, -1);
+    this.atmo.cover = this.coverAt(day0, time);
+    this.atmo.update({ time, el, sunDir: dir, lightDir, day, dusk, rain: wet, mist, flash: this.flash, eye: center, forward, top, horizon: hor, sunColor: sunCol, sunIntensity: sunI, viewDistance }, dt);
+
     this.stars.position.copy(center);
     this.moon.position.copy(center).addScaledVector(dir, -780);
     this.moon.lookAt(center);
     const mo = 1 - THREE.MathUtils.smoothstep(el, -0.25, 0.08);
-    (this.moon.material as THREE.MeshBasicMaterial).opacity = mo * (1 - wet * 0.9);
+    (this.moon.material as THREE.MeshBasicMaterial).opacity = mo * (1 - Math.max(wet, mist) * 0.9);
     this.moon.visible = mo > 0.01;
-    (this.stars.material as THREE.PointsMaterial).opacity = 1 - THREE.MathUtils.smoothstep(el, -0.2, 0.05);
+    (this.stars.material as THREE.PointsMaterial).opacity = (1 - THREE.MathUtils.smoothstep(el, -0.2, 0.05)) * (1 - Math.max(wet, mist));
 
-    this.skyColor.copy(u.horizon.value);
+    this.skyColor.copy(hor);
     this.fog.color.copy(this.skyColor);
-    // Morgennebel: in der Dämmerung und am frühen Morgen liegt Dunst über der Insel
-    const mist = Math.exp(-Math.pow((time - 0.27) / 0.05, 2));
-    this.fog.far = viewDistance * (1 - 0.55 * Math.max(mist, wet * 0.9));
-    this.fog.near = viewDistance * (0.25 - 0.22 * Math.max(mist, wet));
-    this.fog.color.lerp(new THREE.Color(0xd8dee6), mist * 0.5 * day);
+    this.fog.far = viewDistance * (1 - 0.5 * Math.max(mist, wet * 0.9));
+    this.fog.near = viewDistance * (0.3 - 0.25 * Math.max(mist, wet));
     // Ozean: Zeit, Sonne und Himmel für den Wasser-Shader
     const wu = (this.water.material as THREE.ShaderMaterial).uniforms;
     wu.uTime.value = performance.now() / 1000;
@@ -1151,16 +1099,10 @@ export class World {
     // Bei Regen und Gewitter weht es kräftiger
     windStrength.value += (1 + this.rain * 1.3 - windStrength.value) * 0.02;
     wu.uSunDir.value.copy(lightDir);
-    wu.uSunCol.value.copy(this.sun.color).multiplyScalar(el > -0.05 ? 1 : 0.35);
+    wu.uSunCol.value.copy(sunCol).multiplyScalar((el > -0.05 ? 1 : 0.35) * (1 - wet * 0.8) * (1 - this.atmo.shadeHere * 0.8));
     wu.uSky.value.copy(this.fog.color);
-    wu.uSkyTop.value.copy(u.top.value);
+    wu.uSkyTop.value.copy(top);
     wu.uDay.value = (0.1 + day * 0.9) * (1 - wet * 0.45) + this.flash * 0.5;
-    // Wolken ziehen mit dem Wind und nehmen die Farbe des Himmels an
-    this.clouds.position.x = ((performance.now() / 1000) * 2.2) % 1800 - 0;
-    const cm = (this.clouds.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
-    cm.color.setHex(0xffffff).lerp(new THREE.Color(0xffb38a), dusk * 0.5).lerp(new THREE.Color(0x6c7480), wet * 0.8).multiplyScalar(0.05 + day * 0.95);
-    cm.opacity = 0.85 + wet * 0.13;
-    this.tickRain(1 / 60, center);
     // Ferne Gelände- und Pflanzenstücke ausblenden (hinter dem Nebel)
     const lim = viewDistance + CHUNK * 0.75;
     for (const d of this.chunks) d.obj.visible = Math.hypot(d.cx - center.x, d.cz - center.z) < lim;
