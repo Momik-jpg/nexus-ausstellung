@@ -273,7 +273,7 @@ export class World {
     const n = SIZE / CHUNK;
     for (let cj = 0; cj < n; cj++)
       for (let ci = 0; ci < n; ci++) {
-        const v = new VoxBuilder();
+        const v = new VoxBuilder({ variants: true });
         const i0 = ci * CHUNK;
         const j0 = cj * CHUNK;
         const done = new Uint8Array(CHUNK * CHUNK);
@@ -357,7 +357,7 @@ export class World {
         K[(j + 1) * W + i + 1] = this.fineKind(fi0 + i, fj0 + j, h);
       }
     const at = (i: number, j: number) => (j + 1) * W + i + 1;
-    const v = new VoxBuilder();
+    const v = new VoxBuilder({ variants: true });
     const q = 1 / FQ;
     const done = new Uint8Array(N * N);
     for (let j = 0; j < N; j++)
