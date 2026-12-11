@@ -275,10 +275,43 @@ export class World {
   }
 
   /** Gelände in Stücken: Oberseiten zu Rechtecken zusammengefasst, Seiten nur wo eine Nachbarsäule tiefer ist */
-  private buildTerrain(): void {
+  /** Grobe Geländestücke entstehen erst, wenn sie in Sichtweite kommen (updateCoarse), und verschwinden wieder weit weg */
+  private buildTerrain(): void {}
+
+  private coarseFirst = true;
+
+  private updateCoarse(center: THREE.Vector3, lim: number): void {
     const n = SIZE / CHUNK;
+    const want: [number, number][] = [];
     for (let cj = 0; cj < n; cj++)
       for (let ci = 0; ci < n; ci++) {
+        const id = cj * n + ci;
+        const d = Math.hypot(ci * CHUNK + CHUNK / 2 - HALF - center.x, cj * CHUNK + CHUNK / 2 - HALF - center.z);
+        const m = this.coarse.get(id);
+        if (m) {
+          if (d > lim + CHUNK * 2) {
+            this.scene.remove(m);
+            m.geometry.dispose();
+            this.coarse.delete(id);
+          } else m.visible = d < lim;
+        } else if (d < lim) want.push([id, d]);
+      }
+    if (!want.length) return;
+    want.sort((a, b) => a[1] - b[1]);
+    // Beim ersten Bild alles in Sicht, danach nahe Stücke sofort, ferne mit höchstens ~5 ms pro Bild
+    const t0 = performance.now();
+    for (const [id, d] of want) {
+      if (!this.coarseFirst && d > CHUNK * 1.5 && performance.now() - t0 > 5) break;
+      const mesh = this.buildCoarse(id % n, Math.floor(id / n));
+      this.scene.add(mesh);
+      this.coarse.set(id, mesh);
+    }
+    this.coarseFirst = false;
+  }
+
+  private buildCoarse(ci: number, cj: number): THREE.Mesh {
+    {
+      {
         const v = new VoxBuilder({ variants: true });
         const i0 = ci * CHUNK;
         const j0 = cj * CHUNK;
@@ -341,10 +374,9 @@ export class World {
         mesh.receiveShadow = true;
         mesh.castShadow = true;
         mesh.name = 'terrain';
-        this.scene.add(mesh);
-        this.chunks.push({ obj: mesh, cx: i0 + CHUNK / 2 - HALF, cz: j0 + CHUNK / 2 - HALF });
-        this.coarse.set(cj * n + ci, mesh);
+        return mesh;
       }
+    }
   }
 
 
@@ -1165,6 +1197,7 @@ export class World {
     // Ferne Gelände- und Pflanzenstücke ausblenden (hinter dem Nebel)
     const lim = viewDistance + CHUNK * 0.75;
     for (const d of this.chunks) d.obj.visible = Math.hypot(d.cx - center.x, d.cz - center.z) < lim;
+    this.updateCoarse(center, lim);
     this.updateFine(center);
     this.syncLod(center);
   }
