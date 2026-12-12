@@ -124,6 +124,8 @@ export class Game {
     this.boxes.push(...this.world.landmarkBoxes);
     this.world.onThunder = (delay) => setTimeout(() => sfx.thunder(), delay * 1000);
     this.world.atmo.configure(this.q.atmo);
+    // Rohstoffe hinter dem Nebel nicht zeichnen, Schatten nur so weit, wie die Kaskaden reichen (Mitte vor dem Auge, halbe Breite r)
+    this.world.setLodRanges(this.q.view, this.q.atmo.cascades.length ? Math.max(...this.q.atmo.cascades) * 2 + 25 : 0);
     this.world.view = this.camera;
     this.post = new PostFx(this.renderer, this.world.scene, this.camera, this.q.atmo.ao, quality === 'niedrig' ? 0 : 4);
     this.world.scene.add(this.camera);
@@ -411,6 +413,11 @@ export class Game {
     this.camera.lookAt(p.x, p.y + 4, p.z);
     this.world.tickFx(dt);
     this.updateAvatar(dt);
+    // Tiere hinter dem Nebel nicht zeichnen (im Spiel erledigt das tickCreatures)
+    for (const c of this.creatures) {
+      const m = this.models.get(c.uid);
+      if (m) m.root.visible = Math.hypot(c.x - p.x, c.z - p.z) < this.q.view;
+    }
     this.world.updateSky(this.time, p, this.q.view, this.day);
     this.camera.far = this.q.view * 1.2 + 900;
   }

@@ -231,9 +231,10 @@ let COARSE = false;
  * Flächen gebaut, die nach aussen zeigen. So bleiben viermal kleinere Blöcke bezahlbar.
  */
 class FineGrid {
-  private cells = new Map<string, string>();
+  /** Zellen nach gepackter Rasterlage (je Achse 12 Bit, Mitte 2048) → Material */
+  private cells = new Map<number, string>();
   set(x: number, y: number, z: number, mat: string, keep = false): void {
-    const k = `${Math.round(x / FINE)},${Math.round(y / FINE)},${Math.round(z / FINE)}`;
+    const k = ((Math.round(x / FINE) + 2048) * 4096 + Math.round(y / FINE) + 2048) * 4096 + Math.round(z / FINE) + 2048;
     if (keep && this.cells.has(k)) return;
     this.cells.set(k, mat);
   }
@@ -241,12 +242,38 @@ class FineGrid {
   flush(v: VoxBuilder): void {
     const F = FINE;
     if (!this.cells.size) return;
-    const pts = [...this.cells.keys()].map((k) => k.split(',').map(Number));
-    const mn = [0, 1, 2].map((a) => Math.min(...pts.map((p) => p[a])));
-    const mx = [0, 1, 2].map((a) => Math.max(...pts.map((p) => p[a])));
-    const get = (c: number[]) => this.cells.get(`${c[0]},${c[1]},${c[2]}`);
+    // Dichtes Raster statt Textschlüsseln: gleiche Ausgabe, aber ohne Millionen Map-Abfragen beim Laden
+    const n0 = this.cells.size;
+    const px = new Int32Array(n0), py = new Int32Array(n0), pz = new Int32Array(n0), pm = new Uint16Array(n0);
+    const names: string[] = [''];
+    const ids = new Map<string, number>();
+    let t = 0;
+    for (const [k, m] of this.cells) {
+      pz[t] = (k % 4096) - 2048;
+      const r = Math.floor(k / 4096);
+      py[t] = (r % 4096) - 2048;
+      px[t] = Math.floor(r / 4096) - 2048;
+      let id = ids.get(m);
+      if (id === undefined) { id = names.length; names.push(m); ids.set(m, id); }
+      pm[t++] = id;
+    }
+    const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < n0; i++) {
+      mn[0] = Math.min(mn[0], px[i]); mx[0] = Math.max(mx[0], px[i]);
+      mn[1] = Math.min(mn[1], py[i]); mx[1] = Math.max(mx[1], py[i]);
+      mn[2] = Math.min(mn[2], pz[i]); mx[2] = Math.max(mx[2], pz[i]);
+    }
+    const SX = mx[0] - mn[0] + 1, SY = mx[1] - mn[1] + 1, SZ = mx[2] - mn[2] + 1;
+    const dense = new Uint16Array(SX * SY * SZ);
+    for (let i = 0; i < n0; i++) dense[((px[i] - mn[0]) * SY + py[i] - mn[1]) * SZ + pz[i] - mn[2]] = pm[i];
+    const get = (c: number[]): number => {
+      const x = c[0] - mn[0], y = c[1] - mn[1], z = c[2] - mn[2];
+      if (x < 0 || y < 0 || z < 0 || x >= SX || y >= SY || z >= SZ) return 0;
+      return dense[(x * SY + y) * SZ + z];
+    };
     // Zellmitte (i*F, j*F+F/2, l*F) → Eckpunkte
     const corner = (c: number[]) => [c[0] * F - F / 2, c[1] * F, c[2] * F - F / 2];
+    const c = [0, 0, 0], o = [0, 0, 0];
     for (let d = 0; d < 3; d++) {
       const u = (d + 1) % 3, w = (d + 2) % 3;
       for (const dir of [1, -1]) {
@@ -255,14 +282,13 @@ class FineGrid {
         const shade = d === 1 ? (dir > 0 ? 1 : 0.6) : d === 0 ? 0.82 : 0.9;
         for (let s0 = mn[d]; s0 <= mx[d]; s0++) {
           const W = mx[u] - mn[u] + 1, H = mx[w] - mn[w] + 1;
-          const mask: (string | undefined)[] = new Array(W * H);
+          const mask = new Uint16Array(W * H);
           for (let b = 0; b < H; b++)
             for (let a = 0; a < W; a++) {
-              const c = [0, 0, 0];
               c[d] = s0; c[u] = mn[u] + a; c[w] = mn[w] + b;
               const m = get(c);
               if (!m) continue;
-              const o = [...c];
+              o[0] = c[0]; o[1] = c[1]; o[2] = c[2];
               o[d] += dir;
               if (!get(o)) mask[b * W + a] = m;
             }
@@ -277,8 +303,9 @@ class FineGrid {
                 for (let k = 0; k < wa; k++) if (mask[(b + hb) * W + a + k] !== m) break outer;
                 hb++;
               }
-              for (let y = 0; y < hb; y++) for (let k = 0; k < wa; k++) mask[(b + y) * W + a + k] = undefined;
-              const f = m === 'log' ? LOG : m === 'palmlog' ? PALM : m === 'palmring' ? PALM_RING : m === 'kokos' ? 'rinde' : m;
+              for (let y = 0; y < hb; y++) for (let k = 0; k < wa; k++) mask[(b + y) * W + a + k] = 0;
+              const name = names[m];
+              const f = name === 'log' ? LOG : name === 'palmlog' ? PALM : name === 'palmring' ? PALM_RING : name === 'kokos' ? 'rinde' : name;
               const mat = typeof f === 'string' ? f : d === 1 ? f.top : f.side;
               // Viereck in Weltkoordinaten
               const c0 = [0, 0, 0];
