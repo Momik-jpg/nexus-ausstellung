@@ -23,6 +23,8 @@ const FN = 128;
 const FINE_R = 44;
 /** Texturkacheln pro Meter auf feinem Boden */
 const FK = 2;
+/** Bis hierhin zeigen Bäume ihr feines Modell */
+const NEAR = 55;
 
 /** Blockarten des Geländes */
 const BLOCKS = ['', 'gras', 'gras2', 'sand', 'stein', 'schnee', 'erde', 'kies', 'kalk', 'glyphe', 'rot', 'inka', 'feld'] as const;
@@ -94,10 +96,14 @@ export class World {
   private fine = new Map<number, { meshes: (THREE.Mesh | null)[]; ready: number }>();
   private fineJobs: [number, number][] = [];
   /**
-   * Rohstoffe je Modellvariante: `mesh` hält alle Lagen (wird nicht gezeichnet), `near`/`far` zeigen davon
-   * die nahen Bäume fein (0,25 m) und die fernen grob (0,5 m); syncLod verteilt sie neu.
+   * Rohstoffe je Modellvariante: `mesh` hält alle Lagen (wird nicht gezeichnet), `parts` zeigen davon nur die
+   * in Sichtweite: nahe Bäume fein (0,25 m), fernere grob (0,5 m), und nur innerhalb der Schattenkaskaden
+   * mit Schatten. Was hinter dem Nebel steht, wird gar nicht gezeichnet; syncLod verteilt sie neu.
    */
-  private instanced = new Map<string, { mesh: THREE.InstancedMesh; index: Map<number, number>; near?: THREE.InstancedMesh; far?: THREE.InstancedMesh; ver: number }>();
+  private instanced = new Map<string, { mesh: THREE.InstancedMesh; index: Map<number, number>; parts: { mesh: THREE.InstancedMesh; r: number }[]; ver: number }>();
+  /** Sichtweite (Nebelende) und Reichweite der Schattenkaskaden um den Spieler, setzt das Spiel */
+  private lodView = 400;
+  private lodShadow = 400;
   private lodAt = new THREE.Vector3(1e9, 0, 0);
   /** Modellvariante je Knoten (Kapokbaum, Fruchtbaum, Tanne …) */
   private variant: string[] = [];
@@ -783,25 +789,30 @@ export class World {
         mesh.setMatrixAt(i, m);
         index.set(n.id, i);
       });
-      mesh.computeBoundingSphere();
+      const parts: { mesh: THREE.InstancedMesh; r: number; shadow: boolean }[] = [];
       if (v.split(':')[0] in TREE_VARIANTS) {
-        // Bäume: nah fein, fern grob
+        // Bäume: nah fein, fern grob; ferne nur mit Schatten, solange eine Kaskade sie erfasst
         const grob = blockProp(v + '|grob');
-        const near = new THREE.InstancedMesh(prop.geometry, prop.materials, list.length);
-        const far = new THREE.InstancedMesh(grob.geometry, grob.materials, list.length);
-        for (const x of [near, far]) {
-          x.castShadow = mesh.castShadow;
-          x.receiveShadow = true;
-          x.frustumCulled = false;
-          x.count = 0;
-          this.scene.add(x);
-        }
-        this.instanced.set(v, { mesh, index, near, far, ver: -1 });
-      } else {
-        this.scene.add(mesh);
-        this.instanced.set(v, { mesh, index, ver: -1 });
+        parts.push({ mesh: new THREE.InstancedMesh(prop.geometry, prop.materials, list.length), r: NEAR, shadow: mesh.castShadow });
+        parts.push({ mesh: new THREE.InstancedMesh(grob.geometry, grob.materials, list.length), r: -1, shadow: mesh.castShadow });
+        parts.push({ mesh: new THREE.InstancedMesh(grob.geometry, grob.materials, list.length), r: -2, shadow: false });
+      } else parts.push({ mesh: new THREE.InstancedMesh(prop.geometry, prop.materials, list.length), r: -2, shadow: mesh.castShadow });
+      for (const { mesh: x, shadow } of parts) {
+        x.castShadow = shadow;
+        x.receiveShadow = true;
+        x.frustumCulled = false;
+        x.count = 0;
+        this.scene.add(x);
       }
+      this.instanced.set(v, { mesh, index, parts, ver: -1 });
     }
+  }
+
+  /** Sichtweite und Schattenreichweite: Rohstoffe dahinter werden nicht gezeichnet bzw. werfen keinen Schatten */
+  setLodRanges(view: number, shadow: number): void {
+    this.lodView = view;
+    this.lodShadow = shadow;
+    for (const inst of this.instanced.values()) inst.ver = -1;
   }
 
   private nodeMatrix(n: ResourceNode, visible: boolean, out: THREE.Matrix4): THREE.Matrix4 {
@@ -1148,27 +1159,32 @@ export class World {
   private syncLod(center: THREE.Vector3): void {
     const moved = this.lodAt.distanceToSquared(center) > 16;
     if (moved) this.lodAt.copy(center);
-    const R2 = 55 * 55;
+    // Rand hinter dem Nebelende: Baumkronen und die Kamera, die im Menü ein Stück neben dem Spieler kreist
+    const view = this.lodView + 45;
+    const shadow = Math.max(NEAR, Math.min(view, this.lodShadow));
     for (const inst of this.instanced.values()) {
-      if (!inst.near || !inst.far) continue;
       const src = inst.mesh.instanceMatrix;
       if (!moved && src.version === inst.ver) continue;
       inst.ver = src.version;
       const a = src.array as Float32Array;
-      const na = inst.near.instanceMatrix.array as Float32Array;
-      const fa = inst.far.instanceMatrix.array as Float32Array;
-      let nn = 0, nf = 0;
+      const parts = inst.parts;
+      const r2 = parts.map((p) => { const r = p.r === -1 ? shadow : p.r === -2 ? view : p.r; return r * r; });
+      const n = parts.map(() => 0);
       for (let i = 0; i < inst.mesh.count; i++) {
         const o = i * 16;
         const dx = a[o + 12] - center.x, dz = a[o + 14] - center.z;
-        if (dx * dx + dz * dz < R2) { na.set(a.subarray(o, o + 16), nn * 16); nn++; }
-        else { fa.set(a.subarray(o, o + 16), nf * 16); nf++; }
+        const d2 = dx * dx + dz * dz;
+        for (let p = 0; p < parts.length; p++)
+          if (d2 < r2[p]) {
+            (parts[p].mesh.instanceMatrix.array as Float32Array).set(a.subarray(o, o + 16), n[p] * 16);
+            n[p]++;
+            break;
+          }
       }
-      inst.near.count = nn;
-      inst.far.count = nf;
-      inst.near.instanceMatrix.needsUpdate = true;
-      inst.far.instanceMatrix.needsUpdate = true;
+      parts.forEach((p, k) => {
+        p.mesh.count = n[k];
+        p.mesh.instanceMatrix.needsUpdate = true;
+      });
     }
   }
 }
-
