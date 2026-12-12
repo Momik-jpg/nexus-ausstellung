@@ -28,10 +28,10 @@ export class VoxBuilder {
   }
 
   /** Viereck aus vier Ecken (gegen den Uhrzeigersinn von aussen), Normale und Kantenlängen für die Kachelung */
-  quad(mat: string, v: number[][], n: number[], uLen: number, vLen: number, shade: number | number[] = 1, v0 = 0): void {
+  quad(mat: string, v: number[][], n: number[], uLen: number, vLen: number, shade: number | number[] = 1, v0 = 0, uvs?: number[][]): void {
     const b = this.bucket(mat);
     const base = b.pos.length / 3;
-    const uv = [[0, v0], [uLen, v0], [uLen, v0 + vLen], [0, v0 + vLen]];
+    const uv = uvs ?? [[0, v0], [uLen, v0], [uLen, v0 + vLen], [0, v0 + vLen]];
     for (let k = 0; k < 4; k++) {
       b.pos.push(v[k][0], v[k][1], v[k][2]);
       b.nor.push(n[0], n[1], n[2]);
@@ -221,8 +221,8 @@ function VARIANT_GLSL(vary: number): string {
 const LOG = { top: 'holz_oben', side: 'rinde' };
 /** Rinde rundum: Stämme, Wurzeln und Äste im Baumraster (keine hellen Schnittflächen an jeder Stufe) */
 const BARK = { top: 'rinde', side: 'rinde' };
-const PALM = { top: 'holz_oben', side: 'palmstamm' };
-const PALM_RING = { top: 'rinde', side: 'rinde' };
+const PALM = { top: 'palmstamm', side: 'palmstamm' };
+const PALM_RING = { top: 'palmstamm', side: 'palmstamm' };
 
 /** Kantenlänge der feinen Blöcke in Stämmen, Ästen und Baumkronen */
 let FINE = 0.25;
@@ -355,7 +355,12 @@ class FineGrid {
               else quad = dir > 0 ? [p00, pw0, pwh, p0h] : [p00, p0h, pwh, pw0];
               if (d === 1 && dir < 0) { uL = hb; vL = wa; }
               const T = leafId[m >> 2] ? TONE[tn] : name === 'log' ? BARK_TINT : null;
-              v.quad(mat, quad, n, uL, vL, T ? [T[0] * shade, T[1] * shade, T[2] * shade] : shade);
+              // Durchgehende Textur über den ganzen Baum: Koordinaten aus der Lage im Modell statt je Block,
+              // so laufen Borkenfurchen und Blätter über die Blockkanten weiter (Seiten: v = Höhe)
+              const K = TEX_SCALE[name];
+              // Palmwedel behalten ihre Kachel je Block (die Mittelrippe der Textur soll entlang des Blättchens laufen)
+              const uvs = K === undefined ? undefined : quad.map((p) => (d === 1 ? [p[0] * K, p[2] * K] : d === 0 ? [p[2] * K, p[1] * K] : [p[0] * K, p[1] * K]));
+              v.quad(mat, quad, n, uL, vL, T ? [T[0] * shade, T[1] * shade, T[2] * shade] : shade, 0, uvs);
               a += wa;
             }
         }
@@ -366,6 +371,8 @@ class FineGrid {
 }
 let grid = new FineGrid();
 /** Laubtöne von sonnig-warm (0) bis schattig-kühl (3), als Vertexfarbe auf die Textur */
+/** Texturwiederholungen pro Meter im Baumraster (Rinde: eine Kachel über 1,25 m, Laub: eine pro Meter) */
+const TEX_SCALE: Record<string, number> = { log: 0.8, palmlog: 1.6, palmring: 1.6, kokos: 2, laub: 1, laub2: 1, nadel: 1.2 };
 /** Rinde etwas heller und wärmer, damit Stämme im Schatten nicht schwarz wirken */
 const BARK_TINT = [1.3, 1.2, 1.08];
 const TONE = [[1.16, 1.16, 0.9], [1.0, 1.02, 0.96], [0.8, 0.86, 0.86], [0.62, 0.7, 0.74]];
