@@ -67,6 +67,10 @@ function rockHeight(x: number, z: number, seed: number): number {
 /** Halbe Breite des ebenen Pfads und Breite der Böschung daneben */
 export const PATH_CORE = 1.8;
 const PATH_EDGE = 4.6;
+/** Mindestabstand zwischen zwei Abschnitten desselben Pfads (Mittellinien) */
+const PATH_SPACING = 8;
+/** Stärkste Drehung des Pfads je 2-m-Schritt */
+const MAX_TURN = Math.PI / 6;
 /** Steigung der Pfade (Meter Höhe je Meter Weg) */
 const PATH_GRADE = 0.3;
 
@@ -118,14 +122,30 @@ function pathIndex(seed: number): PathIndex {
     if (chosen.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 260)) continue;
     chosen.push(p);
   }
+  // Erst mit vollem Abstand zwischen den Kehren; reicht der Pfad so nicht bis unter den Gipfel, enger
+  const build = (pk: { x: number; z: number; h: number }, away: { x: number; z: number } | null) => {
+    let best: MountainPath | null = null, bestEnd = Infinity;
+    for (const sp of [PATH_SPACING, 6, 0]) {
+      const p = buildPath(pk, seed, away, sp);
+      if (!p) continue;
+      const e = p.pts[p.pts.length - 1];
+      const miss = Math.hypot(e.x - pk.x, e.z - pk.z) + Math.max(0, pk.h - e.y) * 2;
+      if (miss < bestEnd - 8) {
+        best = p;
+        bestEnd = miss;
+      }
+      if (miss < 30) break;
+    }
+    return best;
+  };
   for (const pk of chosen) {
-    const first = buildPath(pk, seed, null);
+    const first = build(pk, null);
     if (first) paths.push(first);
     // Hohe Berge bekommen einen zweiten Pfad von der anderen Seite
     if (first && pk.h > 70) {
       const s = first.pts[0];
       const away = { x: pk.x - s.x, z: pk.z - s.z };
-      const second = buildPath(pk, seed, away);
+      const second = build(pk, away);
       if (second) paths.push(second);
     }
   }
@@ -156,7 +176,7 @@ function pathIndex(seed: number): PathIndex {
  * Ein Pfad zu einem Gipfel: erst den steilsten Weg hinab bis an den Bergfuss (optional zuerst in eine Richtung),
  * dann von dort in Serpentinen wieder hinauf, schräg zum Hang mit gleichmässiger Steigung und Kehren alle 40–60 m.
  */
-function buildPath(pk: { x: number; z: number; h: number }, seed: number, away: { x: number; z: number } | null): MountainPath | null {
+function buildPath(pk: { x: number; z: number; h: number }, seed: number, away: { x: number; z: number } | null, spacing = PATH_SPACING): MountainPath | null {
   const grad = (x: number, z: number) => {
     const e = 3;
     return { x: (rawHeight(x + e, z, seed) - rawHeight(x - e, z, seed)) / (2 * e), z: (rawHeight(x, z + e, seed) - rawHeight(x, z - e, seed)) / (2 * e) };
@@ -185,6 +205,7 @@ function buildPath(pk: { x: number; z: number; h: number }, seed: number, away: 
   let leg = 0;
   let legLen = 50;
   let best = rawHeight(x, z, seed), stall = 0;
+  let hx = 0, hz = 0;
   for (let k = 0; k < 900; k++) {
     const h = rawHeight(x, z, seed);
     const toPeak = { x: pk.x - x, z: pk.z - z };
@@ -193,27 +214,83 @@ function buildPath(pk: { x: number; z: number; h: number }, seed: number, away: 
     const g = grad(x, z);
     const gl = Math.hypot(g.x, g.z);
     let dx = toPeak.x / dp, dz = toPeak.z / dp;
+    // Nicht über oder dicht neben einen früheren Abschnitt des Pfads laufen: Kehren dürfen sich nicht überlagern,
+    // sonst springt der Boden zwischen zwei Wegstücken verschiedener Höhe
+    const crowded = (cx: number, cz: number, r = spacing) => {
+      if (r <= 0) return false;
+      for (let q = 0; q < pts.length - 8; q++) {
+        const px = pts[q].x, pz = pts[q].z;
+        for (let s2 = 1; s2 <= 3; s2++) if (Math.hypot(px - x - cx * ds * s2 * 1.5, pz - z - cz * ds * s2 * 1.5) < r) return true;
+      }
+      return false;
+    };
+    let found = false;
     // Wer lange nicht höher kommt (Sattel, Hochebene), geht geradewegs auf den Gipfel zu
     if (gl > 0.12 && stall < 30) {
       // Unter den Richtungen schräg zum Hang (auf der Seite der aktuellen Kehre) die, deren echter Anstieg auf
       // dem nächsten Schritt der Pfadsteigung am nächsten kommt: robust gegen das zackige Felsrauschen
       const ux = g.x / gl, uz = g.z / gl;
-      let bestErr = Infinity;
-      for (let a = 0; a <= 90; a += 6) {
-        const phi = (a * Math.PI / 180) * side;
-        const cx = ux * Math.cos(phi) - uz * Math.sin(phi);
-        const cz = ux * Math.sin(phi) + uz * Math.cos(phi);
-        const rise = (rawHeight(x + cx * ds * 2, z + cz * ds * 2, seed) - h) / (ds * 2);
-        // Zu steil ist schlimmer als zu flach; wer lange nicht höher kommt, wird stärker zum Gipfel gezogen
-        const toward = (cx * toPeak.x + cz * toPeak.z) / dp;
-        const err = Math.abs(rise - PATH_GRADE) + Math.max(0, rise - PATH_GRADE) * 2 + (1 - toward) * 0.04 * (1 + stall / 8);
-        if (err < bestErr) {
-          bestErr = err;
-          dx = cx;
-          dz = cz;
+      for (let pass = 0; pass < 2 && !found; pass++) {
+        let bestErr = Infinity;
+        for (let a = 0; a <= 90; a += 6) {
+          const phi = (a * Math.PI / 180) * side;
+          const cx = ux * Math.cos(phi) - uz * Math.sin(phi);
+          const cz = ux * Math.sin(phi) + uz * Math.cos(phi);
+          if (crowded(cx, cz)) continue;
+          const rise = (rawHeight(x + cx * ds * 2, z + cz * ds * 2, seed) - h) / (ds * 2);
+          // Zu steil ist schlimmer als zu flach; wer lange nicht höher kommt, wird stärker zum Gipfel gezogen
+          const toward = (cx * toPeak.x + cz * toPeak.z) / dp;
+          const err = Math.abs(rise - PATH_GRADE) + Math.max(0, rise - PATH_GRADE) * 2 + (1 - toward) * 0.04 * (1 + stall / 8);
+          if (err < bestErr) {
+            bestErr = err;
+            dx = cx;
+            dz = cz;
+            found = true;
+          }
+        }
+        if (!found) {
+          // Diese Seite ist zu: Kehre jetzt
+          side = -side;
+          leg = 0;
         }
       }
     }
+    if (!found && crowded(dx, dz)) {
+      // Auch geradeaus zum Gipfel liegt ein älteres Wegstück: irgendeine freie Richtung, die nicht abwärts führt
+      // (erst mit vollem Abstand, sonst knapper: lieber eng nebeneinander als gar nicht bis oben)
+      let bestUp = -Infinity;
+      for (let r = spacing; r >= Math.min(4, spacing) && !found; r -= 1) for (let a = 0; a < 360; a += 15) {
+        const cx = Math.cos(a * Math.PI / 180), cz = Math.sin(a * Math.PI / 180);
+        if (crowded(cx, cz, r)) continue;
+        const rise = (rawHeight(x + cx * ds * 2, z + cz * ds * 2, seed) - h) / (ds * 2);
+        const score = -Math.abs(rise - PATH_GRADE) + 0.05 * (cx * toPeak.x + cz * toPeak.z) / dp;
+        if (score > bestUp) {
+          bestUp = score;
+          dx = cx;
+          dz = cz;
+          found = true;
+        }
+      }
+      if (!found) {
+        // Ganz eingekesselt: dann eben geradewegs zum Gipfel
+        dx = toPeak.x / dp;
+        dz = toPeak.z / dp;
+      }
+    }
+    // Kehren als enge Bögen statt Spitzkehren: höchstens 30° Drehung je Schritt (Radius gut 4 m), damit sich die
+    // beiden Wegstücke einer Kehre nicht überlagern
+    if (hx !== 0 || hz !== 0) {
+      const cross = hx * dz - hz * dx, dot = hx * dx + hz * dz;
+      const ang = Math.atan2(cross, dot);
+      if (Math.abs(ang) > MAX_TURN) {
+        const r = MAX_TURN * Math.sign(ang);
+        const nx = hx * Math.cos(r) - hz * Math.sin(r), nz = hx * Math.sin(r) + hz * Math.cos(r);
+        dx = nx;
+        dz = nz;
+      }
+    }
+    hx = dx;
+    hz = dz;
     x += dx * ds;
     z += dz * ds;
     pts.push({ x, z, y: 0 });
@@ -230,7 +307,7 @@ function buildPath(pk: { x: number; z: number; h: number }, seed: number, away: 
   }
   if (pts.length < 12) return null;
   // Höhe des Pfads: folgt dem Fels, steigt oder fällt aber höchstens um die Pfadsteigung je Meter (Einschnitt oder Damm)
-  const step = ds * (PATH_GRADE + 0.12);
+  const step = ds * (PATH_GRADE + 0.3);
   pts[0].y = rockHeight(pts[0].x, pts[0].z, seed);
   for (let k = 1; k < pts.length; k++) {
     const t = rockHeight(pts[k].x, pts[k].z, seed);
@@ -239,13 +316,15 @@ function buildPath(pk: { x: number; z: number; h: number }, seed: number, away: 
   return { pts, peak: pk };
 }
 
-/** Nächster Pfad an einem Punkt: Abstand zur Mittellinie und Höhe des Pfads dort, oder null, wenn keiner nah ist */
+/**
+ * Nächster Pfad an einem Punkt: Abstand zur Mittellinie und Höhe des Pfads dort, oder null, wenn keiner nah ist.
+ */
 export function pathAt(x: number, z: number, seed: number): { d: number; y: number } | null {
   const idx = pathIndex(seed);
   const list = idx.cells.get(pcell(Math.floor(x / PCELL), Math.floor(z / PCELL)));
   if (!list) return null;
   const s = idx.segs;
-  let bd = PATH_EDGE, by = 0, hit = false;
+  let bd = PATH_EDGE, by = 0, bid = -1;
   for (const id of list) {
     const o = id * 6;
     const ax = s[o], az = s[o + 1], bx = s[o + 3], bz = s[o + 4];
@@ -253,13 +332,17 @@ export function pathAt(x: number, z: number, seed: number): { d: number; y: numb
     const l2 = vx * vx + vz * vz || 1;
     const t = Math.min(1, Math.max(0, ((x - ax) * vx + (z - az) * vz) / l2));
     const d = Math.hypot(x - ax - vx * t, z - az - vz * t);
+    if (d >= PATH_EDGE) continue;
+    const y = s[o + 2] + (s[o + 5] - s[o + 2]) * t;
     if (d < bd) {
       bd = d;
-      by = s[o + 2] + (s[o + 5] - s[o + 2]) * t;
-      hit = true;
+      by = y;
+      bid = id;
     }
   }
-  return hit ? { d: bd, y: by } : null;
+  if (bid < 0) return null;
+
+  return { d: bd, y: by };
 }
 
 /** Gelände an einen Pfad anpassen: ebener Weg in der Mitte, Böschung daneben */
@@ -425,8 +508,11 @@ export function heightField(seed: number, size = WORLD_SIZE): { h: Float32Array;
   return { h: out, terrace, path };
 }
 
-/** Höchster Höhenunterschied zwischen zwei Säulen, den man noch hinaufgehen kann (fein geteilt: 4 × 1 m) */
-export const CLIMB_STEP = 4;
+/**
+ * Höchster Höhenunterschied zwischen zwei Säulen, den man noch hinaufgehen kann: Das glatte Gelände mittelt die
+ * Ecken, eine Stufe von 1,8 m wird zu einem Hang von 0,9 m je Meter (gehbar bis 1,0).
+ */
+export const CLIMB_STEP = 1.8;
 
 /**
  * Kessel ohne Ausweg anheben: Zwischen den Felsstufen können Mulden entstehen, aus denen jede Richtung nur über
@@ -497,7 +583,7 @@ function fillTraps(h: Float32Array, size: number): void {
     nb(k, (n) => {
       if (ok[n]) return;
       ok[n] = 1;
-      h[n] = Math.max(h[n], h[k] - CLIMB_STEP + 0.25);
+      h[n] = Math.max(h[n], h[k] - CLIMB_STEP + 0.1);
       push(n, h[n]);
     });
   }

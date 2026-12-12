@@ -303,24 +303,20 @@ test('Federschlange zähmen und fliegen, Sagenwesen erscheinen', async ({ page }
   expect(errors).toEqual([]);
 });
 
-test('Blockwelt: Höhen in 0,25-m-Stufen, eine feine Stufe steigt man hoch, zwei Meter sind eine Wand', async ({ page }) => {
+test('Glatter Boden: sanfte Hänge geht man hinauf, an steilen Hängen ist Schluss', async ({ page }) => {
   const errors = await startNew(page);
   const r = await page.evaluate(() => {
     const g = (window as G).wildkamm;
-    for (const c of g.creatures) c.x += 600;
+    for (const c of g.creatures) c.x += 900;
     const w = g.world;
-    const free = (x: number, z: number) => w.blockingNode(x, z, 1.5) < 0;
-    // Stelle suchen, an der der Boden in +x-Richtung um genau `rise` m steigt und davor eben ist (Raster 0,25 m)
-    const find = (rise: number, upN: number, R: number) => {
-      for (let z = -R; z < R; z += 3)
-        for (let x = -R; x < R; x += 0.25) {
-          const h = w.groundAt(x + 0.125, z + 0.5);
+    // Stelle suchen, an der der Boden in Richtung +x über 4 m gleichmässig mit `lo`..`hi` je Meter steigt
+    const find = (lo: number, hi: number, R: number) => {
+      for (let z = -R; z < R; z += 4)
+        for (let x = -R; x < R; x += 2) {
+          const h = w.groundAt(x, z);
           if (h < 2) continue;
-          const at = (d: number, dz: number) => w.groundAt(x + d + 0.125, z + dz);
-          const ok = [-3, -2.5, -2, -1.5, -1, -0.5, -0.25].every((d) => at(d, 0.5) === h && at(d, 0.9) === h && at(d, 0.1) === h);
-          if (!ok) continue;
-          const up = Array.from({ length: upN * 4 }, (_, k) => 0.25 + k * 0.25).every((d) => at(d, 0.5) === h + rise && at(d, 0.1) === h + rise && at(d, 0.9) === h + rise);
-          if (up && free(x, z) && free(x + 2, z)) return { x: x - 1.6, z: z + 0.5, h };
+          const ok = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4].every((d) => { const s = (w.groundAt(x + d, z) - w.groundAt(x + d - 0.5, z)) / 0.5; return s > lo && s < hi; });
+          if (ok && w.blockingNode(x + 2, z, 3) < 0 && w.blockingNode(x - 1.5, z, 1.5) < 0 && Math.abs(w.groundAt(x - 1, z) - h) < 1) return { x: x - 0.8, z, h: w.groundAt(x - 0.8, z) };
         }
       return null;
     };
@@ -329,24 +325,26 @@ test('Blockwelt: Höhen in 0,25-m-Stufen, eine feine Stufe steigt man hoch, zwei
       g.player.vel.set(0, 0, 0);
       g.player.yaw = -Math.PI / 2;
       g.player.keys.add('KeyW');
-      for (let i = 0; i < 30; i++) g.step(0.05);
+      for (let i = 0; i < 24; i++) g.step(0.05);
       g.player.keys.delete('KeyW');
+      for (let i = 0; i < 10; i++) g.step(0.05);
       return { x: g.player.pos.x - s.x, y: g.player.pos.y - s.h };
     };
-    const integer = [0, 1, 2, 3].every((i) => Number.isInteger(w.groundAt(i * 37.3, i * -21.7) * 4));
-    const one = find(0.25, 3, 200);
-    const two = find(2, 2, 620);
-    return { integer, step: one && walk(one), wall: two && walk(two) };
+    const gentle = find(0.15, 0.6, 400);
+    const steep = find(1.4, 8, 900);
+    // Der Boden ist glatt: Höhen nicht mehr nur in Viertelmetern
+    let frac = 0;
+    for (let i = 0; i < 40; i++) if (!Number.isInteger(w.groundAt(i * 13.7 - 200, i * -9.1 + 100) * 4)) frac++;
+    return { frac, up: gentle && walk(gentle), wall: steep && walk(steep) };
   });
-  expect(r.integer).toBe(true);
-  expect(r.step).not.toBeNull();
-  // Eine feine Stufe: weitergelaufen und höher (0,25 m oder auf den nächsten Stufen weiter oben)
-  expect(r.step!.x).toBeGreaterThan(3);
-  expect(r.step!.y).toBeGreaterThanOrEqual(0.25);
+  expect(r.frac).toBeGreaterThan(20);
+  expect(r.up).not.toBeNull();
+  expect(r.up!.x).toBeGreaterThan(2.5);
+  expect(r.up!.y).toBeGreaterThan(0.4);
   expect(r.wall).not.toBeNull();
-  // Zwei Meter: vor der Wand stehen geblieben, unten
-  expect(r.wall!.x).toBeLessThan(2.5);
-  expect(r.wall!.y).toBe(0);
+  // Am steilen Hang: kaum vorangekommen und unten geblieben (oder abgerutscht)
+  expect(r.wall!.x).toBeLessThan(1.5);
+  expect(r.wall!.y).toBeLessThan(1.2);
   expect(errors).toEqual([]);
 });
 
@@ -445,7 +443,8 @@ test('Berge: an der Felswand kommt man nicht hoch, auch nicht hüpfend; der Pfad
     for (let i = 0; i < 4000 && k < P.pts.length; i++) {
       const t = P.pts[k];
       const dx = t.x - g.player.pos.x, dz = t.z - g.player.pos.z;
-      if (Math.hypot(dx, dz) < 1.2) { k++; continue; }
+      // eng dem Weg folgen (Kehren nicht abkürzen, sonst fällt man über den Rand)
+      if (Math.hypot(dx, dz) < 0.6) { k++; continue; }
       g.player.yaw = Math.atan2(-dx, -dz);
       g.player.keys.add('KeyW');
       g.step(0.05);

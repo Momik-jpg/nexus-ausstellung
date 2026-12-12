@@ -451,6 +451,8 @@ export interface VoxelModel {
   mouth: THREE.Vector3;
   anim: VoxelAnim;
   parts: Map<string, THREE.Object3D>;
+  /** Drehpunkt jedes Gelenks in Figurkoordinaten */
+  pivots: Map<string, [number, number, number]>;
 }
 
 function saddleMesh(w: number, leather: number, mat: THREE.Material): THREE.Mesh {
@@ -533,5 +535,5 @@ export function buildVoxel(id: SpeciesId | 'spieler'): VoxelModel {
   const anim = new VoxelAnim(joints, new Set(spec.anims), spec);
   anim.loop('stehen', 1, 0);
   anim.update(0);
-  return { root, body: body!, eyes, mane, saddle, seat: spec.seat?.at[1] ?? 1.4, seatObj, mouth: new THREE.Vector3(...spec.mouth), anim, parts };
+  return { root, body: body!, eyes, mane, saddle, seat: spec.seat?.at[1] ?? 1.4, seatObj, mouth: new THREE.Vector3(...spec.mouth), anim, parts, pivots };
 }

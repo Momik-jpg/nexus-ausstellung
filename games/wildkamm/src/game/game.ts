@@ -130,6 +130,7 @@ export class Game {
     this.post = new PostFx(this.renderer, this.world.scene, this.camera, this.q.atmo.ao, quality === 'niedrig' ? 0 : 4);
     this.world.scene.add(this.camera);
     this.player = new Player(this.camera);
+    this.player.slope = (x, z) => this.world.slopeVec(x, z);
     // Kamera von hinten: nicht in Felsen, Stämme oder Bauteile
     this.player.camSolid = (x, y, z) => {
       const id = this.world.blockingNode(x, z, 0.15);
@@ -1556,7 +1557,10 @@ export class Game {
     const size = SPECIES[c.species].size;
     const g = this.world.groundAt(x, z);
     // Stufen: Tiere steigen höchstens etwa einen Block hoch; die Felswände im Gebirge sind auch für Reittiere Wände
-    if ((c.alt ?? 0) <= 2 && g - this.world.groundAt(c.x, c.z) > (size >= 2 ? 1.2 : 1.05)) return true;
+    const g0 = this.world.groundAt(c.x, c.z);
+    if ((c.alt ?? 0) <= 2 && g - g0 > (size >= 2 ? 1.2 : 1.05)) return true;
+    // Glatter Boden: steiler als 50° hinauf ist eine Wand
+    if ((c.alt ?? 0) <= 2 && g - g0 > 0.05 && g - g0 > Math.hypot(x - c.x, z - c.z) * 1.2) return true;
     if (this.boxes.some((b) => b.hy > 0.3 && Math.abs(x - b.x) < b.hx + 0.5 * size && Math.abs(z - b.z) < b.hz + 0.5 * size && b.y + b.hy > g + 0.6)) return true;
     if ((c.alt ?? 0) > 2) return false;
     const id = this.world.blockingNode(x, z, this.bodyRadius(c));

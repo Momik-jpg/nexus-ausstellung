@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { SPECIES, BODY_SCALE, type SpeciesId } from '../logic/creatures.ts';
 import { buildVoxel, type AnimLike } from './voxel.ts';
+import { roundify } from './roundfigure.ts';
 import type { CreatureModel } from './models.ts';
 
 /**
@@ -36,6 +37,8 @@ export class Avatar {
   readonly hand: THREE.Object3D;
   constructor() {
     const v = buildVoxel('spieler');
+    // Runde Formen statt Würfel, gleiche Gelenke und Animationen
+    roundify(v.parts, v.pivots);
     v.root.scale.setScalar(PLAYER_SCALE);
     this.root.add(v.root);
     this.anim = v.anim;

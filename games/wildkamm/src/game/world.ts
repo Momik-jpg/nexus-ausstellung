@@ -9,6 +9,7 @@ import { tex } from './pixels.ts';
 import { VoxBuilder, blockProp, PROP_RADIUS, TREE_VARIANTS, windTime } from './blockprops.ts';
 import { windStrength } from './wind.ts';
 import { Atmosphere } from './atmosphere.ts';
+import { smoothChunk, splatMaterial, SPLAT, type HeightSource } from './smoothterrain.ts';
 
 const SIZE = WORLD_SIZE;
 const HALF = SIZE / 2;
@@ -21,8 +22,6 @@ const FQ = 4;
 const FN = 128;
 /** Bis zu diesem Abstand vom Spieler wird ein Gelände-Stück fein gebaut (m) */
 const FINE_R = 44;
-/** Texturkacheln pro Meter auf feinem Boden */
-const FK = 2;
 /** Bis hierhin zeigen Bäume ihr feines Modell */
 const NEAR = 55;
 
@@ -49,6 +48,12 @@ const FACES: Record<Block, [string, string, string]> = {
 
 /** Treffer-Punkte je Knotenart (Schläge bis erschöpft) und Nachwachszeit in Sekunden */
 export const NODE_HITS: Record<NodeKind, number> = { baum: 6, busch: 2, faser: 1, stein: 5, erz: 6 };
+/** Mischkanal des glatten Geländes je Blockart (Bauwerksblöcke gelten als Fels) */
+const CHANNEL: number[] = BLOCKS.map((b) => {
+  const i = SPLAT.indexOf(b as (typeof SPLAT)[number]);
+  return i >= 0 ? i : b === 'kalk' || b === 'glyphe' ? SPLAT.indexOf('kies') : SPLAT.indexOf('stein');
+});
+
 /** Staubfarben je Blockart */
 const DUST: Record<string, number[]> = {
   gras: [0x5c9c34, 0x76b446, 0x744e30],
@@ -233,10 +238,48 @@ export class World {
     return { x, z };
   }
 
-  /** Bodenhöhe: Oberkante der feinen Blocksäule (0,25 m) unter dem Punkt */
+  /**
+   * Bodenhöhe auf dem glatten Gelände: jede 1-m-Zelle ist in zwei Dreiecke geteilt (wie das Netz), die Ecken haben
+   * den Mittelwert der vier anliegenden Säulen. Auf Pyramiden und Ruinen gelten weiter deren Blöcke.
+   */
   groundAt(x: number, z: number): number {
-    return this.fineH(Math.floor((x + HALF) * FQ), Math.floor((z + HALF) * FQ)) / FQ;
+    const fx = x + HALF, fz = z + HALF;
+    const ci = Math.floor(fx), cj = Math.floor(fz);
+    if (ci < 0 || cj < 0 || ci >= SIZE || cj >= SIZE) return FLOOR;
+    if (this.lm[cj * SIZE + ci]) return this.fineH(Math.floor(fx * FQ), Math.floor(fz * FQ)) / FQ;
+    const u = fx - ci, v = fz - cj;
+    const h00 = this.cornerH(ci, cj), h11 = this.cornerH(ci + 1, cj + 1);
+    const h = u > v ? h00 + (this.cornerH(ci + 1, cj) - h00) * u + (h11 - this.cornerH(ci + 1, cj)) * v : h00 + (h11 - this.cornerH(ci, cj + 1)) * u + (this.cornerH(ci, cj + 1) - h00) * v;
+    return Math.max(FLOOR, h);
   }
+
+  /** Höhe einer Gitterecke: Mittel der vier Säulen, die sie berühren */
+  private cornerH(i: number, j: number): number {
+    const r = this.raw;
+    const i0 = Math.max(0, i - 1), i1 = Math.min(SIZE - 1, i), j0 = Math.max(0, j - 1), j1 = Math.min(SIZE - 1, j);
+    return (r[j0 * SIZE + i0] + r[j0 * SIZE + i1] + r[j1 * SIZE + i0] + r[j1 * SIZE + i1]) * 0.25;
+  }
+
+  /** Neigung des glatten Bodens als Gradient; null auf Bauwerksblöcken */
+  slopeVec(x: number, z: number): [number, number] | null {
+    const i = Math.floor(x + HALF), j = Math.floor(z + HALF);
+    if (i < 0 || j < 0 || i >= SIZE || j >= SIZE || this.lm[j * SIZE + i]) return null;
+    const e = 0.35;
+    return [(this.groundAt(x + e, z) - this.groundAt(x - e, z)) / (2 * e), (this.groundAt(x, z + e) - this.groundAt(x, z - e)) / (2 * e)];
+  }
+
+  /** Steilheit des Bodens (Höhe je Meter) an einem Punkt */
+  slopeAt(x: number, z: number): number {
+    const e = 0.5;
+    return Math.hypot(this.groundAt(x + e, z) - this.groundAt(x - e, z), this.groundAt(x, z + e) - this.groundAt(x, z - e)) / (2 * e);
+  }
+
+  private heightSource: HeightSource = {
+    corner: (i, j) => this.cornerH(i, j),
+    channel: (i, j) => CHANNEL[this.kinds[j * SIZE + i]],
+    half: HALF,
+    size: SIZE
+  };
 
   /** Höhe einer feinen Säule in Vierteln: weich aus der Geländehöhe, Bauwerke behalten ihre ganzen Blöcke */
   private fineH(fi: number, fj: number): number {
@@ -262,16 +305,6 @@ export class World {
     const r = this.raw, a = j * SIZE + i;
     const h = (r[a] * (1 - fx) + r[a + 1] * fx) * (1 - fz) + (r[a + SIZE] * (1 - fx) + r[a + SIZE + 1] * fx) * fz;
     return Math.max(FLOOR * FQ, Math.round(h * FQ));
-  }
-
-  /** Blockart einer feinen Säule: wie die grobe, aber Strand und Ufer folgen der feinen Höhe */
-  private fineKind(fi: number, fj: number, hq: number): number {
-    const k = (Math.min(SIZE * FQ - 1, Math.max(0, fj)) >> 2) * SIZE + (Math.min(SIZE * FQ - 1, Math.max(0, fi)) >> 2);
-    const b = this.kinds[k];
-    if (this.lm[k]) return b;
-    if ((b === B.gras || b === B.gras2 || b === B.feld) && hq < 1.6 * FQ) return B.sand;
-    if (hq <= 0 && b !== B.kies) return B.sand;
-    return b;
   }
 
   private topAt(i: number, j: number): number {
@@ -314,164 +347,27 @@ export class World {
     this.coarseFirst = false;
   }
 
+  /** Grobes glattes Stück (64 m, Ecken alle 2 m) für alles ausserhalb der Spielernähe */
   private buildCoarse(ci: number, cj: number): THREE.Mesh {
-    {
-      {
-        const v = new VoxBuilder({ variants: true });
-        const i0 = ci * CHUNK;
-        const j0 = cj * CHUNK;
-        const done = new Uint8Array(CHUNK * CHUNK);
-        for (let j = 0; j < CHUNK; j++)
-          for (let i = 0; i < CHUNK; i++) {
-            if (done[j * CHUNK + i]) continue;
-            const k = this.col(i0 + i, j0 + j);
-            const h = this.tops[k];
-            const b = this.kinds[k];
-            let w = 1;
-            while (i + w < CHUNK && !done[j * CHUNK + i + w] && this.tops[k + w] === h && this.kinds[k + w] === b) w++;
-            let d = 1;
-            grow: while (j + d < CHUNK) {
-              for (let a = 0; a < w; a++) {
-                const kk = this.col(i0 + i + a, j0 + j + d);
-                if (done[(j + d) * CHUNK + i + a] || this.tops[kk] !== h || this.kinds[kk] !== b) break grow;
-              }
-              d++;
-            }
-            for (let bb = 0; bb < d; bb++) for (let a = 0; a < w; a++) done[(j + bb) * CHUNK + i + a] = 1;
-            const x0 = i0 + i - HALF;
-            const z0 = j0 + j - HALF;
-            v.quad(FACES[BLOCKS[b]][0], [[x0, h, z0 + d], [x0 + w, h, z0 + d], [x0 + w, h, z0], [x0, h, z0]], [0, 1, 0], w, d, 1);
-          }
-        // Seiten: je Richtung entlang der Kante zusammenfassen, solange Höhe, Nachbarhöhe und Blockart gleich bleiben
-        const dirs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-        for (const [dx, dz] of dirs) {
-          for (let a = 0; a < CHUNK; a++) {
-            let run: { start: number; h: number; hn: number; b: number } | null = null;
-            const flush = (end: number) => {
-              if (!run) return;
-              this.sideFace(v, dx, dz, a, run.start, end, i0, j0, run.h, run.hn, run.b);
-              run = null;
-            };
-            for (let t = 0; t < CHUNK; t++) {
-              const i = dx !== 0 ? a : t;
-              const j = dx !== 0 ? t : a;
-              const k = this.col(i0 + i, j0 + j);
-              const h = this.tops[k];
-              let hn = this.topAt(i0 + i + dx, j0 + j + dz);
-              if (i0 + i + dx < 0 || j0 + j + dz < 0 || i0 + i + dx >= SIZE || j0 + j + dz >= SIZE) hn = Math.min(hn, h);
-              // Schürze am Stückrand: deckt Spalten zum feinen Boden daneben ab
-              else if (i + dx < 0 || j + dz < 0 || i + dx >= CHUNK || j + dz >= CHUNK) hn = Math.min(hn, h - 1);
-              const b = this.kinds[k];
-              if (hn >= h) {
-                flush(t);
-                continue;
-              }
-              const cur = run as { start: number; h: number; hn: number; b: number } | null;
-              if (cur && cur.h === h && cur.hn === hn && cur.b === b) continue;
-              flush(t);
-              run = { start: t, h, hn, b };
-            }
-            flush(CHUNK);
-          }
-        }
-        const { geometry, materials } = v.build();
-        const mesh = new THREE.Mesh(geometry, materials);
-        mesh.receiveShadow = true;
-        mesh.castShadow = true;
-        mesh.name = 'terrain';
-        return mesh;
-      }
-    }
+    const mesh = new THREE.Mesh(smoothChunk(this.heightSource, ci * CHUNK, cj * CHUNK, CHUNK / 2, 2), splatMaterial());
+    mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    mesh.name = 'terrain';
+    return mesh;
   }
-
 
   /**
    * Feines Gelände-Stück (32 m) aus 0,25-m-Säulen: Oberseiten gleicher Höhe und Art zu Rechtecken
    * zusammengefasst, Seiten nur wo der Nachbar tiefer liegt, am Rand eine Schürze gegen Spalten.
    */
   private buildFine(fi0: number, fj0: number): THREE.Mesh {
-    const N = FN, W = N + 2;
-    const H = new Int16Array(W * W);
-    const K = new Uint8Array(W * W);
-    for (let j = -1; j <= N; j++)
-      for (let i = -1; i <= N; i++) {
-        const h = this.fineH(fi0 + i, fj0 + j);
-        H[(j + 1) * W + i + 1] = h;
-        K[(j + 1) * W + i + 1] = this.fineKind(fi0 + i, fj0 + j, h);
-      }
-    const at = (i: number, j: number) => (j + 1) * W + i + 1;
-    const v = new VoxBuilder({ variants: true });
-    const q = 1 / FQ;
-    const done = new Uint8Array(N * N);
-    for (let j = 0; j < N; j++)
-      for (let i = 0; i < N; i++) {
-        if (done[j * N + i]) continue;
-        const h = H[at(i, j)], b = K[at(i, j)];
-        let w = 1;
-        while (i + w < N && !done[j * N + i + w] && H[at(i + w, j)] === h && K[at(i + w, j)] === b) w++;
-        let d = 1;
-        grow: while (j + d < N) {
-          for (let a = 0; a < w; a++) if (done[(j + d) * N + i + a] || H[at(i + a, j + d)] !== h || K[at(i + a, j + d)] !== b) break grow;
-          d++;
-        }
-        for (let bb = 0; bb < d; bb++) for (let a = 0; a < w; a++) done[(j + bb) * N + i + a] = 1;
-        const x0 = (fi0 + i) * q - HALF, z0 = (fj0 + j) * q - HALF, y = h * q;
-        v.quad(FACES[BLOCKS[b]][0], [[x0, y, z0 + d * q], [x0 + w * q, y, z0 + d * q], [x0 + w * q, y, z0], [x0, y, z0]], [0, 1, 0], w * q * FK, d * q * FK, 1);
-      }
-    const dirs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    for (const [dx, dz] of dirs)
-      for (let a = 0; a < N; a++) {
-        let run: { s: number; h: number; hn: number; b: number } | null = null;
-        const flush = (end: number) => {
-          if (!run) return;
-          this.fineSide(v, dx, dz, a, run.s, end, fi0, fj0, run.h, run.hn, run.b);
-          run = null;
-        };
-        for (let t = 0; t < N; t++) {
-          const i = dx !== 0 ? a : t, j = dx !== 0 ? t : a;
-          const h = H[at(i, j)];
-          let hn = H[at(i + dx, j + dz)];
-          if (i + dx < 0 || j + dz < 0 || i + dx >= N || j + dz >= N) hn = Math.min(hn, h - FQ);
-          const b = K[at(i, j)];
-          if (hn >= h) { flush(t); continue; }
-          const cur = run as { s: number; h: number; hn: number; b: number } | null;
-          if (cur && cur.h === h && cur.hn === hn && cur.b === b) continue;
-          flush(t);
-          run = { s: t, h, hn, b };
-        }
-        flush(N);
-      }
-    const { geometry, materials } = v.build();
-    const mesh = new THREE.Mesh(geometry, materials);
+    // Feines glattes Stück (32 m, Ecken jeden Meter): genau die Fläche, auf der man steht
+    const n = FN / FQ;
+    const mesh = new THREE.Mesh(smoothChunk(this.heightSource, fi0 / FQ, fj0 / FQ, n, 1), splatMaterial());
     mesh.receiveShadow = true;
     mesh.castShadow = true;
     mesh.name = 'terrain-fein';
     return mesh;
-  }
-
-  /** Seitenfläche im feinen Boden: oberste Viertelstufe mit Seitentextur (oben bündig), darunter Füllblöcke */
-  private fineSide(v: VoxBuilder, dx: number, dz: number, a: number, t0: number, t1: number, fi0: number, fj0: number, h: number, hn: number, b: number): void {
-    const [, sideTop, fill] = FACES[BLOCKS[b]];
-    const q = 1 / FQ;
-    const len = (t1 - t0) * q;
-    const shade = dx !== 0 ? 0.8 : 0.9;
-    const face = (y0: number, y1: number, mat: string, v0: number) => {
-      const vl = (y1 - y0) * FK;
-      if (dx !== 0) {
-        const x = (fi0 + a + (dx > 0 ? 1 : 0)) * q - HALF;
-        const z0 = (fj0 + t0) * q - HALF, z1 = z0 + len;
-        if (dx > 0) v.quad(mat, [[x, y0, z1], [x, y0, z0], [x, y1, z0], [x, y1, z1]], [1, 0, 0], len * FK, vl, shade, v0);
-        else v.quad(mat, [[x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0]], [-1, 0, 0], len * FK, vl, shade, v0);
-      } else {
-        const z = (fj0 + a + (dz > 0 ? 1 : 0)) * q - HALF;
-        const x0 = (fi0 + t0) * q - HALF, x1 = x0 + len;
-        if (dz > 0) v.quad(mat, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [0, 0, 1], len * FK, vl, shade, v0);
-        else v.quad(mat, [[x1, y0, z], [x0, y0, z], [x0, y1, z], [x1, y1, z]], [0, 0, -1], len * FK, vl, shade, v0);
-      }
-    };
-    const top = h * q, band = Math.max(hn * q, top - 0.5);
-    face(band, top, sideTop, 1 - (top - band) * FK);
-    if (band > hn * q) face(hn * q, band, fill, 0);
   }
 
   /** Feine Stücke in Spielernähe bauen (wenige pro Bild), ferne wieder freigeben; grobe Stücke darunter ausblenden */
@@ -680,6 +576,7 @@ export class World {
 
   /** Tempelhäuser auf den Pyramiden (der Rest der Bauwerke steckt in den Geländesäulen) */
   private buildLandmarks(): void {
+    this.buildLandmarkBlocks();
     const v = new VoxBuilder();
     for (const st of sites(this.seed)) {
       for (const s of landmarkSolids(st)) v.centered(s.x, s.y, s.z, s.hx, s.hy, s.hz, s.block === 'glyphe' ? { top: 'kalk', side: 'glyphe' } : s.block);
@@ -689,6 +586,36 @@ export class World {
     const mesh = new THREE.Mesh(geometry, materials);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    this.scene.add(mesh);
+  }
+
+  /**
+   * Pyramiden und Ruinen bleiben aus Blöcken: Oberseiten und Seiten ihrer Säulen, Seiten bis unter den glatten
+   * Boden daneben, damit keine Lücke bleibt.
+   */
+  private buildLandmarkBlocks(): void {
+    const v = new VoxBuilder({ variants: true });
+    const below = (i: number, j: number) => (this.lm[j * SIZE + i] ? this.tops[j * SIZE + i] : Math.floor(this.raw[j * SIZE + i]) - 1);
+    for (const st of sites(this.seed))
+      for (const c of landmarkColumns(st)) {
+        const i = c.i + HALF, j = c.j + HALF;
+        if (i < 1 || j < 1 || i >= SIZE - 1 || j >= SIZE - 1) continue;
+        const k = this.col(i, j);
+        const h = this.tops[k];
+        const b = BLOCKS[this.kinds[k]];
+        const x0 = i - HALF, z0 = j - HALF;
+        v.quad(FACES[b][0], [[x0, h, z0 + 1], [x0 + 1, h, z0 + 1], [x0 + 1, h, z0], [x0, h, z0]], [0, 1, 0], 1, 1, 1);
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) {
+          const hn = below(i + dx, j + dz);
+          if (hn >= h) continue;
+          this.sideFace(v, dx, dz, dx !== 0 ? i : j, dx !== 0 ? j : i, (dx !== 0 ? j : i) + 1, 0, 0, h, hn, this.kinds[k]);
+        }
+      }
+    const { geometry, materials } = v.build();
+    const mesh = new THREE.Mesh(geometry, materials);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.name = 'bauwerke';
     this.scene.add(mesh);
   }
 

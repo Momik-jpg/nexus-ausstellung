@@ -9,8 +9,11 @@ export interface Box { x: number; y: number; z: number; hx: number; hy: number; 
 export const EYE = 1.6;
 const RADIUS = 0.32;
 const GRAVITY = 22;
-/** Ein Block wird von selbst erstiegen, höhere Stufen sind Wände */
+/** Ein Block wird von selbst erstiegen, höhere Stufen sind Wände (Bauwerke aus Blöcken) */
 const STEP_UP = 1.05;
+/** Steilster Hang, den man hinaufgeht (Höhe je Meter, 1 = 45°); noch steiler rutscht man ab */
+export const MAX_CLIMB = 1.0;
+const SLIDE_FROM = 1.15;
 
 export class Player {
   readonly pos = new THREE.Vector3();
@@ -33,6 +36,8 @@ export class Player {
   private stepLag = 0;
   /** Für die Kamera von hinten: steckt dieser Punkt in einem Hindernis (Felsen, Stamm, Bauteil)? */
   camSolid: ((x: number, y: number, z: number) => boolean) | null = null;
+  /** Neigung des glatten Bodens (Gradient); null auf Bauwerksblöcken, dort gelten die Stufen */
+  slope: ((x: number, z: number) => [number, number] | null) | null = null;
 
   constructor(readonly camera: THREE.PerspectiveCamera) {}
 
@@ -63,8 +68,24 @@ export class Player {
     const cos = Math.cos(this.yaw);
     const wish = new THREE.Vector3(-sin * f + cos * s, 0, -cos * f - sin * s);
     if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(speed);
+    // Zu steiler Hang unter den Füssen (auch wenn man gerade ein paar Zentimeter darüber rutscht): bergauf zieht
+    // nichts mehr, man rutscht hinab und kann nicht abspringen
+    const nearGround = this.pos.y - ground(this.pos.x, this.pos.z) < 0.35;
+    const gr = nearGround && !this.inWater ? this.slope?.(this.pos.x, this.pos.z) : null;
+    const gl = gr ? Math.hypot(gr[0], gr[1]) : 0;
+    const steepHere = gl > SLIDE_FROM;
+    if (gr && steepHere) {
+      const ux = gr[0] / gl, uz = gr[1] / gl;
+      const upW = wish.x * ux + wish.z * uz;
+      if (upW > 0) {
+        wish.x -= ux * upW;
+        wish.z -= uz * upW;
+      }
+      wish.x -= ux * 5;
+      wish.z -= uz * 5;
+    }
     // Am Boden direkt steuern, in der Luft nur sanft
-    const control = this.onGround || this.inWater ? 12 : 2;
+    const control = this.onGround || this.inWater || steepHere ? 12 : 2;
     this.vel.x += (wish.x - this.vel.x) * Math.min(1, control * dt);
     this.vel.z += (wish.z - this.vel.z) * Math.min(1, control * dt);
 
@@ -74,7 +95,7 @@ export class Player {
       this.vel.y += (target - this.pos.y) * 4 * dt - this.vel.y * 3 * dt;
     } else {
       this.vel.y -= GRAVITY * dt;
-      if (k.has('Space') && this.onGround) {
+      if (k.has('Space') && this.onGround && !steepHere) {
         this.vel.y = 7.2;
         this.onGround = false;
       }
@@ -83,9 +104,9 @@ export class Player {
     // Horizontal getrennt nach Achsen bewegen, damit man an Wänden entlanggleitet
     const next = this.pos.clone();
     next.x += this.vel.x * dt;
-    if (this.blocked(next, boxes) || solid?.(next.x, next.z, RADIUS) || this.wall(next, ground)) next.x = this.pos.x;
+    if (this.blocked(next, boxes) || solid?.(next.x, next.z, RADIUS) || this.wall(next, ground) || this.tooSteep(next)) next.x = this.pos.x;
     next.z += this.vel.z * dt;
-    if (this.blocked(next, boxes) || solid?.(next.x, next.z, RADIUS) || this.wall(next, ground)) next.z = this.pos.z;
+    if (this.blocked(next, boxes) || solid?.(next.x, next.z, RADIUS) || this.wall(next, ground) || this.tooSteep(next)) next.z = this.pos.z;
     next.y += this.vel.y * dt;
 
     // Boden: höchste Blocksäule unter dem Körper (man steht auch auf einer Kante) oder ein Bauteil
@@ -126,8 +147,31 @@ export class Player {
 
   /** Höchste Säule unter dem Körper (Quadrat mit halber Breite RADIUS) */
   private footFloor(x: number, z: number, ground: (x: number, z: number) => number): number {
+    // Glatter Boden: man steht in der Mitte (sonst hebt die bergseitige Ecke am Steilhang die Figur Stück um Stück)
+    if (this.slope && this.slope(x, z) !== null) return ground(x, z);
     const r = RADIUS * 0.85;
     return Math.max(ground(x - r, z - r), ground(x + r, z - r), ground(x - r, z + r), ground(x + r, z + r));
+  }
+
+  /**
+   * Geht es hier steiler hinauf, als man gehen kann? (glatter Boden) Geprüft wird die Neigung kurz vor den Füssen
+   * in Laufrichtung und der Anstieg des Schritts selbst.
+   */
+  private tooSteep(p: THREE.Vector3): boolean {
+    if (this.inWater || !this.slope || !this.groundFn) return false;
+    if (this.slope(p.x, p.z) === null) return false;
+    const g1 = this.groundFn(p.x, p.z);
+    // Im Sprung über dem Boden darf man weiter, nur nicht in den Hang hinein
+    if (g1 < p.y - 0.05) return false;
+    const vl = Math.hypot(this.vel.x, this.vel.z);
+    if (vl > 1e-4) {
+      const dx = this.vel.x / vl, dz = this.vel.z / vl;
+      const g = this.slope(p.x + dx * RADIUS, p.z + dz * RADIUS);
+      if (g && g[0] * dx + g[1] * dz > MAX_CLIMB) return true;
+    }
+    const g0 = this.groundFn(this.pos.x, this.pos.z);
+    const run = Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
+    return g1 - g0 > 0.01 && g1 - g0 > run * MAX_CLIMB * 1.15;
   }
 
   /** Steht an der neuen Stelle eine Blockwand, die höher als eine Stufe über den Füssen ist? */
