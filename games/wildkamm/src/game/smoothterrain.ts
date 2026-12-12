@@ -158,11 +158,19 @@ export function splatMaterial(): THREE.MeshLambertMaterial {
         `{
           vec2 p = vWP.xz;
           vec3 n = normalize(vWN);
-          float steep = smoothstep(0.78, 0.6, n.y);
+          // Steigung (Höhe je Meter) und grossflächiges Rauschen für unregelmässige Grenzen
+          float sl = sqrt(max(0.0, 1.0 - n.y * n.y)) / max(n.y, 0.05);
+          float nb = noiseT(p * 0.045) - 0.5;
           vec4 A = vSA, B = vSB;
-          // Steile Stellen werden Fels, ausser Sand am Ufer
-          float rock = steep * (1.0 - A.z * 0.7);
+          // Fels nach Steigung schon ab 0.42, voll ab 0.75 (sonst lesen sich Berge nicht als Berge), ausser Sand am Ufer
+          float rock = smoothstep(0.42, 0.75, sl + 0.25 * nb) * (1.0 - A.z * 0.7);
+          // Schmaler Erdsaum am Übergang Wiese–Fels
+          float dirt = smoothstep(0.3, 0.42, sl + 0.25 * nb) * (1.0 - smoothstep(0.42, 0.6, sl + 0.25 * nb)) * (1.0 - A.z) * 0.8;
           A *= 1.0 - rock; B *= 1.0 - rock; A.w += rock;
+          float keep = 1.0 - dirt;
+          A.xyz *= keep; B.xzw *= keep; B.y = B.y * keep + dirt * (1.0 - rock);
+          // Schnee nur oben und nur auf flacheren Stellen
+          B.x *= 1.0 - smoothstep(0.9, 1.4, sl);
           // Ränder der Flächen leicht ausfransen
           float fr = noiseT(p * 0.35) - 0.5;
           vec3 col = vec3(0.0);
@@ -189,7 +197,7 @@ export function splatMaterial(): THREE.MeshLambertMaterial {
         }`
       );
   };
-  m.customProgramCacheKey = () => 'wildkamm-splat-1';
+  m.customProgramCacheKey = () => 'wildkamm-splat-2';
   material = m;
   return m;
 }

@@ -64,6 +64,24 @@ function rbox(c: V3, s: V3, rad: number, color: number): THREE.BufferGeometry {
   return paint(g, color);
 }
 
+/** Feder: flache Fahne mit Kiel und farbiger Spitze */
+function feather(a: V3, b: V3): THREE.BufferGeometry {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+  const len = A.distanceTo(B);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
+  const m = A.clone().add(B).multiplyScalar(0.5);
+  const vane = new THREE.SphereGeometry(1, 10, 8);
+  vane.scale(0.006, len * 0.5, 0.032);
+  const tip = new THREE.SphereGeometry(1, 8, 6);
+  tip.scale(0.007, len * 0.16, 0.026);
+  tip.translate(0, len * 0.36, 0);
+  const parts = [paint(vane, 0xe8e0c8), paint(tip, RED)];
+  const g = mergeGeometries(parts)!;
+  g.applyQuaternion(q);
+  g.translate(m.x, m.y, m.z);
+  return g;
+}
+
 /** Formen je Gelenk, in Figurkoordinaten (ungeskaliert, Füsse auf 0, Blick nach +z) */
 function partShapes(name: string): THREE.BufferGeometry[] {
   const s = name.endsWith('L') || name.endsWith('L_shin') ? 1 : -1;
@@ -89,7 +107,9 @@ function partShapes(name: string): THREE.BufferGeometry[] {
       rbox([0, 1.02, 0.17], [0.08, 0.065, 0.03], 0.012, GOLD),
       ring([0, 1.52, 0.01], 0.13, 0.1, 0.03, TEAL),
       // Hals
-      cyl([0, 1.58, 0.01], 0.065, 0.12, SKIN),
+      cyl([0, 1.62, 0.0], 0.07, 0.2, SKIN),
+      // Trapezmuskel: Schultern gehen weich in den Hals über statt Kugelgelenk
+      sphere([0, 1.47, 0.0], [0.24, 0.1, 0.14], TUNIC, 18),
       // Schultergurt diagonal und Schlafrolle auf dem Rücken
       capsule([0.2, 1.48, 0.1], [-0.17, 1.02, 0.13], 0.025, LEATHER),
       capsule([0.2, 1.48, -0.12], [-0.17, 1.02, -0.14], 0.025, LEATHER),
@@ -99,39 +119,39 @@ function partShapes(name: string): THREE.BufferGeometry[] {
     ];
   if (name === 'head')
     return [
-      sphere([0, 1.84, 0.01], [0.15, 0.175, 0.16], SKIN, 22),
+      sphere([0, 1.82, 0.01], [0.15, 0.17, 0.16], SKIN, 22),
       // Kiefer etwas schmaler
-      sphere([0, 1.76, 0.035], [0.12, 0.09, 0.12], SKIN, 16),
+      sphere([0, 1.74, 0.03], [0.115, 0.095, 0.12], SKIN, 16),
       // Haar: Kappe über Scheitel und Hinterkopf, Strähnen in der Stirn
-      sphere([0, 1.87, -0.005], [0.162, 0.18, 0.17], HAIR, 22, [0, Math.PI * 2], [0, Math.PI * 0.46]),
-      sphere([0, 1.835, -0.012], [0.158, 0.18, 0.168], HAIR, 20, [Math.PI, Math.PI], [0, Math.PI * 0.72]),
+      sphere([0, 1.85, -0.005], [0.162, 0.175, 0.17], HAIR, 22, [0, Math.PI * 2], [0, Math.PI * 0.46]),
+      sphere([0, 1.815, -0.012], [0.158, 0.175, 0.168], HAIR, 20, [Math.PI, Math.PI], [0, Math.PI * 0.72]),
       // Zopf im Nacken
       capsule([0, 1.8, -0.17], [0, 1.6, -0.2], 0.035, HAIR),
       ring([0, 1.78, -0.172], 0.038, 0.038, 0.012, RED),
       // Ohren
-      sphere([0.152, 1.82, 0], [0.025, 0.045, 0.03], SKIN2, 10),
-      sphere([-0.152, 1.82, 0], [0.025, 0.045, 0.03], SKIN2, 10),
+      sphere([0.148, 1.8, 0], [0.022, 0.04, 0.028], SKIN2, 10),
+      sphere([-0.148, 1.8, 0], [0.022, 0.04, 0.028], SKIN2, 10),
       // Augen mit Iris, Brauen, Nase, Mund
-      sphere([0.055, 1.85, 0.142], [0.03, 0.022, 0.015], 0xf2eee4, 12),
-      sphere([-0.055, 1.85, 0.142], [0.03, 0.022, 0.015], 0xf2eee4, 12),
-      sphere([0.055, 1.85, 0.153], [0.014, 0.016, 0.008], 0x2a1a10, 10),
-      sphere([-0.055, 1.85, 0.153], [0.014, 0.016, 0.008], 0x2a1a10, 10),
-      capsule([0.025, 1.888, 0.15], [0.09, 1.885, 0.138], 0.008, HAIR),
-      capsule([-0.025, 1.888, 0.15], [-0.09, 1.885, 0.138], 0.008, HAIR),
-      sphere([0, 1.81, 0.165], [0.022, 0.035, 0.025], SKIN2, 10),
-      capsule([-0.03, 1.745, 0.145], [0.03, 1.745, 0.145], 0.007, 0x8a4a3a),
+      sphere([0.055, 1.845, 0.143], [0.022, 0.014, 0.012], 0xe6dccb, 12),
+      sphere([-0.055, 1.845, 0.143], [0.022, 0.014, 0.012], 0xe6dccb, 12),
+      sphere([0.055, 1.845, 0.151], [0.011, 0.012, 0.007], 0x24160e, 10),
+      sphere([-0.055, 1.845, 0.151], [0.011, 0.012, 0.007], 0x24160e, 10),
+      capsule([0.03, 1.876, 0.15], [0.085, 1.872, 0.14], 0.006, HAIR),
+      capsule([-0.03, 1.876, 0.15], [-0.085, 1.872, 0.14], 0.006, HAIR),
+      sphere([0, 1.8, 0.163], [0.018, 0.03, 0.02], SKIN, 10),
+      // Kein gemalter Mund: nur die Lippe als leichte Wölbung, eine Stufe dunkler
+      sphere([0, 1.738, 0.14], [0.03, 0.01, 0.012], SKIN2, 10),
       // Kriegsbemalung auf den Wangen
-      capsule([0.07, 1.8, 0.13], [0.11, 1.8, 0.1], 0.008, RED),
-      capsule([-0.07, 1.8, 0.13], [-0.11, 1.8, 0.1], 0.008, RED),
+      capsule([0.075, 1.79, 0.128], [0.105, 1.79, 0.105], 0.006, RED),
+      capsule([-0.075, 1.79, 0.128], [-0.105, 1.79, 0.105], 0.006, RED),
       // Stirnband mit Goldperle und Feder
-      ring([0, 1.93, 0.0], 0.162, 0.168, 0.018, RED, -0.08),
-      sphere([0, 1.935, 0.168], [0.02, 0.02, 0.012], GOLD, 10),
-      capsule([-0.15, 1.93, -0.06], [-0.2, 2.2, -0.11], 0.016, 0xe8e0c0, 1, 2.2),
-      capsule([-0.185, 2.12, -0.095], [-0.2, 2.2, -0.11], 0.017, RED, 1, 2.2)
+      ring([0, 1.91, 0.0], 0.158, 0.166, 0.018, RED, -0.08),
+      sphere([0, 1.915, 0.166], [0.018, 0.018, 0.012], GOLD, 10),
+      feather([-0.15, 1.9, -0.07], [-0.2, 2.17, -0.12])
     ];
   if (name.startsWith('arm'))
     return [
-      sphere([s * 0.3, 1.47, 0], [0.09, 0.08, 0.09], TUNIC, 14),
+      sphere([s * 0.28, 1.46, 0], [0.085, 0.07, 0.085], TUNIC, 14),
       capsule([s * 0.33, 1.5, 0], [s * 0.345, 1.18, 0.0], 0.07, TUNIC),
       ring([s * 0.34, 1.29, 0], 0.074, 0.074, 0.014, TEAL)
     ];
