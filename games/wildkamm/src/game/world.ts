@@ -719,6 +719,29 @@ export class World {
       if (!buckets.has(key)) buckets.set(key, []);
       buckets.get(key)!.push(m.clone());
     }
+    // Unterholz: um Waldbäume herum Sträucher, Farne und Blattpflanzen, damit der Wald in Schichten wächst
+    for (const nd of this.nodes) {
+      if (nd.kind !== 'baum') continue;
+      const kb = this.col(Math.floor(nd.x + HALF), Math.floor(nd.z + HALF));
+      const b = BLOCKS[this.kinds[kb]];
+      if (b !== 'gras2' && b !== 'gras') continue;
+      const cnt = b === 'gras2' ? 4 : 1;
+      for (let c = 0; c < cnt; c++) {
+        const a = r() * Math.PI * 2, d = 2 + r() * 4;
+        const i = Math.floor(nd.x + HALF + Math.cos(a) * d), j = Math.floor(nd.z + HALF + Math.sin(a) * d);
+        if (i < 1 || j < 1 || i >= SIZE - 1 || j >= SIZE - 1) continue;
+        const k = this.col(i, j);
+        if (this.tops[k] < 1 || used.has(k)) continue;
+        const roll = r();
+        const kind = roll < 0.3 ? 'unterholz' : roll < 0.45 ? 'unterholz2' : roll < 0.75 ? 'farn' : 'blattpflanze';
+        used.add(k);
+        q.setFromAxisAngle(up, Math.floor(r() * 4) * (Math.PI / 2));
+        m.compose(new THREE.Vector3(i - HALF + 0.5, this.groundAt(i - HALF + 0.5, j - HALF + 0.5), j - HALF + 0.5), q, new THREE.Vector3(1, 1, 1));
+        const key = `${kind}|${Math.floor(i / CHUNK)}|${Math.floor(j / CHUNK)}`;
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key)!.push(m.clone());
+      }
+    }
     for (const [key, list] of buckets) {
       const [kind, ci, cj] = key.split('|');
       const prop = blockProp(kind);
@@ -762,7 +785,7 @@ export class World {
       if (n.kind === 'baum') {
         const b = BLOCKS[this.kinds[Math.floor(n.x + HALF) + Math.floor(n.z + HALF) * SIZE]];
         const h = (n.id * 2654435761) >>> 0;
-        const art = b === 'sand' || n.y < 2.5 ? 'palme' : b === 'stein' || b === 'schnee' || n.y > 20 ? 'tanne' : b === 'gras2' && h % 23 === 0 ? 'riese' : h % 3 === 0 ? 'baum2' : 'baum';
+        const art = b === 'sand' || n.y < 2.5 ? 'palme' : b === 'stein' || b === 'schnee' || n.y > 20 ? 'tanne' : b === 'gras2' && h % 16 === 0 ? 'riese' : h % 3 === 0 ? 'baum2' : 'baum';
         v = `${art}:${(h >>> 8) % TREE_VARIANTS[art]}`;
       }
       this.variant[n.id] = v;

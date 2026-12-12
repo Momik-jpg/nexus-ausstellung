@@ -436,6 +436,19 @@ function trunk(h: number, r0: number, r1: number, roots: number, r: () => number
   }
 }
 
+/** Liane: hängt in leichter Schlangenlinie aus der Krone, mit kleinen Blättern abwechselnd links und rechts */
+function liana(x: number, y: number, z: number, len: number, r: () => number): void {
+  const F = FINE;
+  if (COARSE) { r(); r(); return; }
+  const ph = r() * 6.28;
+  const sw = 0.25 + r() * 0.35;
+  for (let t = 0; t < len; t += F) {
+    const px = x + Math.sin(ph + t * 0.7) * sw, pz = z + Math.cos(ph + t * 0.5) * sw * 0.6;
+    grid.set(px, y - t, pz, 'laub', true);
+    if (!COARSE && Math.round(t / F) % 3 === 0) grid.set(px + (Math.round(t / F) % 2 ? F : -F), y - t, pz, 'laub', true);
+  }
+}
+
 /** Ast aus feinen Blöcken von a nach b */
 function branch(_v: VoxBuilder, ax: number, ay: number, az: number, bx: number, by: number, bz: number, t = 0.5): void {
   const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay, bz - az) / (FINE * 0.7)));
@@ -474,12 +487,7 @@ function treeShape(v: VoxBuilder, kind: string, variant: number): void {
       }
       crown(v, 0, H + 0.7, 0, 3.4, 1.4, 'laub', r, 4);
       // Lianen
-      for (let k = 0; k < 3; k++) {
-        const x = Math.round((r() * 2 - 1) * 3);
-        const z = Math.round((r() * 2 - 1) * 3);
-        const len = 2 + Math.floor(r() * 3);
-        v.box(x - 0.08, H - len, z - 0.08, x + 0.08, H, z + 0.08, 'laub');
-      }
+      for (let k = 0; k < 5; k++) liana((r() * 2 - 1) * 3.2, H + 0.2, (r() * 2 - 1) * 3.2, 2.5 + r() * 4, r);
       break;
     }
     case 'baum2': {
@@ -589,11 +597,12 @@ function treeShape(v: VoxBuilder, kind: string, variant: number): void {
         const d = 1 + r() * 4;
         v.centered(Math.round(Math.cos(a) * d), H + 2.6 + Math.floor(r() * 1.5), Math.round(Math.sin(a) * d), 0.5, 0.5, 0.5, 'bluete');
       }
-      for (let k = 0; k < 6; k++) {
-        const x = Math.round((r() * 2 - 1) * 5);
-        const z = Math.round((r() * 2 - 1) * 5);
-        const len = 3 + Math.floor(r() * 5);
-        v.box(x - 0.08, H - 4 - len, z - 0.08, x + 0.08, H - 3, z + 0.08, 'laub');
+      for (let k = 0; k < 10; k++) liana((r() * 2 - 1) * 5.5, H - 2.6, (r() * 2 - 1) * 5.5, 4 + r() * 8, r);
+      // Aufsitzerpflanzen (Bromelien) als kleine Laubbüschel an den Ästen und am Stamm
+      for (let k = 0; k < 5; k++) {
+        const a = r() * Math.PI * 2;
+        const y = 4 + r() * (H - 9);
+        blob(v, Math.cos(a) * 1.0, y, Math.sin(a) * 1.0, 0.4, 0.25, 0.4, 'laub2', r);
       }
       break;
     }
@@ -637,6 +646,26 @@ export function blockProp(kind: string): { geometry: THREE.BufferGeometry; mater
     case 'busch':
       v.box(-0.45, -0.6, -0.45, 0.45, 0.9, 0.45, 'beeren');
       break;
+    case 'unterholz':
+    case 'unterholz2': {
+      // Unterholz im Wald: niedriger, ausgefranster Laubstrauch aus feinen Blöcken (nur Schmuck)
+      const r = rng(kind.length * 131 + 7);
+      grid = new FineGrid();
+      FINE = 0.25;
+      const big = kind === 'unterholz2';
+      // feine 0,25-m-Zellen in einer flachen Kuppel, Rand ausgefranst, ein paar Blätter stehen höher
+      const R = big ? 0.75 : 0.5, Ry = big ? 0.7 : 0.45;
+      const mat = big ? 'laub' : 'laub2';
+      for (let y = 0; y < Ry; y += 0.25)
+        for (let x = -R; x <= R; x += 0.25)
+          for (let z = -R; z <= R; z += 0.25) {
+            const d = (x / R) ** 2 + (z / R) ** 2 + (y / Ry) ** 2;
+            if (d < 0.55 || (d < 1 && r() < 0.55)) grid.set(x, y, z, mat);
+          }
+      for (let k = 0; k < (big ? 5 : 3); k++) grid.set(Math.round((r() * 2 - 1) * R * 3) / 4, Ry + Math.floor(r() * 2) * 0.25, Math.round((r() * 2 - 1) * R * 3) / 4, mat);
+      grid.flush(v);
+      break;
+    }
     case 'faser':
       v.cross('p_faser', 1, 1);
       break;
