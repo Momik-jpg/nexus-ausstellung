@@ -10,7 +10,7 @@ const args = process.platform === 'win32'
 export default defineConfig({
   testDir: 'tests/e2e',
   workers: 1,
-  timeout: 240_000, // Software-Grafik in der Cloud: die 2560-m-Insel wird in diesem Test zweimal geladen
+  timeout: 300_000, // Software-Grafik in der Cloud: die 3072-m-Insel wird in diesem Test zweimal geladen
   use: { baseURL: 'http://localhost:5192', locale: 'de-CH', trace: 'retain-on-failure' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 720 }, launchOptions: { args, executablePath: process.env.WILDKAMM_CHROMIUM } } }],
   webServer: { command: 'npm run preview', url: 'http://localhost:5192', reuseExistingServer: !process.env.CI, timeout: 60_000 }

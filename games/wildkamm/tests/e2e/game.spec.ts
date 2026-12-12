@@ -115,12 +115,14 @@ test('Sammeln, Fertigen, Bauen, Zähmen und Speichern', async ({ page }) => {
     const c = g.debugSpawn('stelzhuhn', p.x, p.z - 2.2);
     g.player.yaw = 0;
     // Genau auf das Tier zielen, egal wie das Gelände dort ansteigt
-    const eyeY = p.y + 1.65;
-    const henY = g.world.groundAt(p.x, p.z - 2.2) + 0.6;
+    const eyeY = p.y + 1.6;
+    // Stelzhuhn (auf 70 % verkleinert): Körpermitte gut 0,4 m über dem Boden
+    const henY = g.world.groundAt(p.x, p.z - 2.2) + 0.42;
     g.player.pitch = Math.atan2(henY - eyeY, 2.2);
     const hen = g.inv.slots.findIndex((s: G) => s?.id === 'beeren');
     g.hot = hen;
     const seen: string[] = [];
+    g.step(0.05);
     for (let i = 0; i < 4; i++) { c.x = p.x; c.z = p.z - 2.2; g.step(0.05); seen.push(g.target?.kind); g.interact(); }
     return { tamed: c.tamed, mode: c.mode, feeds: c.feeds, seen, dead: g.dead, health: g.vitals.health };
   });
@@ -394,5 +396,80 @@ test('Wetter und Licht: Nebel, Regen, Gewitter mit Blitz, Schattenkaskaden', asy
   expect(r.lights).toBe(2);
   expect(r.shadows).toBe(true);
   await page.waitForTimeout(500);
+  expect(errors).toEqual([]);
+});
+
+test('Berge: an der Felswand kommt man nicht hoch, auch nicht hüpfend; der Pfad führt hinauf; Ansicht im Zahnrad-Menü', async ({ page }) => {
+  const errors = await startNew(page);
+  const r = await page.evaluate(() => {
+    const g = (window as G).wildkamm;
+    for (const c of g.creatures) c.x += 900;
+    g.time = 0.4;
+    const w = g.world;
+    const P = w.paths[0];
+    // Felswand suchen: Stelle am Pfadrand, an der der Boden innert 1,5 m um mehr als 5 m steigt
+    let wall: G = null;
+    for (let k = 10; k < P.pts.length && !wall; k += 2) {
+      const s = P.pts[k];
+      for (let a = 0; a < 16 && !wall; a++) {
+        const dx = Math.cos((a / 16) * Math.PI * 2), dz = Math.sin((a / 16) * Math.PI * 2);
+        for (let d = 7; d < 30; d += 0.5) {
+          const x = s.x + dx * d, z = s.z + dz * d;
+          const h0 = w.groundAt(x, z), h1 = w.groundAt(x + dx * 1.5, z + dz * 1.5);
+          const flat = Math.abs(w.groundAt(x - dx * 2, z - dz * 2) - h0) < 0.6 && Math.abs(w.groundAt(x - dx * 4, z - dz * 4) - h0) < 1.2;
+          if (h1 - h0 > 5.5 && flat && w.blockingNode(x - dx * 3, z - dz * 3, 1.5) < 0) { wall = { x: x - dx * 3, z: z - dz * 3, h: h0, yaw: Math.atan2(-dx, -dz) }; break; }
+        }
+      }
+    }
+    if (!wall) return { wall: null };
+    // Gegen die Wand laufen und dabei immer wieder springen
+    g.player.pos.set(wall.x, w.groundAt(wall.x, wall.z), wall.z);
+    g.player.vel.set(0, 0, 0);
+    g.player.yaw = wall.yaw;
+    g.player.keys.add('KeyW');
+    for (let i = 0; i < 120; i++) {
+      if (i % 8 === 0) g.player.keys.add('Space');
+      else g.player.keys.delete('Space');
+      g.step(0.05);
+    }
+    g.player.keys.clear();
+    for (let i = 0; i < 20; i++) g.step(0.05);
+    // Höhe nach der Landung über dem Wandfuss (ein paar feine Stufen davor darf man hinauf)
+    const climbed = g.player.pos.y - wall.h;
+    // Den Pfad hinauf: dem Weg Punkt für Punkt folgen
+    const s0 = P.pts[0];
+    g.player.pos.set(s0.x, w.groundAt(s0.x, s0.z), s0.z);
+    g.player.vel.set(0, 0, 0);
+    const startY = g.player.pos.y;
+    let k = 1;
+    for (let i = 0; i < 4000 && k < P.pts.length; i++) {
+      const t = P.pts[k];
+      const dx = t.x - g.player.pos.x, dz = t.z - g.player.pos.z;
+      if (Math.hypot(dx, dz) < 1.2) { k++; continue; }
+      g.player.yaw = Math.atan2(-dx, -dz);
+      g.player.keys.add('KeyW');
+      g.step(0.05);
+    }
+    g.player.keys.clear();
+    const end = P.pts[P.pts.length - 1];
+    // Ansicht über die Einstellungen umschalten
+    const radio1 = document.querySelector<HTMLInputElement>('.settings input[data-key="view"][value="first"]')!;
+    radio1.checked = true;
+    radio1.dispatchEvent(new Event('change'));
+    g.step(0.05);
+    const first = { view: g.player.view, avatar: g.avatar.root.visible, saved: JSON.parse(localStorage.getItem('wildkamm.settings') ?? '{}').view };
+    const radio3 = document.querySelector<HTMLInputElement>('.settings input[data-key="view"][value="third"]')!;
+    radio3.checked = true;
+    radio3.dispatchEvent(new Event('change'));
+    g.step(0.05);
+    return { wall: true, climbed, rose: g.player.pos.y - startY, gap: end.y - g.player.pos.y, reached: k / P.pts.length, first, third: g.player.view };
+  });
+  expect(r.wall).toBe(true);
+  expect(r.climbed!).toBeLessThan(2.6);
+  expect(r.reached!).toBeGreaterThan(0.95);
+  expect(r.rose!).toBeGreaterThan(20);
+  expect(Math.abs(r.gap!)).toBeLessThan(2);
+  expect(r.first).toEqual({ view: 'first', avatar: false, saved: 'first' });
+  expect(r.third).toBe('third');
   expect(errors).toEqual([]);
 });

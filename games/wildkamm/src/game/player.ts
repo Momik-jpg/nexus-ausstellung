@@ -1,11 +1,13 @@
 // Ich-Perspektive: Maus-Blick (Pointer Lock), Laufen, Sprinten, Springen, Schwimmen und Kollision mit Bauteilen.
 import * as THREE from 'three';
 import { WATER_LEVEL, WORLD_SIZE } from '../logic/terrain.ts';
+import { settings } from './settings.ts';
 
 export interface Box { x: number; y: number; z: number; hx: number; hy: number; hz: number }
 
-const EYE = 1.65;
-const RADIUS = 0.35;
+/** Augenhöhe: die Figur ist rund 1,8 m gross (Kopf bis 1,8 m, Augen auf 1,6 m) */
+export const EYE = 1.6;
+const RADIUS = 0.32;
 const GRAVITY = 22;
 /** Ein Block wird von selbst erstiegen, höhere Stufen sind Wände */
 const STEP_UP = 1.05;
@@ -20,11 +22,13 @@ export class Player {
   moving = false;
   inWater = false;
   readonly keys = new Set<string>();
-  /** Ansicht: von hinten über die Schulter (Standard) oder aus den Augen; V schaltet um */
-  view: 'third' | 'first' = 'third';
+  /** Ansicht: von hinten über die Schulter oder aus den Augen; V oder die Einstellungen (Zahnrad) schalten um */
+  view: 'third' | 'first' = settings.view;
   /** Abstand der Kamera hinter der Figur (Mausrad im Spiel ändert ihn nicht, damit die Schnellleiste bleibt) */
-  camDist = 3.6;
+  camDist = 3.2;
   private groundFn: ((x: number, z: number) => number) | null = null;
+  /** Bodenhöhe beim letzten Bodenkontakt: im Sprung kommt man nicht höher hinauf als eine Stufe darüber */
+  private lastGround = 0;
   /** Kamera gleitet nach einer Blockstufe weich nach (negativ = Kamera noch unten) */
   private stepLag = 0;
   /** Für die Kamera von hinten: steckt dieser Punkt in einem Hindernis (Felsen, Stamm, Bauteil)? */
@@ -100,6 +104,7 @@ export class Player {
       next.y = floor;
       if (this.vel.y < 0) this.vel.y = 0;
       this.onGround = true;
+      this.lastGround = floor;
     }
     // Decke über dem Kopf
     for (const b of boxes) {
@@ -129,14 +134,17 @@ export class Player {
   private wall(p: THREE.Vector3, ground: (x: number, z: number) => number): boolean {
     // Aus dem Wasser kommt man auf jede Uferstufe bis einen Block über dem Wasserspiegel
     if (this.inWater) return this.footFloor(p.x, p.z, ground) > Math.max(p.y + 1.6, WATER_LEVEL + 1.1);
-    return this.footFloor(p.x, p.z, ground) > Math.max(this.pos.y, p.y) + STEP_UP;
+    // Im Sprung zählt die Stufe ab dem Boden, von dem man abgesprungen ist: Felswände lassen sich so nicht
+    // hinaufhüpfen (früher reichte ein Sprung plus Stufe für über 2 m)
+    const from = this.onGround ? Math.max(this.pos.y, p.y) : Math.min(Math.max(this.pos.y, p.y), this.lastGround);
+    return this.footFloor(p.x, p.z, ground) > from + STEP_UP;
   }
 
   syncCamera(): void {
     this.camera.position.copy(this.eye());
     this.camera.position.y += this.stepLag;
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-    if (this.view === 'third') this.pullBack(this.camDist, 0.45, 0.25);
+    if (this.view === 'third') this.pullBack(this.camDist, 0.4, 0.22);
   }
 
   /** Kamera hinter die Figur setzen: Abstand, seitlicher Versatz (Schulter), Höhe; nie unter den Boden */

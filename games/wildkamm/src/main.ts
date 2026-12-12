@@ -68,6 +68,33 @@ function settingsUi(host: Element): void {
     };
     box.append(l, i, document.createElement('span'));
   };
+  // Ansicht: zwei Knöpfe nebeneinander, wirkt sofort im laufenden Spiel
+  const views = document.createElement('div');
+  views.className = 'seg';
+  const vl = document.createElement('label');
+  vl.textContent = 'Ansicht';
+  const name = `view-${Math.random().toString(36).slice(2, 7)}`;
+  for (const [val, text] of [['third', '3. Person'], ['first', '1. Person']] as const) {
+    const opt = document.createElement('label');
+    const i = document.createElement('input');
+    i.type = 'radio';
+    i.name = name;
+    i.value = val;
+    i.dataset.key = 'view';
+    i.checked = settings.view === val;
+    i.onchange = () => {
+      if (!i.checked) return;
+      if (game) game.setView(val, false);
+      else {
+        settings.view = val;
+        saveSettings();
+      }
+      syncAll();
+    };
+    opt.append(i, document.createTextNode(text));
+    views.append(opt);
+  }
+  box.append(vl, views, document.createElement('span'));
   range('sens', 'Mausempfindlichkeit', 0.3, 2.5, 0.05, (v) => `${Math.round(v * 100)} %`);
   range('fov', 'Sichtfeld', 55, 100, 1, (v) => `${v}°`);
   range('volume', 'Lautstärke', 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`);
@@ -80,7 +107,8 @@ function settingsUi(host: Element): void {
 function syncAll(): void {
   for (const el of document.querySelectorAll<HTMLInputElement>('.settings input')) {
     const k = el.dataset.key as keyof Settings;
-    if (el.type === 'checkbox') el.checked = settings[k] as boolean;
+    if (el.type === 'radio') el.checked = el.value === settings[k];
+    else if (el.type === 'checkbox') el.checked = settings[k] as boolean;
     else {
       el.value = String(settings[k]);
       (el.nextElementSibling as HTMLOutputElement).textContent = (el.previousElementSibling as HTMLElement).textContent?.startsWith('Sicht') ? `${settings[k]}°` : `${Math.round((settings[k] as number) * 100)} %`;

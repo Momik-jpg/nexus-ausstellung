@@ -1,16 +1,24 @@
 // Darstellung von Tieren und Spielfigur im Blockstil. Die Spiellogik kennt nur CreatureModel; hier entsteht es
 // aus den Block-Gestalten in voxel.ts.
 import * as THREE from 'three';
-import { SPECIES, type SpeciesId } from '../logic/creatures.ts';
+import { SPECIES, BODY_SCALE, type SpeciesId } from '../logic/creatures.ts';
 import { buildVoxel, type AnimLike } from './voxel.ts';
 import type { CreatureModel } from './models.ts';
 
-/** Eigene Tiere sind auf Grösse 1 gebaut und werden mit ihrer Grösse skaliert; Dinos und Sagenwesen in echter Grösse */
+/**
+ * Eigene Tiere sind auf Grösse 1 gebaut und werden mit ihrer Grösse skaliert; Dinos und Sagenwesen in gebauter
+ * Grösse. Beide sind mit BODY_SCALE verkleinert (in SPECIES[].size schon enthalten).
+ */
 const UNIT: SpeciesId[] = ['moosbock', 'stelzhuhn', 'grathund', 'panzerschnecke', 'glutmaehne'];
 
 export function modelScale(id: SpeciesId): number {
-  return UNIT.includes(id) ? SPECIES[id].size : 1;
+  return UNIT.includes(id) ? SPECIES[id].size : BODY_SCALE;
 }
+
+/** Die Spielfigur ist gebaut 2,1 m gross (ohne Feder); verkleinert auf 1,8 m */
+export const PLAYER_SCALE = 0.85;
+/** Hüfte der verkleinerten Figur über dem Boden (Sitzpunkt beim Reiten) */
+export const PLAYER_HIP = 0.875 * PLAYER_SCALE;
 
 /** Tier aus Blöcken mit Animation, Sattel und Sitzpunkt */
 export function voxelCreature(id: SpeciesId): CreatureModel {
@@ -28,6 +36,7 @@ export class Avatar {
   readonly hand: THREE.Object3D;
   constructor() {
     const v = buildVoxel('spieler');
+    v.root.scale.setScalar(PLAYER_SCALE);
     this.root.add(v.root);
     this.anim = v.anim;
     // Hand am rechten Arm: dort hängt das Werkzeug

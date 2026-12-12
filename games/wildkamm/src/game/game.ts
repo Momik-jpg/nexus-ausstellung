@@ -2,14 +2,14 @@
 import * as THREE from 'three';
 import { PostFx, type AtmoQuality } from './atmosphere.ts';
 import { World } from './world.ts';
-import { Player, type Box } from './player.ts';
+import { Player, EYE, type Box } from './player.ts';
 import { Hud } from './hud.ts';
-import { settings } from './settings.ts';
+import { settings, saveSettings } from './settings.ts';
 import { updateAmbience, footstep } from './ambience.ts';
 import { sfx } from './sfx.ts';
 import { type CreatureModel } from './models.ts';
 import { blockStructure, blockTool } from './blockprops.ts';
-import { voxelCreature, modelScale, Avatar } from './views.ts';
+import { voxelCreature, modelScale, Avatar, PLAYER_HIP } from './views.ts';
 import { NODE_REGROW } from './world.ts';
 import { ITEMS, harvestYield, type ItemId, type Recipe, type Station, type PlaceKind } from '../logic/items.ts';
 import { Inventory, HOTBAR, type Slot } from '../logic/inventory.ts';
@@ -267,10 +267,7 @@ export class Game {
       }
       if (e.code === 'KeyR') this.rotStep = (this.rotStep + 1) % 4;
       if (e.code === 'KeyC') this.commandPet();
-      if (e.code === 'KeyV') {
-        this.player.view = this.player.view === 'third' ? 'first' : 'third';
-        this.hud.log(this.player.view === 'third' ? 'Ansicht von hinten (V)' : 'Ansicht aus den Augen (V)', '');
-      }
+      if (e.code === 'KeyV') this.setView(this.player.view === 'third' ? 'first' : 'third');
       if (e.code === 'Space') e.preventDefault();
     });
     addEventListener('keyup', (e) => this.player.keys.delete(e.code));
@@ -892,7 +889,7 @@ export class Game {
     const m = this.models.get(c.uid)!;
     this.poseCreature(c, m, Math.abs(speed), false, performance.now() / 1000, dt);
     const seat = this.seatPos(c, m);
-    this.player.pos.set(seat.x, seat.y + 0.85 - 1.65, seat.z);
+    this.player.pos.set(seat.x, seat.y + (EYE - PLAYER_HIP) - EYE, seat.z);
     const view = this.player.view;
     this.player.view = 'first';
     this.player.syncCamera();
@@ -910,7 +907,7 @@ export class Game {
     const st = stats(c);
     m?.anim?.once('feuer');
     if (m) {
-      const mouth = m.mouth.clone().multiplyScalar(SPECIES[c.species].size).applyAxisAngle(new THREE.Vector3(0, 1, 0), c.heading);
+      const mouth = m.mouth.clone().multiplyScalar(modelScale(c.species)).applyAxisAngle(new THREE.Vector3(0, 1, 0), c.heading);
       const origin = new THREE.Vector3(c.x, Math.max(this.world.groundAt(c.x, c.z), -0.6), c.z).add(mouth);
       const geo = new THREE.ConeGeometry(1.8, 9, 10, 1, true);
       geo.translate(0, -4.5, 0);
@@ -1558,8 +1555,8 @@ export class Game {
   private creatureBlocked(c: CreatureState, x: number, z: number): boolean {
     const size = SPECIES[c.species].size;
     const g = this.world.groundAt(x, z);
-    // Blockstufen: kleine Tiere steigen einen Block hoch, grosse zwei; höhere Stufen sind Wände
-    if ((c.alt ?? 0) <= 2 && g - this.world.groundAt(c.x, c.z) > (size >= 2 ? 2.05 : 1.05)) return true;
+    // Stufen: Tiere steigen höchstens etwa einen Block hoch; die Felswände im Gebirge sind auch für Reittiere Wände
+    if ((c.alt ?? 0) <= 2 && g - this.world.groundAt(c.x, c.z) > (size >= 2 ? 1.2 : 1.05)) return true;
     if (this.boxes.some((b) => b.hy > 0.3 && Math.abs(x - b.x) < b.hx + 0.5 * size && Math.abs(z - b.z) < b.hz + 0.5 * size && b.y + b.hy > g + 0.6)) return true;
     if ((c.alt ?? 0) > 2) return false;
     const id = this.world.blockingNode(x, z, this.bodyRadius(c));
@@ -1644,13 +1641,22 @@ export class Game {
     }
   }
 
+  /** Ansicht wechseln (V-Taste oder Einstellungen): 3. Person von hinten oder 1. Person aus den Augen; wird gespeichert */
+  setView(view: 'third' | 'first', announce = true): void {
+    this.player.view = view;
+    settings.view = view;
+    saveSettings();
+    document.querySelectorAll<HTMLInputElement>('.settings input[data-key="view"]').forEach((el) => (el.checked = el.value === view));
+    if (announce) this.hud.log(view === 'third' ? 'Ansicht: 3. Person (V)' : 'Ansicht: 1. Person (V)', '');
+  }
+
   /** Weltposition des Sitzes auf einem Reittier */
   private seatPos(c: CreatureState, m: CreatureModel): THREE.Vector3 {
     if (m.seatObj) {
       m.root.updateMatrixWorld(true);
       return m.seatObj.getWorldPosition(new THREE.Vector3());
     }
-    return new THREE.Vector3(c.x, Math.max(this.world.groundAt(c.x, c.z), -0.6) + m.seat * SPECIES[c.species].size, c.z);
+    return new THREE.Vector3(c.x, Math.max(this.world.groundAt(c.x, c.z), -0.6) + m.seat * modelScale(c.species), c.z);
   }
 
   /** Spielfigur: sichtbar in der Ansicht von hinten und für andere Blickwinkel beim Reiten */
@@ -1662,7 +1668,7 @@ export class Game {
     if (this.riding) {
       const m = this.models.get(this.riding.uid);
       const seat = m ? this.seatPos(this.riding, m) : p.pos;
-      a.root.position.set(seat.x, seat.y - 0.88, seat.z);
+      a.root.position.set(seat.x, seat.y - PLAYER_HIP, seat.z);
       a.root.rotation.y = this.riding.heading;
       a.anim.loop('reiten');
     } else {

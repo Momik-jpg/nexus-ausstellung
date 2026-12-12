@@ -58,6 +58,14 @@ export const SPECIES: Record<SpeciesId, Species> = {
   brachiosaurus: { name: 'Brachiosaurus', temper: 'neutral', health: 2600, speed: 4.2, damage: 55, torpor: 1500, tameMethod: 'betaeuben', tameFood: 'koeder', tameFeeds: 20, loot: { fleisch: 40, fell: 20 }, size: 4.0, color: 0x6f7f88, nocturnal: false, saddle: 'sattel_brachio' }
 };
 
+/**
+ * Alle Tiere sind gegenüber ihrer gebauten Gestalt auf 70 % verkleinert, damit sie zur Welt passen (1-m-Blöcke,
+ * Bäume, Berge). `size` oben ist die gebaute Grösse; nach dieser Zeile gilt überall die verkleinerte, auch für
+ * Reichweite, Kollision und Sitzhöhe.
+ */
+export const BODY_SCALE = 0.7;
+for (const sp of Object.values(SPECIES)) sp.size *= BODY_SCALE;
+
 export const MAX_WILD_LEVEL = 30;
 
 export type Mode = 'wandern' | 'fliehen' | 'jagen' | 'folgen' | 'warten' | 'bewusstlos' | 'geritten' | 'tot';

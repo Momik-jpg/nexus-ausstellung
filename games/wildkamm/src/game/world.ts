@@ -1,7 +1,7 @@
 // Die Insel als Three.js-Szene im Blockstil: Gelände aus Blocksäulen (1 m), Wasser, Himmel, Licht,
 // Bäume, Felsen und Pflanzen aus Blöcken, Pyramiden und Ruinen als Teil des Geländes.
 import * as THREE from 'three';
-import { heightField, generateNodes, sites, AREA_SCALE, WORLD_SIZE, WATER_LEVEL, type ResourceNode, type NodeKind } from '../logic/terrain.ts';
+import { heightField, generateNodes, sites, mountainPaths, AREA_SCALE, WORLD_SIZE, WATER_LEVEL, type ResourceNode, type NodeKind, type MountainPath } from '../logic/terrain.ts';
 import { landmarkBoxes, landmarkColumns, landmarkSolids, type LandmarkBox } from '../logic/landmarks.ts';
 import { fbm, rng } from '../logic/rng.ts';
 import { sunElevation } from '../logic/survival.ts';
@@ -81,6 +81,8 @@ export class World {
   readonly sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
   readonly hemi = new THREE.HemisphereLight(0xbfd8ff, 0x4a4030, 0.9);
   readonly nodes: ResourceNode[];
+  /** Serpentinenpfade auf die Gipfel (für Karte und Tests) */
+  readonly paths: MountainPath[];
   /** Restliche Schläge pro Knoten; 0 = abgebaut */
   readonly hits: number[];
   /** Sekunden bis zum Nachwachsen pro abgebautem Knoten */
@@ -89,7 +91,7 @@ export class World {
   private tops = new Int16Array(SIZE * SIZE);
   private kinds = new Uint8Array(SIZE * SIZE);
   /** Ungerundete Geländehöhe je Säule (für den feinen Boden) und Kennzeichen für Bauwerkssäulen */
-  private raw = new Float32Array(SIZE * SIZE);
+  private raw!: Float32Array;
   private lm = new Uint8Array(SIZE * SIZE);
   /** Grobe Gelände-Stücke je Stücknummer und die feinen Stücke, die sie in Spielernähe ersetzen */
   private coarse = new Map<number, THREE.Mesh>();
@@ -163,6 +165,7 @@ export class World {
     this.scene.add(this.sun, this.sun.target, this.hemi);
     this.atmo = new Atmosphere(this.scene, this.sun, (x, z) => this.groundAt(x, z));
 
+    this.paths = mountainPaths(seed);
     this.nodes = generateNodes(seed);
     this.hits = this.nodes.map((n) => NODE_HITS[n.kind]);
     this.buildNodes();
@@ -181,10 +184,10 @@ export class World {
 
   /** Höhe und Blockart jeder Säule aus dem Gelände, dann Pyramiden und Ruinen hineinsetzen */
   private fillColumns(): void {
-    const raw = this.raw;
-    // Schnelles Höhenfeld (2-m-Raster, weich verbunden) statt heightAt für jede der Millionen Säulen
+    // Schnelles Höhenfeld (2-m-Raster, weich verbunden) statt heightAt für jede der Millionen Säulen;
+    // das Feld wird direkt übernommen statt kopiert (spart bei 3 km Insel rund 38 MB)
     const field = heightField(this.seed, SIZE);
-    raw.set(field.h);
+    const raw = (this.raw = field.h);
     for (let j = 0; j < SIZE; j++)
       for (let i = 0; i < SIZE; i++) {
         const k = this.col(i, j);
@@ -199,8 +202,9 @@ export class World {
         let b: Block;
         if (top <= 0) b = h < -5 ? 'kies' : 'sand';
         else if (h < 1.6) b = 'sand';
-        else if (h + (fbm(x * 0.1, z * 0.1, this.seed + 5, 2) - 0.5) * 6 > 37) b = 'schnee';
-        else if (h > 22 || slope > 0.85) b = 'stein';
+        else if (field.path[k] === 2) b = h > 34 ? 'kies' : 'erde';
+        else if (h + (fbm(x * 0.1, z * 0.1, this.seed + 5, 2) - 0.5) * 8 > 64) b = 'schnee';
+        else if (h > 34 || slope > 0.85) b = 'stein';
         else if (field.terrace[k] > 0.6) b = 'feld';
         else b = fbm(x * 0.015 + 100, z * 0.015, this.seed + 55, 3) > 0.52 ? 'gras2' : 'gras';
         this.kinds[k] = B[b];

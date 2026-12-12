@@ -1,7 +1,7 @@
 // Unit-Tests der Spiellogik (ohne Browser): node --experimental-strip-types tests/logic.test.mts
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { heightAt, heightField, islets, generateNodes, findSpawn, biomeAt, WORLD_SIZE } from '../src/logic/terrain.ts';
+import { heightAt, heightField, islets, generateNodes, findSpawn, biomeAt, mountainPaths, pathAt, WORLD_SIZE, CLIMB_STEP } from '../src/logic/terrain.ts';
 import { Inventory } from '../src/logic/inventory.ts';
 import { ITEMS, RECIPES, harvestYield, type ItemId } from '../src/logic/items.ts';
 import { freshVitals, tickVitals, eat, isNight, clockLabel } from '../src/logic/survival.ts';
@@ -352,9 +352,67 @@ test('Grosse Insel: Höhenfeld passt zu heightAt, Nebeninseln liegen im Meer', (
       if (Math.abs(field.h[j * size + i] - heightAt(i + 0.5 - half, j + 0.5 - half, 77)) < 0.3) close++;
     }
   assert.ok(close / n > 0.97, `${close}/${n} nahe`);
-  assert.equal(WORLD_SIZE, 2560);
+  assert.equal(WORLD_SIZE, 3072);
   for (const isl of islets(77)) {
     assert.ok(Math.hypot(isl.x, isl.z) > WORLD_SIZE * 0.4, 'vor der Küste');
     assert.ok(heightAt(isl.x, isl.z, 77) > 0, 'Nebeninsel ragt aus dem Wasser');
   }
+});
+
+test('Berge: Felswände ringsum, hinauf nur über die Serpentinenpfade', () => {
+  const seed = 1337;
+  const paths = mountainPaths(seed);
+  assert.ok(paths.length >= 3, `${paths.length} Pfade`);
+  const p = paths[0];
+  // Der Pfad ist überall begehbar: kein Sprung über 0,3 m auf 25 cm Weg, und er endet nahe am Gipfel
+  let worst = 0;
+  for (let k = 0; k + 1 < p.pts.length; k++) {
+    const a = p.pts[k], b = p.pts[k + 1];
+    for (let t = 0; t < 8; t++) {
+      const f0 = t / 8, f1 = (t + 1) / 8;
+      worst = Math.max(worst, Math.abs(heightAt(a.x + (b.x - a.x) * f1, a.z + (b.z - a.z) * f1, seed) - heightAt(a.x + (b.x - a.x) * f0, a.z + (b.z - a.z) * f0, seed)));
+    }
+  }
+  assert.ok(worst < 0.3, `steilste Pfadstelle ${worst.toFixed(2)} m`);
+  const end = p.pts[p.pts.length - 1];
+  assert.ok(end.y > heightAt(p.peak.x, p.peak.z, seed) - 6, 'Pfad reicht bis unter den Gipfel');
+  // Ausschnitt um den Gipfel: von unten ohne Pfad nicht hinauf, mit Pfad schon
+  const R = 200, N = R * 2, x0 = p.peak.x - R, z0 = p.peak.z - R;
+  const h = new Float32Array(N * N), near = new Uint8Array(N * N);
+  let walls = 0;
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) {
+      const x = x0 + i + 0.5, z = z0 + j + 0.5;
+      h[j * N + i] = heightAt(x, z, seed);
+      const pa = pathAt(x, z, seed);
+      near[j * N + i] = pa && pa.d < 5 ? 1 : 0;
+      if (i > 0 && Math.abs(h[j * N + i] - h[j * N + i - 1]) > 5) walls++;
+    }
+  assert.ok(walls > 500, `${walls} Wandstellen`);
+  const climb = (start: number, usePath: boolean) => {
+    const seen = new Uint8Array(N * N);
+    const q = [start];
+    seen[start] = 1;
+    let best = -99;
+    while (q.length) {
+      const k = q.pop()!;
+      best = Math.max(best, h[k]);
+      const i = k % N, j = (k / N) | 0;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const ii = i + a, jj = j + b;
+        if (ii < 0 || jj < 0 || ii >= N || jj >= N) continue;
+        const n = jj * N + ii;
+        if (seen[n] || (!usePath && near[n]) || h[n] - h[k] > CLIMB_STEP) continue;
+        seen[n] = 1;
+        q.push(n);
+      }
+    }
+    return best;
+  };
+  let low = 0, lowH = Infinity;
+  for (let i = 0; i < N; i++) for (const k of [i, (N - 1) * N + i, i * N, i * N + N - 1]) if (h[k] > 2 && h[k] < lowH && !near[k]) { lowH = h[k]; low = k; }
+  const summit = heightAt(p.peak.x, p.peak.z, seed);
+  assert.ok(climb(low, false) < summit - 25, 'ohne Pfad bleibt man weit unter dem Gipfel');
+  const s0 = Math.floor(p.pts[0].z - z0) * N + Math.floor(p.pts[0].x - x0);
+  assert.ok(climb(s0, true) > summit - 6, 'über den Pfad bis auf den Gipfel');
 });
