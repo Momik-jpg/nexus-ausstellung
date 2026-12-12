@@ -13,6 +13,8 @@ type Faces = string | { top: string; side: string; bottom?: string };
 
 export class VoxBuilder {
   private mats: string[] = [];
+  /** `variants`: jeder Block zeigt seine Textur zufällig gedreht oder gespiegelt (für grosse Geländeflächen) */
+  constructor(private readonly opts: { variants?: boolean } = {}) {}
   private buckets: { pos: number[]; nor: number[]; uv: number[]; col: number[]; idx: number[] }[] = [];
 
   private bucket(name: string) {
@@ -97,25 +99,32 @@ export class VoxBuilder {
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setIndex(idx);
     g.computeBoundingSphere();
-    return { geometry: g, materials: this.mats.map(matFor) };
+    return { geometry: g, materials: this.mats.map((m) => matFor(m, this.opts.variants)) };
   }
 }
 
 const shaded = new Map<string, THREE.Material>();
+/** Texturen, die sich oben beliebig drehen und spiegeln lassen (kein Richtungsmuster) */
+const SPIN = new Set(['gras', 'gras2', 'stein', 'schnee', 'erde', 'kies', 'rot', 'inka']);
+/** Texturen, die sich an Seitenflächen waagrecht spiegeln lassen */
+const MIRROR = new Set(['gras_seite', 'gras2_seite', 'schnee_seite', 'erde', 'stein', 'kies', 'inka', 'rot', 'kalk', 'feld']);
 /** Blockmaterial mit Flächenschattierung (Vertexfarben) */
-export function matFor(name: string): THREE.Material {
-  const hit = shaded.get(name);
+export function matFor(name: string, variants = false): THREE.Material {
+  const key = variants ? name + '#var' : name;
+  const hit = shaded.get(key);
   if (hit) return hit;
   const base = name.startsWith('sprite:') ? spriteMat(name.slice(7)) : blockMat(name);
   const m = base.clone();
   m.vertexColors = true;
-  if (!name.startsWith('sprite:')) macroTint(m, LEAVES.has(name));
+  if (!name.startsWith('sprite:')) macroTint(m, LEAVES.has(name), variants ? (SPIN.has(name) ? 2 : MIRROR.has(name) ? 1 : 0) : 0);
   else windPlant(m);
   if (LEAVES.has(name)) {
     (m as THREE.MeshLambertMaterial).alphaTest = 0.5;
+    // Durchscheinendes Laub: auch die Unterseite der Krone bleibt grün statt schwarz
+    (m as THREE.MeshLambertMaterial).emissive.setHex(name === 'bluete' ? 0x3a1420 : 0x1e3614);
     m.side = THREE.DoubleSide;
   }
-  shaded.set(name, m);
+  shaded.set(key, m);
   return m;
 }
 
@@ -123,11 +132,11 @@ export function matFor(name: string): THREE.Material {
  * Jeder Block bekommt eine leicht eigene Helligkeit und grosse Flächen eine sanfte Farbwelle,
  * damit sich die Kacheln nicht sichtbar wiederholen.
  */
-function macroTint(m: THREE.Material, wind = false): void {
+function macroTint(m: THREE.Material, wind = false, vary: 0 | 1 | 2 = 0): void {
   m.onBeforeCompile = (sh) => {
     windUniforms(sh);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCell;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCell;\nvarying vec3 vWN;')
       .replace(
         '#include <project_vertex>',
         `${wind ? WIND_LEAVES : ''}
@@ -138,21 +147,74 @@ function macroTint(m: THREE.Material, wind = false): void {
         #endif
         wpM = modelMatrix * wpM;
         vec3 wnM = normalize(mat3(modelMatrix) * objectNormal);
-        vCell = wpM.xyz - wnM * 0.5;`
+        vCell = wpM.xyz - wnM * 0.5;
+        vWN = wnM;`
       );
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCell;\nfloat hashM(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCell;\nvarying vec3 vWN;\nfloat hashM(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }')
       .replace(
         '#include <map_fragment>',
-        `#include <map_fragment>
+        `${vary ? VARIANT_GLSL(vary) : 'mat2 vRot = mat2(1.0); vec2 vUvV = vMapUv; vec2 vGx = dFdx(vMapUv); vec2 vGy = dFdy(vMapUv);'}
+        #ifdef USE_MAP
+          diffuseColor *= textureGrad(map, vUvV, vGx, vGy);
+        #endif
         vec3 cM = floor(vCell);
         float jit = hashM(cM) * 0.09 - 0.045;
         float wave = sin(vCell.x * 0.045 + sin(vCell.z * 0.031) * 2.0) * 0.5 + sin(vCell.z * 0.052 + 1.7) * 0.5;
         diffuseColor.rgb *= 1.0 + jit + wave * 0.05;
         diffuseColor.g *= 1.0 + wave * 0.025;`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        #if NUM_DIR_LIGHTS > 0
+          // Durchscheinen nur bei Tag: in der Nacht leuchtet das Laub nicht
+          totalEmissiveRadiance *= smoothstep(1.2, 3.2, length(directionalLights[0].color));
+        #endif`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#ifdef USE_NORMALMAP_TANGENTSPACE
+          vec3 mapN = textureGrad(normalMap, vUvV, vGx, vGy).xyz * 2.0 - 1.0;
+          mapN.xy = transpose(vRot) * mapN.xy;
+          mapN.xy *= normalScale;
+          normal = normalize(tbn * mapN);
+        #endif`
       );
   };
-  m.customProgramCacheKey = () => (wind ? 'macro-tint-wind' : 'macro-tint');
+  m.customProgramCacheKey = () => 'macro-tint' + (wind ? '-wind' : '') + vary;
+}
+
+/**
+ * Block-Varianten: Jede Kachel nimmt aus ihrer Lage einen Zufallswert und zeigt sich gedreht (nur
+ * Oberseiten, `vary` 2) oder waagrecht gespiegelt. Der Schlüssel ist die Weltlage der Kachel-Ecke
+ * (aus Ableitungen von Lage und Texturkoordinate), damit er auf der ganzen Kachel gleich bleibt, egal wie
+ * gross die Blöcke sind. Die Ableitungen kommen von den ungedrehten Koordinaten (keine Mipmap-Nähte),
+ * die Reliefkarte wird zurückgedreht.
+ */
+function VARIANT_GLSL(vary: number): string {
+  return `
+        vec3 vWP = vCell + vWN * 0.5;
+        vec2 vCu = floor(vMapUv);
+        vec2 vFr = vMapUv - vCu;
+        vec3 dPx = dFdx(vWP), dPy = dFdy(vWP);
+        vec2 dUx = dFdx(vMapUv), dUy = dFdy(vMapUv);
+        float det = dUx.x * dUy.y - dUx.y * dUy.x;
+        vec3 dPdu = (dPx * dUy.y - dPy * dUx.y) / det;
+        vec3 dPdv = (dPy * dUx.x - dPx * dUy.x) / det;
+        vec3 vTile = floor((vWP - dPdu * vFr.x - dPdv * vFr.y) * 8.0 + 0.5);
+        float vh1 = hashM(vTile * 0.125 + vec3(0.37, 1.91, 4.13));
+        float vh2 = hashM(vTile * 0.125 + vec3(5.11, 2.29, 0.71));
+        vec2 vF = vFr - 0.5;
+        mat2 vRot = mat2(1.0);
+        ${vary === 2 ? `if (abs(vWN.y) > 0.5) {
+          float a = floor(vh1 * 4.0);
+          vRot = a < 1.0 ? mat2(1.0) : a < 2.0 ? mat2(0.0, 1.0, -1.0, 0.0) : a < 3.0 ? mat2(-1.0, 0.0, 0.0, -1.0) : mat2(0.0, -1.0, 1.0, 0.0);
+        }` : ''}
+        if (vh2 < 0.5) vRot = vRot * mat2(-1.0, 0.0, 0.0, 1.0);
+        vec2 vUvV = vCu + vRot * vF + 0.5;
+        vec2 vGx = vRot * dUx;
+        vec2 vGy = vRot * dUy;`;
 }
 
 const LOG = { top: 'holz_oben', side: 'rinde' };
@@ -171,9 +233,10 @@ let COARSE = false;
  * Flächen gebaut, die nach aussen zeigen. So bleiben viermal kleinere Blöcke bezahlbar.
  */
 class FineGrid {
-  private cells = new Map<string, string>();
+  /** Zellen nach gepackter Rasterlage (je Achse 12 Bit, Mitte 2048) → Material */
+  private cells = new Map<number, string>();
   set(x: number, y: number, z: number, mat: string, keep = false): void {
-    const k = `${Math.round(x / FINE)},${Math.round(y / FINE)},${Math.round(z / FINE)}`;
+    const k = ((Math.round(x / FINE) + 2048) * 4096 + Math.round(y / FINE) + 2048) * 4096 + Math.round(z / FINE) + 2048;
     if (keep && this.cells.has(k)) return;
     this.cells.set(k, mat);
   }
@@ -181,12 +244,38 @@ class FineGrid {
   flush(v: VoxBuilder): void {
     const F = FINE;
     if (!this.cells.size) return;
-    const pts = [...this.cells.keys()].map((k) => k.split(',').map(Number));
-    const mn = [0, 1, 2].map((a) => Math.min(...pts.map((p) => p[a])));
-    const mx = [0, 1, 2].map((a) => Math.max(...pts.map((p) => p[a])));
-    const get = (c: number[]) => this.cells.get(`${c[0]},${c[1]},${c[2]}`);
+    // Dichtes Raster statt Textschlüsseln: gleiche Ausgabe, aber ohne Millionen Map-Abfragen beim Laden
+    const n0 = this.cells.size;
+    const px = new Int32Array(n0), py = new Int32Array(n0), pz = new Int32Array(n0), pm = new Uint16Array(n0);
+    const names: string[] = [''];
+    const ids = new Map<string, number>();
+    let t = 0;
+    for (const [k, m] of this.cells) {
+      pz[t] = (k % 4096) - 2048;
+      const r = Math.floor(k / 4096);
+      py[t] = (r % 4096) - 2048;
+      px[t] = Math.floor(r / 4096) - 2048;
+      let id = ids.get(m);
+      if (id === undefined) { id = names.length; names.push(m); ids.set(m, id); }
+      pm[t++] = id;
+    }
+    const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < n0; i++) {
+      mn[0] = Math.min(mn[0], px[i]); mx[0] = Math.max(mx[0], px[i]);
+      mn[1] = Math.min(mn[1], py[i]); mx[1] = Math.max(mx[1], py[i]);
+      mn[2] = Math.min(mn[2], pz[i]); mx[2] = Math.max(mx[2], pz[i]);
+    }
+    const SX = mx[0] - mn[0] + 1, SY = mx[1] - mn[1] + 1, SZ = mx[2] - mn[2] + 1;
+    const dense = new Uint16Array(SX * SY * SZ);
+    for (let i = 0; i < n0; i++) dense[((px[i] - mn[0]) * SY + py[i] - mn[1]) * SZ + pz[i] - mn[2]] = pm[i];
+    const get = (c: number[]): number => {
+      const x = c[0] - mn[0], y = c[1] - mn[1], z = c[2] - mn[2];
+      if (x < 0 || y < 0 || z < 0 || x >= SX || y >= SY || z >= SZ) return 0;
+      return dense[(x * SY + y) * SZ + z];
+    };
     // Zellmitte (i*F, j*F+F/2, l*F) → Eckpunkte
     const corner = (c: number[]) => [c[0] * F - F / 2, c[1] * F, c[2] * F - F / 2];
+    const c = [0, 0, 0], o = [0, 0, 0];
     for (let d = 0; d < 3; d++) {
       const u = (d + 1) % 3, w = (d + 2) % 3;
       for (const dir of [1, -1]) {
@@ -195,14 +284,13 @@ class FineGrid {
         const shade = d === 1 ? (dir > 0 ? 1 : 0.6) : d === 0 ? 0.82 : 0.9;
         for (let s0 = mn[d]; s0 <= mx[d]; s0++) {
           const W = mx[u] - mn[u] + 1, H = mx[w] - mn[w] + 1;
-          const mask: (string | undefined)[] = new Array(W * H);
+          const mask = new Uint16Array(W * H);
           for (let b = 0; b < H; b++)
             for (let a = 0; a < W; a++) {
-              const c = [0, 0, 0];
               c[d] = s0; c[u] = mn[u] + a; c[w] = mn[w] + b;
               const m = get(c);
               if (!m) continue;
-              const o = [...c];
+              o[0] = c[0]; o[1] = c[1]; o[2] = c[2];
               o[d] += dir;
               if (!get(o)) mask[b * W + a] = m;
             }
@@ -217,8 +305,9 @@ class FineGrid {
                 for (let k = 0; k < wa; k++) if (mask[(b + hb) * W + a + k] !== m) break outer;
                 hb++;
               }
-              for (let y = 0; y < hb; y++) for (let k = 0; k < wa; k++) mask[(b + y) * W + a + k] = undefined;
-              const f = m === 'log' ? BARK : m === 'palmlog' ? PALM : m === 'palmring' ? PALM_RING : m === 'kokos' ? 'rinde' : m;
+              for (let y = 0; y < hb; y++) for (let k = 0; k < wa; k++) mask[(b + y) * W + a + k] = 0;
+              const name = names[m];
+              const f = name === 'log' ? BARK : name === 'palmlog' ? PALM : name === 'palmring' ? PALM_RING : name === 'kokos' ? 'rinde' : name;
               const mat = typeof f === 'string' ? f : d === 1 ? f.top : f.side;
               // Viereck in Weltkoordinaten
               const c0 = [0, 0, 0];

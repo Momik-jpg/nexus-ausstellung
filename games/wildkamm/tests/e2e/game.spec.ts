@@ -370,3 +370,29 @@ test('Animationen: abbauen, Treffer, Sterben, bewusstlos liegen', async ({ page 
   expect(r.hands).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('Wetter und Licht: Nebel, Regen, Gewitter mit Blitz, Schattenkaskaden', async ({ page }) => {
+  const errors = await startNew(page);
+  const r = await page.evaluate(() => {
+    const g = (window as G).wildkamm;
+    const out: Record<string, number | boolean> = {};
+    g.time = 0.28; g.world.mistOverride = 1;
+    for (let i = 0; i < 20; i++) g.step(0.1);
+    out.mist = g.world.mist;
+    g.world.mistOverride = 0; g.weatherOverride = 1;
+    for (let i = 0; i < 40; i++) g.step(0.1);
+    out.rain = g.world.rain;
+    // Hoch-Stufe nachträglich: zwei Kaskaden
+    g.world.atmo.configure({ cascades: [22, 110], shadowSize: 1024, softness: 1.6, ao: 'aus', cloudGrid: 48, cloudCell: 14, drops: 800 });
+    g.step(0.1);
+    out.lights = g.world.atmo.cascades.lights.length;
+    out.shadows = g.world.atmo.cascades.lights.every((l: G) => l.castShadow);
+    return out;
+  });
+  expect(r.mist).toBeGreaterThan(0.3);
+  expect(r.rain).toBeGreaterThan(0.9);
+  expect(r.lights).toBe(2);
+  expect(r.shadows).toBe(true);
+  await page.waitForTimeout(500);
+  expect(errors).toEqual([]);
+});
