@@ -28,7 +28,7 @@ export class VoxBuilder {
   }
 
   /** Viereck aus vier Ecken (gegen den Uhrzeigersinn von aussen), Normale und Kantenlängen für die Kachelung */
-  quad(mat: string, v: number[][], n: number[], uLen: number, vLen: number, shade = 1, v0 = 0): void {
+  quad(mat: string, v: number[][], n: number[], uLen: number, vLen: number, shade: number | number[] = 1, v0 = 0): void {
     const b = this.bucket(mat);
     const base = b.pos.length / 3;
     const uv = [[0, v0], [uLen, v0], [uLen, v0 + vLen], [0, v0 + vLen]];
@@ -36,7 +36,8 @@ export class VoxBuilder {
       b.pos.push(v[k][0], v[k][1], v[k][2]);
       b.nor.push(n[0], n[1], n[2]);
       b.uv.push(uv[k][0], uv[k][1]);
-      b.col.push(shade, shade, shade);
+      if (typeof shade === 'number') b.col.push(shade, shade, shade);
+      else b.col.push(shade[0], shade[1], shade[2]);
     }
     b.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
@@ -218,6 +219,8 @@ function VARIANT_GLSL(vary: number): string {
 }
 
 const LOG = { top: 'holz_oben', side: 'rinde' };
+/** Rinde rundum: Stämme, Wurzeln und Äste im Baumraster (keine hellen Schnittflächen an jeder Stufe) */
+const BARK = { top: 'rinde', side: 'rinde' };
 const PALM = { top: 'holz_oben', side: 'palmstamm' };
 const PALM_RING = { top: 'rinde', side: 'rinde' };
 
@@ -266,10 +269,35 @@ class FineGrid {
     const SX = mx[0] - mn[0] + 1, SY = mx[1] - mn[1] + 1, SZ = mx[2] - mn[2] + 1;
     const dense = new Uint16Array(SX * SY * SZ);
     for (let i = 0; i < n0; i++) dense[((px[i] - mn[0]) * SY + py[i] - mn[1]) * SZ + pz[i] - mn[2]] = pm[i];
+    // Lichtstufe je Laubzelle: wie viel Laub darüber liegt (Himmelslicht) und wie tief die Zelle in der Krone sitzt.
+    // Sonnige Spitzen werden hell und warm, das Innere und die Unterseite dunkel und kühl: so liest sich die Krone als Volumen.
+    const leafId = new Uint8Array(names.length);
+    names.forEach((nm, i) => { if (LEAVES.has(nm) && nm !== 'bluete') leafId[i] = 1; });
+    const tone = new Uint8Array(SX * SY * SZ);
+    const look = Math.round(1.5 / F);
+    for (let x = 0; x < SX; x++)
+      for (let z = 0; z < SZ; z++) {
+        // von oben nach unten: Laubschicht über der Zelle zählen
+        let above = 0;
+        const hist: number[] = [];
+        for (let y = SY - 1; y >= 0; y--) {
+          const i = (x * SY + y) * SZ + z;
+          const m = dense[i];
+          const filled = m && leafId[m] ? 1 : 0;
+          hist.push(filled);
+          above += filled;
+          if (hist.length > look + 1) above -= hist[hist.length - look - 2];
+          if (!filled) continue;
+          const cover = above - 1;
+          tone[i] = cover <= 0 ? 0 : cover <= 1 ? 1 : cover <= 3 ? 2 : 3;
+        }
+      }
     const get = (c: number[]): number => {
       const x = c[0] - mn[0], y = c[1] - mn[1], z = c[2] - mn[2];
       if (x < 0 || y < 0 || z < 0 || x >= SX || y >= SY || z >= SZ) return 0;
-      return dense[(x * SY + y) * SZ + z];
+      const i = (x * SY + y) * SZ + z;
+      const m = dense[i];
+      return m ? m * 4 + tone[i] : 0;
     };
     // Zellmitte (i*F, j*F+F/2, l*F) → Eckpunkte
     const corner = (c: number[]) => [c[0] * F - F / 2, c[1] * F, c[2] * F - F / 2];
@@ -304,8 +332,9 @@ class FineGrid {
                 hb++;
               }
               for (let y = 0; y < hb; y++) for (let k = 0; k < wa; k++) mask[(b + y) * W + a + k] = 0;
-              const name = names[m];
-              const f = name === 'log' ? LOG : name === 'palmlog' ? PALM : name === 'palmring' ? PALM_RING : name === 'kokos' ? 'rinde' : name;
+              const name = names[m >> 2];
+              const tn = m & 3;
+              const f = name === 'log' ? BARK : name === 'palmlog' ? PALM : name === 'palmring' ? PALM_RING : name === 'kokos' ? 'rinde' : name;
               const mat = typeof f === 'string' ? f : d === 1 ? f.top : f.side;
               // Viereck in Weltkoordinaten
               const c0 = [0, 0, 0];
@@ -325,7 +354,8 @@ class FineGrid {
               } else if (d === 2) quad = dir > 0 ? [p00, pw0, pwh, p0h] : [pw0, p00, p0h, pwh];
               else quad = dir > 0 ? [p00, pw0, pwh, p0h] : [p00, p0h, pwh, pw0];
               if (d === 1 && dir < 0) { uL = hb; vL = wa; }
-              v.quad(mat, quad, n, uL * FINE * 2, vL * FINE * 2, shade);
+              const T = leafId[m >> 2] ? TONE[tn] : name === 'log' ? BARK_TINT : null;
+              v.quad(mat, quad, n, uL, vL, T ? [T[0] * shade, T[1] * shade, T[2] * shade] : shade);
               a += wa;
             }
         }
@@ -335,6 +365,10 @@ class FineGrid {
   }
 }
 let grid = new FineGrid();
+/** Laubtöne von sonnig-warm (0) bis schattig-kühl (3), als Vertexfarbe auf die Textur */
+/** Rinde etwas heller und wärmer, damit Stämme im Schatten nicht schwarz wirken */
+const BARK_TINT = [1.3, 1.2, 1.08];
+const TONE = [[1.16, 1.16, 0.9], [1.0, 1.02, 0.96], [0.8, 0.86, 0.86], [0.62, 0.7, 0.74]];
 
 /** Rundliche Blätterwolke: Büschel aus 0,5-m-Würfeln, am Rand einzelne feine Blätterwürfel (0,25 m) */
 function blob(_v: VoxBuilder, cx: number, cy: number, cz: number, rx: number, ry: number, rz: number, mat: string, r: () => number): void {
@@ -350,13 +384,30 @@ function blob(_v: VoxBuilder, cx: number, cy: number, cz: number, rx: number, ry
         for (let a = 0; a < nc; a++) for (let b = 0; b < nc; b++) for (let c = 0; c < nc; c++) grid.set(px + a * F, py + b * F, pz + c * F, mat, true);
         // Ausgefranster Rand: einzelne feine Blätter stehen nach aussen
         const tuft = r();
-        if (!COARSE && d > 0.5 && tuft < 0.45) {
+        if (!COARSE && d > 0.5 && tuft < 0.2) {
           const ax = Math.abs(x / (rx + 0.5)), ay = Math.abs(y / (ry + 0.5)), az = Math.abs(z / (rz + 0.5));
           const ox = ax >= ay && ax >= az ? Math.sign(x) : 0, oy = ay > ax && ay >= az ? Math.sign(y) : 0, oz = !ox && !oy ? Math.sign(z) : 0;
           const tx = Math.floor(r() * 2) * F, tz = Math.floor(r() * 2) * F;
           grid.set(px + (ox > 0 ? 2 * F : ox < 0 ? -F : tx), py + (oy > 0 ? 2 * F : oy < 0 ? -F : Math.floor(r() * 2) * F), pz + (oz > 0 ? 2 * F : oz < 0 ? -F : tz), mat, true);
         }
       }
+}
+
+/**
+ * Wolkige Krone: mehrere Laubballen um einen Mittelpunkt, oben grösser und höher, unten kleiner und
+ * zurückgesetzt. So entsteht eine unregelmässige Silhouette mit Lücken statt eines flachen Tellers.
+ */
+function crown(v: VoxBuilder, cx: number, cy: number, cz: number, R: number, Ry: number, mat: string, r: () => number, n = 5): void {
+  blob(v, cx, cy, cz, R * 0.62, Ry * 0.8, R * 0.62, mat, r);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + r() * 0.9;
+    const d = R * (0.45 + r() * 0.3);
+    const up = (r() - 0.35) * Ry * 0.9;
+    const s = 0.42 + r() * 0.22;
+    blob(v, cx + Math.cos(a) * d, cy + up, cz + Math.sin(a) * d, R * s, Ry * (0.55 + r() * 0.3), R * s, mat, r);
+  }
+  // Wipfel: kleiner Ballen obenauf, leicht versetzt
+  blob(v, cx + (r() - 0.5) * R * 0.4, cy + Ry * 0.8, cz + (r() - 0.5) * R * 0.4, R * 0.38, Ry * 0.5, R * 0.38, mat, r);
 }
 
 /** Stamm aus feinen Blöcken: runder Querschnitt (Stufen), verjüngt von r0 unten auf r1 oben, mit Brettwurzeln */
@@ -370,15 +421,31 @@ function trunk(h: number, r0: number, r1: number, roots: number, r: () => number
       for (let k = -n; k <= n; k++) if ((i * F) ** 2 + (k * F) ** 2 <= rr * rr + 0.02) grid.set(ox + i * F, y, oz + k * F, 'log');
   }
   for (let t = 0; t < roots; t++) {
+    // Brettwurzel: schmale Finne, die vom Stamm nach aussen flach abfällt und tief in den Boden reicht
     const a = (t / roots) * Math.PI * 2 + r() * 0.6;
     const len = rootLen * (0.7 + r() * 0.6);
-    const steps = Math.round(len / F) + 2;
+    const steps = Math.round(len / F) * 2;
+    const h0 = 0.6 + r0 * 1.6;
     for (let s = 0; s <= steps; s++) {
       const f = s / steps;
-      const d = r0 * 0.6 + f * len;
-      const top = (1 - f) * (0.9 + r0) + 0.1;
-      for (let y = -1; y < top; y += F) grid.set(ox + Math.round((Math.cos(a) * d) / F) * F, y, oz + Math.round((Math.sin(a) * d) / F) * F, 'log');
+      const d = r0 * 0.8 + f * len;
+      const top = h0 * (1 - f) ** 1.8;
+      const x = ox + Math.round((Math.cos(a) * d) / F) * F, z = oz + Math.round((Math.sin(a) * d) / F) * F;
+      for (let y = -3; y < top; y += F) grid.set(x, y, z, 'log');
     }
+  }
+}
+
+/** Liane: hängt in leichter Schlangenlinie aus der Krone, mit kleinen Blättern abwechselnd links und rechts */
+function liana(x: number, y: number, z: number, len: number, r: () => number): void {
+  const F = FINE;
+  if (COARSE) { r(); r(); return; }
+  const ph = r() * 6.28;
+  const sw = 0.25 + r() * 0.35;
+  for (let t = 0; t < len; t += F) {
+    const px = x + Math.sin(ph + t * 0.7) * sw, pz = z + Math.cos(ph + t * 0.5) * sw * 0.6;
+    grid.set(px, y - t, pz, 'laub', true);
+    if (!COARSE && Math.round(t / F) % 3 === 0) grid.set(px + (Math.round(t / F) % 2 ? F : -F), y - t, pz, 'laub', true);
   }
 }
 
@@ -416,16 +483,11 @@ function treeShape(v: VoxBuilder, kind: string, variant: number): void {
         const bx = Math.round(Math.cos(ang) * len);
         const bz = Math.round(Math.sin(ang) * len);
         branch(v, 0, y0, 0, bx, y0 + 2, bz);
-        blob(v, bx, y0 + 2.5, bz, 2.5 + r(), 1, 2.5 + r(), 'laub', r);
+        crown(v, bx, y0 + 2.6, bz, 2.6 + r(), 1.2, 'laub', r, 3);
       }
-      blob(v, 0, H + 0.5, 0, 3.5, 1.2, 3.5, 'laub', r);
+      crown(v, 0, H + 0.7, 0, 3.4, 1.4, 'laub', r, 4);
       // Lianen
-      for (let k = 0; k < 3; k++) {
-        const x = Math.round((r() * 2 - 1) * 3);
-        const z = Math.round((r() * 2 - 1) * 3);
-        const len = 2 + Math.floor(r() * 3);
-        v.box(x - 0.08, H - len, z - 0.08, x + 0.08, H, z + 0.08, 'laub');
-      }
+      for (let k = 0; k < 5; k++) liana((r() * 2 - 1) * 3.2, H + 0.2, (r() * 2 - 1) * 3.2, 2.5 + r() * 4, r);
       break;
     }
     case 'baum2': {
@@ -434,27 +496,34 @@ function treeShape(v: VoxBuilder, kind: string, variant: number): void {
       trunk(H, 0.38, 0.25, 3, r, 0, 0, 0.8);
       branch(v, 0, H - 1, 0, 1, H, 1, 0.3);
       branch(v, 0, H - 1.5, 0, -1.2, H - 0.3, 0.4, 0.25);
-      blob(v, 0, H + 0.5, 0, 2.5 + r(), 2, 2.5 + r(), 'laub2', r);
+      crown(v, 0, H + 0.8, 0, 2.6 + r() * 0.6, 1.8, 'laub2', r, 5);
       break;
     }
     case 'tanne': {
       // Nadelbaum: Etagen aus hängenden Zweigscheiben, nach oben kleiner, Spitze aus feinen Blöcken
       const H = 9 + Math.floor(r() * 5);
       const F = FINE;
-      trunk(H + 0.5, 0.4, 0.12, 4, r, 0, 0, 0.7);
-      const tiers = Math.floor(H / 1.7);
+      trunk(H - 0.75, 0.4, 0.12, 4, r, 0, 0, 0.7);
+      const tiers = Math.floor(H / 1.45);
       for (let t = 0; t < tiers; t++) {
         const f = t / (tiers - 1);
-        const y0 = 1.8 + f * (H - 2.2);
-        const R = (1 - f) * (2.6 + r() * 0.4) + 0.5;
-        const n = Math.ceil(R / F);
+        const y0 = 1.6 + f * (H - 2.0);
+        const R = (1 - f) ** 0.9 * (2.7 + r() * 0.4) + 0.45;
+        const n = Math.ceil((R + 0.5) / F);
+        // Zweige als Strahlen: der Rand ist sternförmig (5 bis 7 Zweigspitzen), jede Etage verdreht
+        const arms = 5 + Math.floor(r() * 3);
+        const rot = r() * Math.PI * 2;
         for (let i = -n; i <= n; i++)
           for (let k = -n; k <= n; k++) {
             const d = Math.hypot(i * F, k * F);
-            if (d > R + (r() - 0.5) * 0.3) continue;
-            // Zweige hängen nach aussen ab, dicke Mitte
-            const droop = Math.floor((d / R) ** 1.4 * 4) * F;
-            const th = d < R * 0.4 ? 2 : 1;
+            const ang = Math.atan2(k, i) + rot;
+            const star = 0.72 + 0.28 * Math.abs(Math.cos((ang * arms) / 2)) ** 0.6;
+            const Re = R * star + (r() - 0.5) * 0.25;
+            if (d > Re) continue;
+            const q = d / Re;
+            // hängt nach aussen ab, die äussersten Spitzen biegen wieder leicht hoch; dick am Stamm
+            const droop = Math.floor((q ** 1.3 * 3.2 - (q > 0.88 ? 1 : 0))) * F;
+            const th = q < 0.35 ? 3 : q < 0.7 ? 2 : 1;
             for (let y = 0; y < th; y++) grid.set(i * F, y0 - droop + y * F, k * F, 'nadel', true);
           }
       }
@@ -480,7 +549,7 @@ function treeShape(v: VoxBuilder, kind: string, variant: number): void {
       const tx = x;
       const tz = z;
       for (let i = -1; i <= 1; i++) for (let q = -1; q <= 1; q++) for (let yy = 0; yy < 0.75; yy += F) grid.set(tx + i * F, H + yy, tz + q * F, 'palmblatt', true);
-      const fronds = 8 + Math.floor(r() * 3);
+      const fronds = 7 + Math.floor(r() * 2);
       for (let f = 0; f < fronds; f++) {
         const a = (f / fronds) * Math.PI * 2 + r() * 0.3;
         const len = 3 + r() * 1.5;
@@ -489,14 +558,16 @@ function treeShape(v: VoxBuilder, kind: string, variant: number): void {
         for (let t = 0; t <= len; t += F * 0.8) {
           const u = t / len;
           const px = tx + ca * t, pz = tz + sa * t;
-          const py = H + 0.5 + up * u * 2 - u * u * (2.2 + up * 2);
+          const py = H + 0.5 + (1.4 + up) * u * 2 - u * u * (4.6 + up * 2.4);
           grid.set(px, py, pz, 'palmblatt', true);
           // Fiederblättchen: lang in der Mitte, kurz an Ansatz und Spitze, hängen nach aussen
-          const leaf = Math.sin(Math.min(1, u * 1.15) * Math.PI) * 0.9 + 0.15;
+          const leaf = Math.sin(Math.min(1, u * 1.1) * Math.PI) * 0.75 + 0.15;
           for (let l = F; l <= leaf; l += F) {
-            const drop = l * 0.55;
-            grid.set(px - sa * l, py - drop, pz + ca * l, 'palmblatt', true);
-            grid.set(px + sa * l, py - drop, pz - ca * l, 'palmblatt', true);
+            // V-Form: Blättchen zeigen schräg nach vorn und hängen ab, zwischen den Wedeln bleibt Himmel
+            const drop = l * 0.8;
+            const fw = l * 0.5;
+            grid.set(px - sa * l + ca * fw, py - drop, pz + ca * l + sa * fw, 'palmblatt', true);
+            grid.set(px + sa * l + ca * fw, py - drop, pz - ca * l + sa * fw, 'palmblatt', true);
           }
         }
       }
@@ -518,19 +589,20 @@ function treeShape(v: VoxBuilder, kind: string, variant: number): void {
         const bx = Math.round(Math.cos(ang) * 5);
         const bz = Math.round(Math.sin(ang) * 5);
         branch(v, 0, y0, 0, bx, y0 + 3, bz, 0.5);
-        blob(v, bx, y0 + 3.5, bz, 3, 1.4, 3, 'laub', r);
+        crown(v, bx, y0 + 3.6, bz, 3, 1.5, 'laub', r, 3);
       }
-      blob(v, 0, H + 1, 0, 4.5, 2, 4.5, 'laub', r);
+      crown(v, 0, H + 1.2, 0, 4.4, 2, 'laub', r, 6);
       for (let k = 0; k < 14; k++) {
         const a = r() * Math.PI * 2;
         const d = 1 + r() * 4;
         v.centered(Math.round(Math.cos(a) * d), H + 2.6 + Math.floor(r() * 1.5), Math.round(Math.sin(a) * d), 0.5, 0.5, 0.5, 'bluete');
       }
-      for (let k = 0; k < 6; k++) {
-        const x = Math.round((r() * 2 - 1) * 5);
-        const z = Math.round((r() * 2 - 1) * 5);
-        const len = 3 + Math.floor(r() * 5);
-        v.box(x - 0.08, H - 4 - len, z - 0.08, x + 0.08, H - 3, z + 0.08, 'laub');
+      for (let k = 0; k < 10; k++) liana((r() * 2 - 1) * 5.5, H - 2.6, (r() * 2 - 1) * 5.5, 4 + r() * 8, r);
+      // Aufsitzerpflanzen (Bromelien) als kleine Laubbüschel an den Ästen und am Stamm
+      for (let k = 0; k < 5; k++) {
+        const a = r() * Math.PI * 2;
+        const y = 4 + r() * (H - 9);
+        blob(v, Math.cos(a) * 1.0, y, Math.sin(a) * 1.0, 0.4, 0.25, 0.4, 'laub2', r);
       }
       break;
     }
@@ -574,6 +646,26 @@ export function blockProp(kind: string): { geometry: THREE.BufferGeometry; mater
     case 'busch':
       v.box(-0.45, -0.6, -0.45, 0.45, 0.9, 0.45, 'beeren');
       break;
+    case 'unterholz':
+    case 'unterholz2': {
+      // Unterholz im Wald: niedriger, ausgefranster Laubstrauch aus feinen Blöcken (nur Schmuck)
+      const r = rng(kind.length * 131 + 7);
+      grid = new FineGrid();
+      FINE = 0.25;
+      const big = kind === 'unterholz2';
+      // feine 0,25-m-Zellen in einer flachen Kuppel, Rand ausgefranst, ein paar Blätter stehen höher
+      const R = big ? 0.75 : 0.5, Ry = big ? 0.7 : 0.45;
+      const mat = big ? 'laub' : 'laub2';
+      for (let y = 0; y < Ry; y += 0.25)
+        for (let x = -R; x <= R; x += 0.25)
+          for (let z = -R; z <= R; z += 0.25) {
+            const d = (x / R) ** 2 + (z / R) ** 2 + (y / Ry) ** 2;
+            if (d < 0.55 || (d < 1 && r() < 0.55)) grid.set(x, y, z, mat);
+          }
+      for (let k = 0; k < (big ? 5 : 3); k++) grid.set(Math.round((r() * 2 - 1) * R * 3) / 4, Ry + Math.floor(r() * 2) * 0.25, Math.round((r() * 2 - 1) * R * 3) / 4, mat);
+      grid.flush(v);
+      break;
+    }
     case 'faser':
       v.cross('p_faser', 1, 1);
       break;
