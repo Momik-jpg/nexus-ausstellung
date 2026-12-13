@@ -253,11 +253,22 @@ export class World {
     return Math.max(FLOOR, h);
   }
 
-  /** Höhe einer Gitterecke: Mittel der vier Säulen, die sie berühren */
+  /**
+   * Höhe einer Gitterecke: gewichtetes Mittel der 4×4 Säulen ringsum (Zeltfilter 1-3-3-1). Glättet die Zacken
+   * des Felsrauschens an Graten, ohne mehr Dreiecke; 6-m-Felsstufen bleiben steiler als begehbar.
+   */
   private cornerH(i: number, j: number): number {
     const r = this.raw;
-    const i0 = Math.max(0, i - 1), i1 = Math.min(SIZE - 1, i), j0 = Math.max(0, j - 1), j1 = Math.min(SIZE - 1, j);
-    return (r[j0 * SIZE + i0] + r[j0 * SIZE + i1] + r[j1 * SIZE + i0] + r[j1 * SIZE + i1]) * 0.25;
+    let sum = 0;
+    for (let b = -2; b <= 1; b++) {
+      const jj = Math.min(SIZE - 1, Math.max(0, j + b));
+      const wb = b === -2 || b === 1 ? 1 : 3;
+      for (let a = -2; a <= 1; a++) {
+        const ii = Math.min(SIZE - 1, Math.max(0, i + a));
+        sum += r[jj * SIZE + ii] * wb * (a === -2 || a === 1 ? 1 : 3);
+      }
+    }
+    return sum / 64;
   }
 
   /** Neigung des glatten Bodens als Gradient; null auf Bauwerksblöcken */

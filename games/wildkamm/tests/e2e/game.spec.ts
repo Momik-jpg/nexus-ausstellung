@@ -405,7 +405,7 @@ test('Berge: an der Felswand kommt man nicht hoch, auch nicht hüpfend; der Pfad
     g.time = 0.4;
     const w = g.world;
     const P = w.paths[0];
-    // Felswand suchen: Stelle am Pfadrand, an der der Boden innert 1,5 m um mehr als 5 m steigt
+    // Felswand suchen: Stelle am Pfadrand, an der der Boden innert 2,5 m um mehr als 4,5 m steigt
     let wall: G = null;
     for (let k = 10; k < P.pts.length && !wall; k += 2) {
       const s = P.pts[k];
@@ -413,9 +413,9 @@ test('Berge: an der Felswand kommt man nicht hoch, auch nicht hüpfend; der Pfad
         const dx = Math.cos((a / 16) * Math.PI * 2), dz = Math.sin((a / 16) * Math.PI * 2);
         for (let d = 7; d < 30; d += 0.5) {
           const x = s.x + dx * d, z = s.z + dz * d;
-          const h0 = w.groundAt(x, z), h1 = w.groundAt(x + dx * 1.5, z + dz * 1.5);
+          const h0 = w.groundAt(x, z), h1 = w.groundAt(x + dx * 2.5, z + dz * 2.5);
           const flat = Math.abs(w.groundAt(x - dx * 2, z - dz * 2) - h0) < 0.6 && Math.abs(w.groundAt(x - dx * 4, z - dz * 4) - h0) < 1.2;
-          if (h1 - h0 > 5.5 && flat && w.blockingNode(x - dx * 3, z - dz * 3, 1.5) < 0) { wall = { x: x - dx * 3, z: z - dz * 3, h: h0, yaw: Math.atan2(-dx, -dz) }; break; }
+          if (h1 - h0 > 4.5 && flat && w.blockingNode(x - dx * 3, z - dz * 3, 1.5) < 0) { wall = { x: x - dx * 3, z: z - dz * 3, h: h0, yaw: Math.atan2(-dx, -dz) }; break; }
         }
       }
     }
