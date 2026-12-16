@@ -20,6 +20,8 @@
     "test": "node --experimental-strip-types --no-warnings tests/befund-store.test.mts && node --experimental-strip-types --no-warnings tests/befund-db.test.mts && node --experimental-strip-types --no-warnings tests/catalog.test.mts && node --experimental-strip-types --no-warnings tests/quality.test.mts && node --experimental-strip-types --no-warnings tests/space.test.mts && node --experimental-strip-types --no-warnings tests/bedrock.test.mts && node --experimental-strip-types --no-warnings tests/placement.test.mts && node --experimental-strip-types --no-warnings tests/controls.test.mts && node --experimental-strip-types --no-warnings tests/chain.test.mts && node --experimental-strip-types --no-warnings tests/guide.test.mts && node --experimental-strip-types --no-warnings tests/storage.test.mts && node --experimental-strip-types --no-warnings tests/graph.test.mts && node --experimental-strip-types --no-warnings tests/lifecycle.test.mts && node --experimental-strip-types --no-warnings tests/github-deadline.test.mts && node --experimental-strip-types --no-warnings tests/github-inflight.test.mts && node --experimental-strip-types --no-warnings tests/startup-view.test.mts"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/ibm-plex-sans": "^5.3.1",
     "three": "^0.180.0"
   },
   "devDependencies": {
