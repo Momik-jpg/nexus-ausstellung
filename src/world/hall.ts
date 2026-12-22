@@ -158,35 +158,46 @@ function bladeSign(p: Project, accent: string): THREE.CanvasTexture {
   return t;
 }
 
-/** Bodenmarke im Gang vor jedem Raum: grosse Raumnummer, Stimmung und Raumname in der Leitfarbe */
+/** Bodenmarke im Gang vor jedem Raum: grosse Raumnummer, Stimmung und Raumname in der Leitfarbe.
+ *  Doppelte Auflösung und kräftigere Schrift: Die Marke wird flach und schräg gesehen, dabei verschwammen dünne
+ *  Striche und halbtransparente Zeilen (Rückmeldung «Text bei den Räumen nicht lesbar»). */
 function floorMark(p: Project, accent: string, mood: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 1024; c.height = 320;
+  const S = 2;
+  c.width = 1024 * S; c.height = 320 * S;
   const g = c.getContext('2d')!;
+  g.scale(S, S);
   g.textBaseline = 'alphabetic';
   // Dunkle Einlage im Holzboden: darauf bleiben Nummer und Name bei jedem Licht lesbar
-  g.fillStyle = 'rgba(24,21,18,0.86)';
+  g.fillStyle = 'rgba(18,16,14,0.92)';
   g.beginPath();
   g.roundRect(0, 0, 1024, 320, 14);
   g.fill();
+  g.strokeStyle = accent;
+  g.globalAlpha = 0.55;
+  g.lineWidth = 3;
+  g.beginPath();
+  g.roundRect(6, 6, 1012, 308, 10);
+  g.stroke();
+  g.globalAlpha = 1;
   g.fillStyle = accent;
-  g.font = '300 250px "IBM Plex Sans"';
-  g.fillText(p.index, 20, 250);
-  const x = 40 + g.measureText(p.index).width + 30;
-  g.fillRect(x, 60, 6, 190);
-  g.font = '500 44px "IBM Plex Mono"';
-  g.fillText(mood.toUpperCase(), x + 34, 112);
-  g.fillStyle = 'rgba(243,243,239,0.92)';
-  let size = 64;
+  g.font = '600 250px "IBM Plex Sans"';
+  g.fillText(p.index, 24, 250);
+  const x = 44 + g.measureText(p.index).width + 30;
+  g.fillRect(x, 60, 8, 190);
+  g.font = '500 46px "IBM Plex Mono"';
+  g.fillText(mood.toUpperCase(), x + 34, 110);
+  g.fillStyle = '#f6f6f2';
+  let size = 72;
   g.font = `600 ${size}px "IBM Plex Sans"`;
-  while (g.measureText(p.name).width > 1000 - x - 34 && size > 34) { size -= 2; g.font = `600 ${size}px "IBM Plex Sans"`; }
-  g.fillText(p.name, x + 34, 190);
-  g.fillStyle = 'rgba(243,243,239,0.62)';
-  g.font = '400 34px "IBM Plex Mono"';
-  g.fillText(p.room.toUpperCase(), x + 34, 244);
+  while (g.measureText(p.name).width > 1000 - x - 34 && size > 36) { size -= 2; g.font = `600 ${size}px "IBM Plex Sans"`; }
+  g.fillText(p.name, x + 34, 192);
+  g.fillStyle = 'rgba(246,246,242,0.82)';
+  g.font = '500 36px "IBM Plex Mono"';
+  g.fillText(p.room.toUpperCase(), x + 34, 248);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  t.anisotropy = 16;
   return t;
 }
 
@@ -289,7 +300,9 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   const shafts: THREE.ShaderMaterial[] = [];
 
   // ---------- Boden ----------
-  const floorW = 40, floorZ0 = 44, floorZ1 = HALL_END_Z - 6;
+  // Der Holzboden endet unter der Fassade: draussen lag er bisher bis 30 m vor dem Eingang unter dem Wasserbecken
+  // und schien als Holzband am Horizont durch (sichtbar, sobald man mit Z frei zurückläuft)
+  const floorW = 40, floorZ0 = HALL_START_Z + 0.8, floorZ1 = HALL_END_Z - 6;
   const floorLen = floorZ0 - floorZ1;
   const floorGeo = new THREE.PlaneGeometry(floorW, floorLen);
   const fuv = floorGeo.attributes.uv as THREE.BufferAttribute;
@@ -663,7 +676,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   sideR.position.x = poolX + 0.25;
   // Wasser: dunkel und glänzend, leicht bewegt; ab Stufe Hoch scheint die Bodenspiegelung durch
   const water = new THREE.MeshPhysicalMaterial({
-    color: 0x07090b, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.72,
+    // Fast deckend: Darunter liegt jetzt Steinboden; bei 0,72 schien er braun durch und das Wasser wirkte wie Holz
+    color: 0x0a1418, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.9,
     envMapIntensity: 1.4, clearcoat: 1, clearcoatRoughness: 0.08,
     normalMap: mats.floor.normalMap ? mats.floor.normalMap.clone() : null, normalScale: new THREE.Vector2(0.25, 0.25)
   });
@@ -684,6 +698,51 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     pool.add(line);
   }
   group.add(pool);
+  // ---------- Garten vor dem Eingang: Boden, Hecke und Bäume statt leerem Horizont ----------
+  {
+    const garden = new THREE.Group();
+    garden.name = 'garden';
+    // Dunkler Steinboden rund ums Becken, bis an den Horizontnebel
+    const groundMat = mats.concreteDark;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 70), groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, -0.01, facadeZ + 35);
+    ground.receiveShadow = true;
+    fixUV(ground);
+    garden.add(ground);
+    // Rasenstreifen hinter dem Becken
+    const lawnMat = new THREE.MeshStandardMaterial({ color: 0x3f4f2c, roughness: 0.95 });
+    const lawn = new THREE.Mesh(new THREE.PlaneGeometry(80, 18), lawnMat);
+    lawn.rotation.x = -Math.PI / 2;
+    lawn.position.set(0, 0.005, poolZ1 + 10);
+    lawn.receiveShadow = true;
+    garden.add(lawn);
+    // Geschnittene Hecke mit Lücke für den Steg, leicht unregelmässig
+    const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x2e3d22, roughness: 1 });
+    const hedgeParts: THREE.BufferGeometry[] = [];
+    for (const sgn of [-1, 1]) {
+      for (let x = pathW / 2 + 1.2; x < 38; x += 2.4) {
+        const h = 1.25 + ((x * 7.3) % 1) * 0.25;
+        hedgeParts.push(new THREE.BoxGeometry(2.36, h, 1.3).translate(sgn * (x + 1.2), h / 2, poolZ1 + 3));
+      }
+    }
+    const hedge = new THREE.Mesh(mergeGeometries(hedgeParts), hedgeMat);
+    hedge.castShadow = hedge.receiveShadow = true;
+    garden.add(hedge);
+    // Bäume: Stamm und zwei versetzte Kronen, als je ein Bauteil für Stämme und Kronen
+    const trunks: THREE.BufferGeometry[] = [], crowns: THREE.BufferGeometry[] = [];
+    const treeSpots: [number, number, number][] = [[-22, 38, 1.1], [-13, 44, 0.9], [-6, 40, 1.2], [7, 42, 1.0], [15, 37, 1.15], [24, 45, 1.0], [-30, 48, 1.3], [31, 50, 1.2], [0, 52, 1.4]];
+    for (const [x, z, k] of treeSpots) {
+      trunks.push(new THREE.CylinderGeometry(0.16 * k, 0.24 * k, 3.2 * k, 7).translate(x, 1.6 * k, z));
+      crowns.push(new THREE.IcosahedronGeometry(2.1 * k, 1).translate(x, 4.4 * k, z));
+      crowns.push(new THREE.IcosahedronGeometry(1.5 * k, 1).translate(x + 0.9 * k, 5.6 * k, z - 0.5 * k));
+    }
+    const trunk = new THREE.Mesh(mergeGeometries(trunks), new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 0.9 }));
+    const crown = new THREE.Mesh(mergeGeometries(crowns), new THREE.MeshStandardMaterial({ color: 0x40552c, roughness: 0.9, flatShading: true }));
+    trunk.castShadow = crown.castShadow = true;
+    garden.add(trunk, crown);
+    group.add(garden);
+  }
   // Wandstrahler auf die Fassade: Leuchtkörper am Boden, Lichtkegel als additiver Verlauf
   const washMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.78, 0.55), map: washTexture(), transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false });
   const fixtureMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.85, 0.6).multiplyScalar(2.2) });
@@ -785,7 +844,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     pool.position.set(0, 0.006, 1.7);
     pool.renderOrder = 3;
     bay.add(pool);
-    const mark = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.0), new THREE.MeshBasicMaterial({ map: floorMark(p, themeHex, theme.mood), transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    const mark = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.31), new THREE.MeshBasicMaterial({ map: floorMark(p, themeHex, theme.mood), transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     // Flach auf dem Boden und in Laufrichtung lesbar (vom Eingang her kommend)
     mark.rotation.set(-Math.PI / 2, 0, side === -1 ? -Math.PI / 2 : Math.PI / 2);
     mark.position.set(0, 0.007, 2.2);

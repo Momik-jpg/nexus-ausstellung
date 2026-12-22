@@ -270,8 +270,14 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
   head.position.set(0, 1.18, 0.02);
   head.rotation.x = -0.42;
   const housing = mesh(box(0.86, 0.6, 0.035), mats.blackMetal);
-  const screen = canvasScreen(688, 464);
-  const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.54), new THREE.MeshBasicMaterial({ map: screen.tex, toneMapped: false, color: new THREE.Color(0.82, 0.82, 0.82) }));
+  // Doppelte Auflösung mit Mipmaps: Die Tafel wird nur beim Blättern neu gezeichnet und bleibt so auch
+  // aus einigen Metern und schräg (beim freien Gehen) lesbar
+  const screen = canvasScreen(688 * 2, 464 * 2);
+  screen.ctx.scale(2, 2);
+  screen.tex.generateMipmaps = true;
+  screen.tex.minFilter = THREE.LinearMipmapLinearFilter;
+  screen.tex.anisotropy = anisotropy;
+  const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.54), new THREE.MeshBasicMaterial({ map: screen.tex, toneMapped: false, color: new THREE.Color(0.93, 0.93, 0.93) }));
   screenMesh.position.z = 0.019;
   const frameMat = new THREE.MeshBasicMaterial({ color: accent.clone().multiplyScalar(0.25) });
   const frame = new THREE.Mesh(new THREE.PlaneGeometry(0.89, 0.63), frameMat);
@@ -296,7 +302,7 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
     c.fillStyle = hex; c.fillRect(40, 44, 14, 14);
     c.font = '500 22px "IBM Plex Mono"'; c.textBaseline = 'alphabetic';
     c.fillText(`R${p.index} · ${p.room.toUpperCase()}`, 66, 58);
-    c.fillStyle = 'rgba(243,243,239,0.6)';
+    c.fillStyle = 'rgba(243,243,239,0.72)';
     c.textAlign = 'right';
     c.fillText(page === 0 ? STATUS_LABEL[p.status] : `${page + 1} / ${pages.length}`, W - 40, 58);
     c.textAlign = 'left';
@@ -305,9 +311,9 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
     c.font = `600 ${size}px "IBM Plex Sans"`;
     while (c.measureText(pages[page].title).width > W - 80 && size > 28) { size -= 2; c.font = `600 ${size}px "IBM Plex Sans"`; }
     c.fillText(pages[page].title, 40, 132);
-    c.fillStyle = 'rgba(243,243,239,0.82)';
-    c.font = '400 25px "IBM Plex Sans"';
-    wrapText(c, pages[page].body, 40, 186, W - 80, 35, 6);
+    c.fillStyle = 'rgba(243,243,239,0.9)';
+    c.font = '400 26px "IBM Plex Sans"';
+    wrapText(c, pages[page].body, 40, 186, W - 80, 36, 6);
     c.fillStyle = 'rgba(243,243,239,0.5)';
     c.font = '400 19px "IBM Plex Mono"';
     c.fillText('Antippen zum Blättern', 40, H - 34);
