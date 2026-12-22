@@ -2,7 +2,11 @@
 
 ## 22. Dezember 2026 · (23) Neue Modelle, echte Projekte in den Räumen, ruhigeres Licht, Raum 12 entfernt
 
-- **Stand:** Branch `claude/project-thread-byow68`, **nicht gemergt, nicht deployt**.
+- **Stand:** Branch `claude/project-thread-byow68` (PR 10), noch nicht gemergt. **Live seit dem 22. Dezember 2026, 19:02 Uhr**,
+  freigegeben von Momik.
+- **Deployment:** `https://nexus-b44j5e819-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`, gebaut aus
+  Commit `50e6dba` des früheren Repos. Dieser Branch ergänzt nur Lizenzdateien. Zurück geht es auf `nexus-ovbfjn38c-momik.vercel.app`.
+- **Ohne Freigabelauf deployt:** `npm run deploy:prod` wurde mit Momiks Ja übersprungen, der Lauf auf einer Grafikkarte fehlt.
 - **Raum 12 entfernt:** WILDKAMM ist eingestellt. Die Ausstellung endet nach Raum 11, die Halle ist wieder eine Raumbreite
   kürzer, der Spiellink kommt nicht mehr vor. `games/wildkamm` und die Website des Spiels sind nicht berührt.
 - **Neue Modelle:** Mikroskop und Glasglocke (01), Platine mit Kupferkühler (02), Roboter mit Ladestationen (03),
@@ -42,7 +46,7 @@ Shaderprogramme unverändert 68. Zusätzlicher Download: eine Datei von 1,4 MB.
 
 - `npm run build`: Typen, Unit-Tests, Ladebudget (3D-Engine 242,1 von 262 KB gzip, Startseite 7,0 von 7,5 KB).
 - Browser-Tests in der Cloud (Chromium samt Handy- und Ultrabreit-Format, Software-Grafik): 71 von 72 grün, ganze Führung
-  grün. Rot: `befund.spec.ts` «langer Text» (257 und 267 ms, Grenze 200 ms). Der Stand davor ist unter gleichen Bedingungen
+  grün. Rot: `befund.spec.ts` «langer Text» (264 ms, Grenze 200 ms). Der Stand davor ist unter gleichen Bedingungen
   ebenso rot (244 und 282 ms).
 - Neuer Test: Fehlt die Modelldatei, stehen alle elf Räume mit einfachen Formen da und bleiben bedienbar.
 
