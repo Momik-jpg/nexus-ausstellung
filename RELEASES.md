@@ -1,8 +1,18 @@
 # Veröffentlichungen
 
-## 22. Dezember 2026 · (26) Volle Schärfe, geschlossene Türöffnungen, Kerze im Schattentheater
+## 22. Dezember 2026 · (27) Blinkende Pflanzen
 
 - **Stand:** Branch `claude/project-thread-byow68`, **noch nicht deployt**.
+- Ursache: Bei Kantenglättung liegt die Pixelmitte am Rand schmaler Dreiecke ausserhalb. Farbton und vorberechnetes Licht
+  wurden dort über ihren Wertebereich hinaus hochgerechnet und quadriert; einzelne Pixel an Blatträndern wurden weiss,
+  gelb oder rot und wechselten bei jeder Bewegung. Beide Werte werden jetzt innerhalb des Dreiecks abgelesen (`centroid`).
+- Gemessen am Trog vor Raum 03 auf Ultra (960 × 540, 9 Bilder, 1,2 cm Schritt): Pixel, die für ein Bild um mehr als 25 Stufen
+  springen, 13,4 → 4,1 Promille (ohne Pflanzen: 4,3); mehr als 60 Stufen: 2,0 → 0,2. Gilt auch für Pflanzen und Möbel in
+  den Räumen.
+
+## 22. Dezember 2026 · (26) Volle Schärfe, geschlossene Türöffnungen, Kerze im Schattentheater
+
+- **Stand:** main `357edb4` (PR 12), live seit 22.12.2026, 22:19 Uhr (`nexus-6zj2jy4gk-momik`). Rückweg: `nexus-cy2nft5sf-momik`.
 
 ### Unscharfes Bild auf Ultra (gemeldet mit Bildschirmfoto)
 
