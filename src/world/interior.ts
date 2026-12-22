@@ -97,15 +97,18 @@ function base(stoff: Stoff, mats: Materials): THREE.MeshStandardMaterial {
  */
 function lit(m: THREE.MeshStandardMaterial, max: number, level: { value: number }, wall?: THREE.Texture): THREE.MeshStandardMaterial {
   const relief = !!m.userData.relief;
+  // `centroid`: Bei Kantenglättung liegt die Pixelmitte am Rand schmaler Dreiecke ausserhalb. Dort wurden Farbton und Licht
+  // über ihren Wertebereich hinaus hochgerechnet und dann quadriert: Blattränder blitzten bei jeder Bewegung weiss auf.
+  const own = `centroid varying vec3 vTon; ${wall ? 'varying vec2 vLicht;' : 'centroid varying vec4 vLicht;'}`;
   m.onBeforeCompile = (s) => {
     s.uniforms.uBake = level;
     s.uniforms.uMax = { value: max };
     if (wall) s.uniforms.uLight = { value: wall };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec3 ton; varying vec3 vTon; ${wall ? 'attribute vec2 lichtUv; varying vec2 vLicht;' : 'attribute vec4 licht; varying vec4 vLicht;'}`)
+      .replace('#include <common>', `#include <common>\nattribute vec3 ton; ${wall ? 'attribute vec2 lichtUv;' : 'attribute vec4 licht;'} ${own}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvTon = ton; vLicht = ${wall ? 'lichtUv' : 'licht'};`);
     let f = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uBake, uMax; varying vec3 vTon; ${wall ? 'uniform sampler2D uLight; varying vec2 vLicht;' : 'varying vec4 vLicht;'}`)
+      .replace('#include <common>', `#include <common>\nuniform float uBake, uMax; ${wall ? 'uniform sampler2D uLight;' : ''} ${own}`)
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTon * vTon;')
       .replace('#include <lights_fragment_maps>', `
         vec4 bake = ${wall ? 'vec4(texture2D(uLight, vLicht).rgb, texture2D(uLight, vLicht + vec2(0.0, 0.5)).g)' : 'vLicht'};
