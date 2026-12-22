@@ -30,7 +30,7 @@ export function halle() {
   for (const s of [-1, 1]) M.strahlerkopf(r, [s * 1.7, 8.8, z1 + 6], [s * 2.2, 3.8, z1], '#ffe6c8', 70, 0.42);
   // Rahmen des Oberlichts mit Sprossen
   for (const s of [-1, 1]) r.teil('matt', M.SCHWARZ, quader(0.07, 0.16, L, 0.008), s * 0.485, H - 0.07, m);
-  // Läufer in der Mitte mit Bordüre; er führt an den Bodenmarken vorbei
+  // Läufer in der Mitte mit Bordüre; er endet bei x = ±0,95, die Bodenmarken beginnen bei ±1,1
   const l0 = z0 - 1.6, l1 = z1 + 3, ll = l0 - l1, lm = (l0 + l1) / 2;
   r.teil('teppich', '#8a7a68', quader(1.9, 0.014, ll, 0.004), 0, 0.008, lm);
   for (const s of [-1, 1]) { r.teil('stoff', '#3d4a45', quader(0.1, 0.004, ll - 0.2, 0), s * 0.83, 0.0165, lm); r.teil('stoff', '#c79a5e', quader(0.018, 0.004, ll - 0.2, 0), s * 0.75, 0.0165, lm); }

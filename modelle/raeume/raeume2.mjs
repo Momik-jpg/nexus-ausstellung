@@ -137,7 +137,7 @@ export function cvp() {
     // Schleifstein
     r.bei(-2.5, 0, 0.6, 0, () => { for (const s of [-1, 1]) r.teil('holz', '#7b5434', quader(0.08, 0.72, 0.5), s * 0.2, 0.36, 0); r.teil('matt', '#8b877f', zylinder(0.36, 0.2, 26), 0, 0.72, 0, [0, 0, Math.PI / 2]); r.teil('metall', '#55585b', zylinder(0.03, 0.56, 10), 0, 0.72, 0, [0, 0, Math.PI / 2]); });
   });
-  for (const [x, y, q, k] of [[-3.2, 4.7, -3.6, 2.2], [3.2, 4.7, -3.6, 2.2], [-4.2, 4.3, -8.4, 2.6], [4.3, 5.75, -8.4, 1.1]]) laterne(r, x, y, q, k);
+  for (const [x, y, q, k] of [[-3.2, 4.7, -3.6, 2.2], [3.2, 4.7, -3.6, 2.2], [-4.3, 5.75, -8.4, 1.1], [4.3, 5.75, -8.4, 1.1]]) laterne(r, x, y, q, k);
   M.schiene(r, -7.2, -4.9, 4.9, [{ x: -4, ziel: [-4, 3, -11] }, { x: 0, ziel: [0.2, 4.3, -11] }, { x: 3.4, ziel: [3.6, 4.3, -11] }].map((k) => ({ ...k, ton: '#ffd2a0', staerke: 54, winkel: 0.44 })), 6.6);
   M.schiene(r, -3.4, -4.9, 4.9, [{ x: -2.2, ziel: [-6, 3, -5.6] }, { x: 2.2, ziel: [6, 3, -5.6] }].map((k) => ({ ...k, ton: '#ffd2a0', staerke: 52, winkel: 0.56 })), 6.6);
   r.pflanze('farn', -5.2, -1.9, 0.8, 'fass', '#8a6038').pflanze('monstera', 5.2, -10.0, 1.2, 'fass', '#8a6038');

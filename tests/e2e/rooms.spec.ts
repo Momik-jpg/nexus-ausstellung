@@ -28,6 +28,20 @@ for (const [id, name] of ROOMS) {
   });
 }
 
+test('Umbra: Kerze wählen und nach erneutem Betreten noch gewählt', async ({ page }) => {
+  const problems = watch(page);
+  await enter(page, 'umbra');
+  const candle = page.getByRole('radio', { name: 'Kerze' });
+  await expect(candle).toHaveAttribute('aria-checked', 'false');
+  await candle.click();
+  await expect(candle).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#ui')).not.toHaveClass(/in-room/);
+  await page.locator('.rail button', { hasText: 'R11' }).click();
+  await expect(page.getByRole('radio', { name: 'Kerze' })).toHaveAttribute('aria-checked', 'true');
+  expectClean(problems);
+});
+
 test('Navigation: Halle, Raum über die Leiste, Nachbarraum, Browser-Zurück und -Vor', async ({ page }) => {
   const problems = watch(page);
   await enter(page);

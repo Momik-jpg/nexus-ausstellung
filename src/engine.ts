@@ -43,11 +43,10 @@ const FACTORIES: Record<string, (p: typeof PROJECTS[number], env: ExhibitEnv) =>
   countdown: createCountdown, classroom: createClassroom, ml: createML, cvp: createCVP, befund: createBefund, umbra: createUmbra
 };
 
-/** Räume näher als das werden vorbereitet, weiter weg ausgeblendet */
+/** Räume näher als das werden vorbereitet */
 const BUILD_RADIUS = 42;
 /** Führung: So lange bleibt die Kamera nach der Ankunft in einem Raum stehen */
 const GUIDE_DWELL_MS = 12000;
-const VISIBLE_RADIUS = 52;
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
@@ -177,7 +176,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   scene.add(stagePoint, stageSpot, stageSpot.target);
   const stageOwner = new Map<THREE.Light, THREE.Object3D>();
   const env: ExhibitEnv = {
-    renderer, camera, mats, settings: () => settings, toast: (m) => ui.toast(m), resetView: () => resetRoomView(),
+    renderer, camera, mats, settings: () => settings,
+    reducedMotion: () => director.reducedMotion, toast: (m) => ui.toast(m), resetView: () => resetRoomView(),
     prepare: (object) => { queueTextures(object); aoDirty = true; return precompile(object, scene).then(() => undefined, () => undefined); },
     stage: { point: stagePoint, spot: stageSpot, claim: (light, owner) => { stageOwner.set(light, owner); } }
   };
@@ -801,17 +801,20 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     hall.bays.forEach((b, i) => {
       const d = b.worldFocus.distanceTo(camera.position);
       if (!b.exhibit && d < BUILD_RADIUS && !builtThisFrame) { ensureRoom(i); builtThisFrame = true; }
-      b.group.visible = d < VISIBLE_RADIUS && !building.has(i) && (!inRoom || Math.abs(b.z - activeZ) <= 7);
+      // Vom Gang aus bleibt jede Öffnung geschlossen: Räume ab 52 m und Räume im Aufbau waren früher ganz ausgeblendet,
+      // und durch die leere Öffnung schien der Himmel als fast weisse Fläche.
+      b.group.visible = !inRoom || Math.abs(b.z - activeZ) <= 7;
       // Auf schwachen Stufen nur nahe Exponate zeichnen; ferne Räume zeigen ihre Hülle
       // Exponat und Ausstattung ferner Räume ausblenden: Vom Gang aus sieht man durch die Türöffnung nur die nahen.
       // (Gemessen in der Halle auf Hoch: 480 von 649 sichtbaren Bauteilen gehörten zu fünf Räumen.)
-      const near = i === activeIndex || d < settings.exhibitRadius;
+      const near = !building.has(i) && (i === activeIndex || d < settings.exhibitRadius);
       if (b.exhibit) b.exhibit.root.visible = near;
       if (b.details) b.details.group.visible = near;
       // Schleier in der Türöffnung: deckt ganz, bevor der Inhalt verschwindet, und ist im eigenen Raum aus
-      const veil = i === activeIndex ? 0 : veilOpacity(d, settings.exhibitRadius);
+      const veil = i === activeIndex ? 0 : near ? veilOpacity(d, settings.exhibitRadius) : 1;
       b.veil.visible = veil > 0.01;
       b.veil.material.opacity = veil;
+      for (const o of b.shell) o.visible = veil < 1;
       const isActive = i === activeIndex && director.mode === 'room';
       if (b.exhibit && (d < 30 || isActive)) b.exhibit.update(dt, t, isActive);
       if (b.details && (d < 34 || isActive)) b.details.update(dt);

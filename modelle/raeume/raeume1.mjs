@@ -193,7 +193,7 @@ export function agentdock() {
 /** 04 Spielhalle: Leuchtlinien, Planetenmobile, Flipper, Gewinnregal */
 export function orbit() {
   const r = new Raum('orbit'), z = zufall(41);
-  r.huelle = { wand: [{ bis: 1.15, stoff: 'stoff', ton: '#38306a' }, { bis: H, stoff: 'putz', ton: '#2c3257' }], decke: { stoff: 'putz', ton: '#1d2140' }, boden: { stoff: 'spielteppich', ton: '#c4cce0' }, ziffer: '#cfe0ff', lage: [-0.75, 0.15, 0.72] };
+  r.huelle = { wand: [{ bis: 1.15, stoff: 'stoff', ton: '#38306a' }, { bis: H, stoff: 'putz', ton: '#2c3257' }], decke: { stoff: 'putz', ton: '#1d2140' }, boden: { stoff: 'spielteppich', ton: '#c4cce0' }, ziffer: '#cfe0ff', lage: [-1.44, 0.15, 0.56] };
   M.abschluesse(r, { sockel: ['matt', '#12142a'], gesims: null });
   M.waende(r, (l) => { r.teil('metall', '#8a93b8', quader(l, 0.05, 0.04), 0, 1.17, 0.02); });
   const roehre = (ton, p, zu = false, q = 0.016) => { r.teil('glimm', ton, rohr(p, q, 7, p.length * 6, zu)); };
@@ -321,7 +321,7 @@ export function countdown() {
     r.teil('stoff', '#c9a86a', quader(0.36, 0.34, 0.12, 0.05), 0.04, 0.74, -0.16, [-0.3, 0, 0.2]);
   });
   r.bei(3.2, 0, -5.15, 0, () => { r.teil('holz', h, drehteil([[0, 0.52], [0.27, 0.52], [0.28, 0.54], [0.27, 0.56], [0, 0.56]], 30)); r.teil('metall', MESSING, drehteil([[0, 0], [0.18, 0], [0.18, 0.012], [0.02, 0.03], [0.02, 0.52], [0, 0.52]], 20)); for (let i = 0; i < 3; i++) r.teil('matt', f[i], quader(0.2, 0.03, 0.14, 0.004), -0.06, 0.578 + i * 0.031, 0.02, [0, 0.3 * i - 0.2, 0]); r.teil('glanz', WEISS, drehteil([[0, 0], [0.03, 0], [0.04, 0.07], [0.034, 0.07], [0.026, 0.01]], 16), 0.14, 0.56, 0.08); });
-  r.bei(5.3, 0, -3.5, 0, () => { r.teil('metall', MESSING, drehteil([[0, 0], [0.16, 0], [0.16, 0.02], [0.014, 0.04], [0.014, 1.5], [0, 1.5]], 20)); r.teil('stoff', '#e8d7b4', drehteil([[0.25, 0], [0.16, 0.3]], 28), 0, 1.42, 0); r.teil('glimm', '#ffdca6', drehteil([[0, 0], [0.235, 0]], 24), 0, 1.44, 0, [Math.PI, 0, 0]); r.strahler([0, 1.4, 0], [0, 0, 0], '#ffd49a', 12, 1.1, 0.7); r.strahler([0, 1.75, 0], [0, 7, 0], '#ffd49a', 7, 0.7, 0.9); });
+  r.bei(5.3, 0, -3.5, 0, () => { r.teil('metall', MESSING, drehteil([[0, 0], [0.16, 0], [0.16, 0.02], [0.014, 0.04], [0.014, 1.5], [0, 1.5]], 20)); r.teil('stoff', '#e8d7b4', drehteil([[0.25, 0], [0.16, 0.3]], 28), 0, 1.42, 0); r.teil('glimm', '#ffdca6', drehteil([[0, 0], [0.235, 0]], 24), 0, 1.44, 0); r.strahler([0, 1.4, 0], [0, 0, 0], '#ffd49a', 12, 1.1, 0.7); r.strahler([0, 1.75, 0], [0, 7, 0], '#ffd49a', 7, 0.7, 0.9); });
   // Lesepult mit Globus links vorn
   r.bei(-5.35, 0, -1.95, Math.PI / 2, () => { M.tisch(r, 1.3, 0.78, 0.6, ['holz', h], ['holz', d]); r.teil('metall', MESSING, drehteil([[0, 0], [0.12, 0], [0.11, 0.02], [0.012, 0.04], [0.012, 0.1], [0, 0.1]], 20), 0.3, 0.78, 0); r.teil('glanz', '#54748a', kugel(0.17, 24), 0.3, 1.07, 0); r.teil('metall', MESSING, ring(0.19, 0.008, 36, 6, 3.6), 0.3, 1.07, 0, [0, 0, -1.4]); for (const s of [-1, 1]) r.teil('matt', '#efe6d0', quader(0.2, 0.012, 0.28, 0.004), -0.26 + s * 0.1, 0.8, 0.02, [0, 0, s * 0.08]); r.teil('matt', f[0], quader(0.43, 0.008, 0.3, 0.002), -0.26, 0.785, 0.02); });
   // Kassettendecke und Kugelleuchten

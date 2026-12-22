@@ -252,8 +252,9 @@ function partsOf(d: InteriorData, mats: Materials, level: { value: number }, glo
     const u8 = (at: number, itemSize: number) => new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Uint8Array(data, at, t.n * 4), 4), itemSize, 0, true);
     g.setAttribute('position', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Uint16Array(data, t.pos, t.n * 4), 4), 3, 0, true));
     const light = t.o !== 'glimm' && t.o !== 'glas';
+    // Auch Leuchtendes braucht Normalen: Ohne sie hielt die Umgebungsverdeckung jede Lampe für ganz verdeckt und zeichnete sie grau
+    g.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Int8Array(data, t.nor, t.n * 4), 4), 3, 0, true));
     if (light) {
-      g.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Int8Array(data, t.nor, t.n * 4), 4), 3, 0, true));
       g.setAttribute('ton', u8(t.ton, 3));
       g.setAttribute('licht', u8(t.licht, 4));
     } else {
@@ -267,7 +268,6 @@ function partsOf(d: InteriorData, mats: Materials, level: { value: number }, glo
     if (t.o === 'glimm') { const b = new THREE.MeshBasicMaterial({ vertexColors: true }); glow.push(b); mat = b; }
     else if (t.o === 'glas') mat = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.16, roughness: 0.08, depthWrite: false });
     else mat = lit(base(t.o, mats), head.max, level);
-    if (t.o === 'glas') g.computeVertexNormals();
     // Die Lagen sind auf den Hüllwürfel gerundet: zurück auf Meter, bei Standorten je Instanz
     const local = new THREE.Matrix4().makeScale(t.s, t.s, t.s).setPosition(t.lo[0], t.lo[1], t.lo[2]);
     const m = at ? new THREE.InstancedMesh(g, mat, at.length) : new THREE.Mesh(g, mat);
