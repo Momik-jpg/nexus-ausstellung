@@ -18,7 +18,7 @@ export function freeSpots(ex: { root: THREE.Object3D }): (x: number, z: number, 
       if (bb.max.y - bb.min.y < 0.06 || bb.min.y > 1.7) return;
       boxes.push(bb);
     };
-    // Instanzierte Bauteile (z. B. die Pulte im Signal Field) stehen an vielen Stellen: jede Instanz einzeln prüfen
+    // Instanzierte Bauteile (z. B. die Pulte in Raum 07) stehen an vielen Stellen: jede Instanz einzeln prüfen
     const im = o as THREE.InstancedMesh;
     if (im.isInstancedMesh) { const mat = new THREE.Matrix4(); for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, mat); add(mat); } }
     else add(null);

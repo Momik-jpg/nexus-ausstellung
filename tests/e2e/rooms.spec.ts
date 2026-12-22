@@ -1,4 +1,4 @@
-// Die zwölf Räume: Direktlink, Panel, Adresse, Rückweg, Raumwechsel. Braucht WebGL 2.
+// Die elf Räume: Direktlink, Panel, Adresse, Rückweg, Raumwechsel. Braucht WebGL 2.
 import { expect, test } from '@playwright/test';
 import { enter, expectClean, hasWebGL2, panelButton, prefer3D, ROOMS, watch } from './helpers';
 

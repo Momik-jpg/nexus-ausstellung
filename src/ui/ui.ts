@@ -113,7 +113,7 @@ export class UI {
     const liteBtn = el('button', 'btn btn-ghost btn-large', 'Projekte als Liste ansehen');
     liteBtn.type = 'button';
     liteBtn.addEventListener('click', () => h.lite());
-    this.guideBtn = el('button', 'btn btn-ghost btn-large', 'Führung, rund 3 Minuten');
+    this.guideBtn = el('button', 'btn btn-ghost btn-large', 'Führung, rund 2½ Minuten');
     this.guideBtn.type = 'button';
     this.guideBtn.disabled = true;
     this.guideBtn.title = 'Die Kamera geht von selbst durch alle Räume. Jede Eingabe übergibt dir die Steuerung.';
@@ -253,7 +253,7 @@ export class UI {
       'Rust und WebAssembly sind in dieser Version noch nicht enthalten. Der Ferrum-Benchmark läuft in JavaScript in einem Web Worker.',
       'GitHub-Daten kommen live aus der öffentlichen API, ohne Anmeldung: höchstens 60 Anfragen pro Stunde, 10 Minuten zwischengespeichert. Ein Repository ist nur für UMR hinterlegt.',
       'Die Lichtschächte sind eine Shader-Näherung, kein echtes volumetrisches Raymarching. Die Bodenspiegelung (nur Stufe Ultra) ist ein planarer Spiegel unter dem halbtransparenten Holzboden.',
-      'Agenten, Server-Hardware und Arbeitsdauern sind simuliert. Countdown, Versionstresor, ML-Training, Benchmark und Minispiel rechnen echt, aber nur lokal im Browser.',
+      'Agenten, Server-Hardware und Arbeitsdauern sind simuliert. Countdown, Versionstresor, ML-Training, Benchmark und Orbit Defender rechnen echt, aber nur lokal im Browser.',
       'Putz, Holzboden, Eichenlamellen und Schiefer sind fotogescannte Texturen von Poly Haven (CC0) als WebP, nicht als KTX2. Die Pflanzen sind gescannte 3D-Modelle von Poly Haven (CC0). Teppiche, Halle und Exponate entstehen im Code. Farben und Stimmung der Räume sind Gestaltung für NEXUS.',
       'Ausnahme ist UMR: Geometrie (V07), Textur (V06) und Animationen (V08) werden als Projektdateien aus einem UMR-Arbeitsstand geladen. Sie können vom aktuellen Stand der Mod abweichen.'
     ];

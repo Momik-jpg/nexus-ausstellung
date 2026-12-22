@@ -1,0 +1,5 @@
+# Ausstattung aller Räume: Sitzbank (Länge entlang y, 1.7 m) und Pflanzkübel (Länge entlang x, 1 m, wird gestreckt).
+_latte = box(0.062, 1.7, 0.034, z0=0.42) | bevel(all, 0.007, segs=2)
+bank_latte = eiche(_latte | move(-0.18, 0, 0) | array(5, (0.09, 0, 0)))
+_buegel = tube([(-0.20, 0, 0.40), (-0.185, 0, 0.03), (-0.165, 0, 0.016), (0.165, 0, 0.016), (0.185, 0, 0.03), (0.20, 0, 0.40)], r=0.016)
+bank_gestell = schwarz(_buegel | add(box(0.44, 0.04, 0.02, at=(0, 0, 0.41))) | move(0, -0.62, 0) | mirror(y) | add(box(0.035, 1.24, 0.02, at=(0, 0, 0.405))))

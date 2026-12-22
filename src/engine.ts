@@ -19,6 +19,8 @@ import { Ambience } from './core/audio';
 import { createMaterials } from './world/materials';
 import { buildHall, setDustPixelRatio, type Bay } from './world/hall';
 import { preloadPlants } from './world/greenery';
+import { preloadModels } from './world/models';
+import { preloadGear } from './world/gear';
 import { veilOpacity } from './world/placement';
 import { FinalShader } from './shaders/atmosphere';
 import type { UI } from './ui/ui';
@@ -34,11 +36,10 @@ import { createML } from './exhibits/ml';
 import { createCVP } from './exhibits/cvp';
 import { createBefund } from './exhibits/befund';
 import { createUmbra } from './exhibits/umbra';
-import { createWildkamm } from './exhibits/wildkamm';
 
 const FACTORIES: Record<string, (p: typeof PROJECTS[number], env: ExhibitEnv) => Exhibit> = {
   umr: createUMR, ferrum: createFerrum, agentdock: createAgentDock, orbit: createOrbit, server: createServer,
-  countdown: createCountdown, classroom: createClassroom, ml: createML, cvp: createCVP, befund: createBefund, umbra: createUmbra, wildkamm: createWildkamm
+  countdown: createCountdown, classroom: createClassroom, ml: createML, cvp: createCVP, befund: createBefund, umbra: createUmbra
 };
 
 /** Räume näher als das werden vorbereitet, weiter weg ausgeblendet */
@@ -154,9 +155,10 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
   // Pflanzenmodelle vor dem Bau laden. Kamen sie erst später an, entstanden ihre beiden Shader mitten im Gehen, und
   // der Grafikprozess stand dafür je rund 1,4 s (im Browser-Trace als ein einzelner langer WebGL-Befehl sichtbar).
-  // Höchstens 6 s warten: Bei schlechter Verbindung wachsen die Pflanzen wie bisher nach.
-  ui.setLoading('Pflanzen werden geladen');
-  await Promise.race([preloadPlants(), new Promise<void>((r) => window.setTimeout(r, 6000))]);
+  // Höchstens 6 s warten: Bei schlechter Verbindung wachsen die Pflanzen wie bisher nach, und Räume, die vor den
+  // Modellen der Exponate gebaut werden, zeigen deren einfache Formen (siehe world/models.ts).
+  ui.setLoading('Modelle werden geladen');
+  await Promise.race([Promise.all([preloadPlants(), preloadModels(), preloadGear()]), new Promise<void>((r) => window.setTimeout(r, 6000))]);
 
   ui.setLoading('Halle wird gebaut');
   await nextFrame();

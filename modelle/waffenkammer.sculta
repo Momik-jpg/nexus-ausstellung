@@ -1,0 +1,27 @@
+# Armory: Amboss auf Holzblock, Schild mit gekreuzten Schwertern, Waffenständer. Vorne = -y. Eigene, freie Formen.
+_ap = [(-0.17, 0), (0.17, 0), (0.17, 0.05), (0.09, 0.11), (0.075, 0.17), (0.13, 0.25), (0.13, 0.36), (-0.13, 0.36), (-0.13, 0.25), (-0.075, 0.17), (-0.09, 0.11), (-0.17, 0.05)]
+_horn = revolve([(0, 0), (0.028, 0.02), (0.062, 0.14), (0.082, 0.26), (0.088, 0.34), (0, 0.34)], segs=28) | rot(0, 90, 0) | move(-0.62, 0, 0.272)
+amboss_eisen = schwarz(extrude2d(_ap, -0.30, 0.30) | rot(90, 0, 0) | rot(0, 0, 90) | cut(box(0.036, 0.036, 0.2, at=(0.22, 0, 0.34))) | add(_horn) | move(0, 0, 0.52))
+amboss_bahn = stahl(box(0.56, 0.235, 0.014, z0=0.876, at=(0.01, 0, 0)) | cut(box(0.036, 0.036, 0.2, at=(0.22, 0, 0.88))))
+amboss_klotz = nuss(cyl(0.34, 0.52, segs=28, z0=0) | bevel(top_rim, 0.02, segs=2))
+amboss_reif = schwarz(pipe(0.352, 0.336, 0.05, segs=56, at=(0, 0, 0.42)) | add(pipe(0.352, 0.336, 0.05, segs=56, at=(0, 0, 0.09))))
+hammer_stiel = eiche(cyl(0.016, 0.40, segs=14, axis=y) | rot(0, 0, 32) | move(0.05, -0.13, 0.912))
+hammer_kopf = stahl(box(0.17, 0.062, 0.062) | bevel(all, 0.012) | rot(0, 0, 32) | move(0.14, 0.01, 0.922))
+# Rundschild, Mitte im Ursprung, Radius 0.55
+schild_holz = nuss(revolve([(0, 0.03), (0.25, 0.022), (0.50, -0.012), (0.50, -0.034), (0, -0.034)], segs=64) | rot(90, 0, 0))
+schild_rand = stahl(torus(0.505, 0.026, segs=72, rings=10) | rot(90, 0, 0) | add(sphere(0.018, segs=12, rings=8) | move(0, -0.03, 0.505) | radial(16, axis=y)))
+schild_buckel = messing(sphere(0.13, segs=36, rings=20) | scale(1, 0.62, 1) | move(0, -0.03, 0) | add(torus(0.138, 0.014, segs=48, rings=8) | rot(90, 0, 0) | move(0, -0.034, 0)))
+_strebe = box(0.05, 0.012, 0.36) | bevel(all, 0.004) | rot(3.5, 0, 0) | move(0, -0.028, 0.31)
+schild_strebe = messing(_strebe | radial(6, axis=y))
+# Schwert: Spitze nach oben, Parierstange im Ursprung
+schwert_klinge = stahl(loft([(0.0, [(-0.042, 0), (0, -0.009), (0.042, 0), (0, 0.009)]), (0.75, [(-0.032, 0), (0, -0.008), (0.032, 0), (0, 0.008)]), (0.92, [(-0.002, 0), (0, -0.002), (0.002, 0), (0, 0.002)])]))
+schwert_griff = nuss(cyl(0.017, 0.17, segs=16, z0=-0.19) | add(torus(0.017, 0.004, segs=16, rings=6), at=[(0, 0, -0.17 + i * 0.022) for i in range(7)]))
+schwert_beschlag = messing(box(0.26, 0.034, 0.032) | bevel(all, 0.009, segs=2) | add(sphere(0.031, segs=20, rings=12, at=(0, 0, -0.21))))
+# Hellebarden-Ständer: 1.8 m breit
+staender_holm = nuss(box(1.7, 0.10, 0.07, z0=0.95) | bevel(all, 0.01) | add(box(1.7, 0.24, 0.07, z0=0.03) | bevel(all, 0.01)) | add(box(0.08, 0.10, 1.05, z0=0.03, at=(-0.78, 0, 0))) | add(box(0.08, 0.10, 1.05, z0=0.03, at=(0.78, 0, 0))))
+staender_schaft = eiche(cyl(0.018, 2.05, segs=14, z0=0.08) | move(-0.5, -0.07, 0) | array(4, (0.333, 0, 0)))
+_axt = extrude2d([(0.0, -0.09), (0.10, -0.075), (0.22, -0.19), (0.275, 0.0), (0.22, 0.19), (0.10, 0.075), (0.0, 0.09)], -0.008, 0.008) | rot(90, 0, 0)
+_dorn = cone(0.026, 0.001, 0.26, segs=16) | move(0, 0, 0.20)
+staender_klinge = stahl(_axt | add(_dorn) | add(cone(0.024, 0.001, 0.16, segs=14) | rot(0, -90, 0) | move(-0.08, 0, 0)) | add(cyl(0.028, 0.2, segs=16)) | move(-0.5, -0.07, 1.98) | array(2, (0.666, 0, 0)))
+staender_speer = stahl(loft([(0.0, [(-0.02, 0), (0, -0.02), (0.02, 0), (0, 0.02)]), (0.10, [(-0.055, 0), (0, -0.012), (0.055, 0), (0, 0.012)]), (0.34, [(-0.002, 0), (0, -0.002), (0.002, 0), (0, 0.002)])]) | move(-0.167, -0.07, 2.12) | array(2, (0.666, 0, 0)))
+staender_band = messing(cyl(0.024, 0.05, segs=16) | move(-0.5, -0.07, 1.80) | array(4, (0.333, 0, 0)))

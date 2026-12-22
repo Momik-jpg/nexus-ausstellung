@@ -3,6 +3,7 @@ import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, contactShadow, damp, emissive, light, mesh, box, glowPlane } from './kit';
 import { button, el, group, list, note, row } from '../ui/controls';
+import { place } from '../world/models';
 import { readString, write } from '../core/storage';
 import { checkVersions, diffLines, diffSummary, fitsExport, LIMITS, serializeExport, utf8Bytes, verifyHashes, type Checked, type Version } from './befund-store';
 import { DB_NAME, LEGACY_BACKUP_KEY, LEGACY_KEY, migrateLegacy, openDb, type BefundDb, type Change, type ReadResult, type StoredVersion } from './befund-db';
@@ -55,19 +56,29 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     root.add(g);
     plates.push({ mesh: g, out: 0 });
   }
+  // Auflagen für die gesicherten Platten, links und rechts im Gestell
+  const rests = new THREE.InstancedMesh(box(0.025, 0.014, 1.36), mats.blackMetal, MAX * 2);
+  for (let i = 0; i < MAX * 2; i++) rests.setMatrixAt(i, new THREE.Matrix4().makeTranslation(RX + (i % 2 ? 1 : -1) * 0.955, 0.322 + Math.floor(i / 2) * 0.2, RZ));
+  rests.castShadow = true;
+  root.add(rests);
+  // Tresortür an der Rückwand; ihr Handrad dreht sich mit jeder gesicherten Version ein Stück weiter
+  const VX = 3.1, VY = 1.95;
+  const vault = place(root, 'tresor/rahmen', mats, {}, VX, VY, -10.9, 0, 1.12);
+  place(root, 'tresor/tuer', mats, {}, VX, VY, -10.9, 0, 1.12);
+  const wheel = place(root, 'tresor/rad', mats, {}, VX, VY, -10.73, 0, 1.12);
   // Archivwand: Schubladenfronten aus dunklem Beton mit Messinggriffen
   {
-    const cols = 8, rows = 5;
+    const cols = vault ? 6 : 8, rows = 5;
     const fronts = new THREE.InstancedMesh(box(0.9, 0.5, 0.08), mats.concreteDark, cols * rows);
     const pulls = new THREE.InstancedMesh(box(0.22, 0.03, 0.04), mats.brass, cols * rows);
     const m4 = new THREE.Matrix4();
     for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
       const i = c * rows + r;
-      const x = -4.2 + c * 0.96 + (c >= 4 ? 0.6 : 0), y = 0.45 + r * 0.56;
-      if (c >= 4 && r >= 3) { m4.makeScale(0, 0, 0); fronts.setMatrixAt(i, m4); pulls.setMatrixAt(i, m4); continue; } // Platz fürs Schild
-      m4.makeTranslation(x, y, -10.0);
+      const x = -4.2 + c * 0.96 + (c >= 4 && !vault ? 0.6 : 0), y = 0.45 + r * 0.56;
+      if (!vault && c >= 4 && r >= 3) { m4.makeScale(0, 0, 0); fronts.setMatrixAt(i, m4); pulls.setMatrixAt(i, m4); continue; } // Platz fürs Schild
+      m4.makeTranslation(x, y, -10.95);
       fronts.setMatrixAt(i, m4);
-      m4.makeTranslation(x, y + 0.12, -9.94);
+      m4.makeTranslation(x, y + 0.12, -10.89);
       pulls.setMatrixAt(i, m4);
     }
     fronts.castShadow = true; fronts.receiveShadow = true;
@@ -78,7 +89,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   // (als additiver Schein an der Wand statt als Flächenlicht: siehe ExhibitEnv.stage)
   // Die helle Oberkante liegt an der Decke, damit kein Rand auf der Wand zu sehen ist
   const wash = glowPlane(11.5, 5.2, 0xe4ecff, 0.14);
-  wash.position.set(0, 5.0, -10.46);
+  wash.position.set(0, 5.0, -10.96);
   root.add(wash);
   // Bodenplatte unter dem Regal: Schatten und eine schmale Lichtfuge
   const shelfShadow = contactShadow(3.4, 2.6, 0.65);
@@ -90,15 +101,16 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
 
   // Messingschild mit Hash der gewählten Version
   const plaque = canvasScreen(1024, 256);
-  const plaqueMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshStandardMaterial({ map: plaque.tex, metalness: 1, roughness: 0.3, color: 0xd9b77a }));
-  plaqueMesh.position.set(2.85, 2.55, -9.95);
+  const plaqueMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshStandardMaterial({ map: plaque.tex, metalness: 0.35, roughness: 0.5 }));
+  plaqueMesh.position.set(vault ? VX : 2.85, vault ? 4.05 : 2.55, -10.95);
   root.add(plaqueMesh);
   const drawPlaque = (v: Version | null) => {
     const g = plaque.ctx;
-    g.fillStyle = '#c8a46a'; g.fillRect(0, 0, 1024, 256);
+    g.fillStyle = '#d9bd84'; g.fillRect(0, 0, 1024, 256);
+    g.strokeStyle = '#7a5c2c'; g.lineWidth = 6; g.strokeRect(14, 14, 996, 228);
     g.fillStyle = '#2a1e0e';
-    g.font = '500 30px "IBM Plex Mono"';
-    g.fillText(v ? `VERSION ${versions.indexOf(v) + 1} · ${new Date(v.at).toLocaleString('de-CH')}` : 'NOCH KEINE VERSION', 40, 80);
+    g.font = `500 ${v ? 34 : 56}px "IBM Plex Mono"`;
+    g.fillText(v ? `VERSION ${versions.indexOf(v) + 1} · ${new Date(v.at).toLocaleString('de-CH')}` : 'NOCH KEINE VERSION', v ? 40 : 200, v ? 80 : 146);
     g.font = '500 28px "IBM Plex Mono"';
     if (v) { g.fillText(`SHA-256 ${v.hash.slice(0, 32)}`, 40, 150); g.fillText(`        ${v.hash.slice(32)}`, 40, 196); }
     plaque.tex.needsUpdate = true;
@@ -472,6 +484,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     view: new THREE.Vector3(2.4, 1.9, -0.3),
     light: light([0.6, 6.9, -3.8], [0, 1.4, -6.6], 0xf1f6ff, 300, 0.62),
     update(dt) {
+      if (wheel) wheel.rotation.z = damp(wheel.rotation.z, -versions.length * 0.9, 1.5, dt);
       plates.forEach((p, i) => {
         const on = versions[i]?.id === selected;
         p.out = damp(p.out, on ? 1 : 0, 5, dt);

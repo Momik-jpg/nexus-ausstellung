@@ -12,7 +12,7 @@ export const SPACE = {
   ceilBay: 7.6,
   portalH: 5.4,
   hallStartZ: 14,
-  hallEndZ: -89,
+  hallEndZ: -82,
   /** Abstand, den die Kamera zu Wänden, Decke und Boden hält */
   margin: 0.4
 } as const;

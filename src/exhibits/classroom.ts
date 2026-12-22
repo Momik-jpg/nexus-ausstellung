@@ -1,179 +1,235 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { hitPlaneY, light, mesh, box } from './kit';
-import { button, note, readouts, row, slider } from '../ui/controls';
+import { box, canvasScreen, hitPlaneY, light, mesh } from './kit';
+import { el, group, list, note, readouts, segmented, slider } from '../ui/controls';
+import { model } from '../world/models';
 
-const MAX_AP = 4;
+// Nachbau von «Classroom Internet Control»: Lehrpersonen schalten das Internet je Schulzimmer, von Hand oder nach
+// Zeitplan, und jede Änderung steht im Audit-Log. Oberfläche und Farben folgen dem Dashboard des Projekts, neu gezeichnet.
 
-/** Eigener Shader: Feldstärke mehrerer Sender als Höhenlinien auf dem Boden */
-function fieldMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uAP: { value: Array.from({ length: MAX_AP }, () => new THREE.Vector3(0, 0, 0)) },
-      uCount: { value: 1 },
-      uPower: { value: 1 },
-      uTime: { value: 0 }
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vPos;
-      void main() {
-        vPos = position.xy;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uAP[${MAX_AP}];
-      uniform int uCount;
-      uniform float uPower;
-      uniform float uTime;
-      varying vec2 vPos;
-      void main() {
-        // Plane liegt gedreht: lokale (x, y) = Raum (x, -z)
-        vec2 p = vec2(vPos.x, -vPos.y - 5.6);
-        float f = 0.0;
-        for (int i = 0; i < ${MAX_AP}; i++) {
-          if (i >= uCount) break;
-          vec2 d = p - uAP[i].xz;
-          float r2 = dot(d, d);
-          f += uPower / (1.0 + r2 * 0.18);
-        }
-        float lvl = log2(max(f, 1e-3)) * 4.0;
-        float contour = 1.0 - smoothstep(0.0, 0.08, abs(fract(lvl - uTime * 0.3) - 0.5) * 2.0 - 0.9);
-        float good = smoothstep(0.35, 0.6, f);
-        vec3 weak = vec3(0.55, 0.35, 0.15);
-        vec3 strong = vec3(0.55, 0.85, 1.0);
-        // Die Fläche liegt additiv auf hellem Holz: Die Füllung bleibt schwach, sonst überstrahlt die Raummitte zu Weiss.
-        // Die Höhenlinien tragen die Aussage.
-        vec3 col = mix(weak, strong, good) * (0.02 + 0.09 * clamp(f, 0.0, 1.5)) + contour * mix(weak, strong, good) * 0.55;
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false
-  });
-}
+const GREEN = '#0f7d6c', RED = '#b63a2b';
+interface Zone { name: string; info: string; use: string; online: boolean; source: string; from: number; to: number; x: number }
+const clockText = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
 export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
   const { mats } = env;
   const root = new THREE.Group();
-  const field = fieldMaterial();
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 10), field);
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(0, 0.012, -5.6);
-  root.add(floor);
 
-  // Pulte und Laptops
+  // Beispieldaten: drei Zimmer mit je einer Sperrzeit
+  const zones: Zone[] = [
+    { name: 'Zimmer A1', info: 'VLAN 110', use: 'Informatikraum', online: true, source: 'Initialisierung', from: 8 * 60, to: 9 * 60 + 30, x: -3.85 },
+    { name: 'Zimmer A2', info: 'VLAN 111', use: 'Mathematik', online: true, source: 'Initialisierung', from: 10 * 60, to: 11 * 60 + 30, x: 0 },
+    { name: 'Zimmer A3', info: 'VLAN 112', use: 'Sprachen', online: true, source: 'Initialisierung', from: 13 * 60 + 30, to: 15 * 60, x: 3.85 }
+  ];
+  const audit: { at: number; zone: string; online: boolean; source: string }[] = [];
+  let time = 7 * 60 + 30;
+
+  // ---------- Wandbildschirm mit dem Dashboard ----------
+  const SW = 1600, SH = 860, sw = 6.2, sh = sw * SH / SW;
+  const screen = canvasScreen(SW, SH);
+  const frame = mesh(box(sw + 0.16, sh + 0.16, 0.1), mats.blackMetal);
+  frame.position.set(1.3, 4.3, -10.9);
+  // Ändert sich selten und trägt kleine Schrift: hier lohnen sich Mipmaps
+  screen.tex.generateMipmaps = true;
+  screen.tex.minFilter = THREE.LinearMipmapLinearFilter;
+  screen.tex.anisotropy = 8;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), new THREE.MeshBasicMaterial({ map: screen.tex, color: new THREE.Color(0.62, 0.62, 0.62) }));
+  face.position.set(1.3, 4.3, -10.84);
+  root.add(frame, face);
+
+  const drawScreen = () => {
+    const g = screen.ctx;
+    const text = (s: string, x: number, y: number, size: number, color: string, weight = 400) => { g.font = `${weight} ${size}px "IBM Plex Sans"`; g.fillStyle = color; g.fillText(s, x, y); };
+    const pill = (x: number, y: number, w: number, h: number, color: string, r = h / 2) => { g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+    g.fillStyle = '#eef4f3'; g.fillRect(0, 0, SW, SH);
+    g.fillStyle = '#0e2433'; g.fillRect(0, 0, 330, SH);
+    text('Classroom Control', 30, 64, 31, '#ffffff', 600);
+    pill(24, 98, 282, 54, '#1d4a50', 14);
+    ['Dashboard', 'Mein Konto', 'Audit'].forEach((s, i) => text(s, 44, 133 + i * 62, 24, i ? '#b9c7cd' : '#ffffff', i ? 400 : 600));
+    text('Schulzimmer', 380, 78, 44, '#10232f', 600);
+    text(`${clockText(time)} Uhr`, 1420, 76, 32, '#48606b', 500);
+    zones.forEach((z, i) => {
+      const x = 380 + i * 395;
+      pill(x, 112, 372, 410, '#ffffff', 22);
+      text(z.name, x + 28, 170, 34, '#10232f', 600);
+      text(`${z.info} · ${z.use}`, x + 28, 208, 21, '#5b707a');
+      pill(x + 28, 234, 268, 44, z.online ? '#dcefeb' : '#f6dfdb');
+      text(z.online ? 'INTERNET FREIGEGEBEN' : 'INTERNET GESPERRT', x + 46, 264, 18, z.online ? GREEN : RED, 600);
+      text(`Quelle: ${z.source}`, x + 28, 318, 21, '#5b707a');
+      pill(x + 28, 344, 150, 52, GREEN); text('Internet ein', x + 47, 378, 20, '#ffffff', 600);
+      pill(x + 190, 344, 150, 52, RED); text('Internet aus', x + 208, 378, 20, '#ffffff', 600);
+      text('Zeitplan, täglich', x + 28, 446, 20, '#5b707a');
+      text(`${clockText(z.from)}–${clockText(z.to)} gesperrt`, x + 28, 480, 25, '#10232f', 600);
+    });
+    pill(380, 548, 1162, 284, '#ffffff', 22);
+    text('Audit-Log', 408, 598, 28, '#10232f', 600);
+    if (!audit.length) text('Noch keine Änderung', 408, 650, 23, '#5b707a');
+    audit.slice(-4).reverse().forEach((a, i) => {
+      const y = 650 + i * 46;
+      text(clockText(a.at), 408, y, 23, '#5b707a', 500);
+      text(a.zone, 520, y, 23, '#10232f', 600);
+      text(a.online ? 'Internet freigegeben' : 'Internet gesperrt', 690, y, 23, a.online ? GREEN : RED, 600);
+      text(a.source, 1010, y, 23, '#5b707a');
+    });
+    screen.tex.needsUpdate = true;
+  };
+
+  // ---------- Drei Schulzimmer ----------
+  const seats: { x: number; z: number; zone: number }[] = [];
   const desks: THREE.Vector3[] = [];
-  for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) desks.push(new THREE.Vector3(-3.2 + c * 3.2, 0, -2.8 - r * 1.9));
-  const tops = new THREE.InstancedMesh(box(1.6, 0.05, 0.7), mats.concreteDark, desks.length);
-  const legs = new THREE.InstancedMesh(box(0.04, 0.72, 0.6), mats.metal, desks.length * 2);
-  const screens = new THREE.InstancedMesh(box(0.42, 0.28, 0.01), new THREE.MeshBasicMaterial({ color: 0xffffff }), desks.length);
-  const bases = new THREE.InstancedMesh(box(0.42, 0.015, 0.3), mats.metal, desks.length);
-  tops.castShadow = legs.castShadow = true;
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.25);
-  desks.forEach((d, i) => {
-    m.makeTranslation(d.x, 0.75, d.z); tops.setMatrixAt(i, m);
-    m.makeTranslation(d.x - 0.74, 0.37, d.z); legs.setMatrixAt(i * 2, m);
-    m.makeTranslation(d.x + 0.74, 0.37, d.z); legs.setMatrixAt(i * 2 + 1, m);
-    m.makeTranslation(d.x, 0.785, d.z + 0.05); bases.setMatrixAt(i, m);
-    m.compose(new THREE.Vector3(d.x, 0.93, d.z - 0.12), q, new THREE.Vector3(1, 1, 1)); screens.setMatrixAt(i, m);
+  zones.forEach((z, k) => {
+    for (let r = 0; r < 3; r++) {
+      desks.push(new THREE.Vector3(z.x, 0, -3.3 - r * 2.1));
+      for (const s of [-0.4, 0.4]) seats.push({ x: z.x + s, z: -3.3 - r * 2.1, zone: k });
+    }
   });
-  root.add(tops, legs, screens, bases);
+  const at = (x: number, y: number, z: number, ry = 0) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
+  const parts = [
+    model('klasse/pult', mats, {}, desks.map((d) => at(d.x, 0, d.z))),
+    model('klasse/stuhl', mats, {}, seats.map((s, i) => at(s.x + Math.sin(i * 12.9) * 0.03, 0, s.z + 0.44 + Math.cos(i * 7.7) * 0.04, Math.sin(i * 12.9) * 0.2))),
+    model('klasse/laptop', mats, {}, seats.map((s) => at(s.x, 0.751, s.z + 0.06)))
+  ];
+  if (parts.every((g) => g)) root.add(...parts as THREE.Group[]);
+  else {
+    const tops = new THREE.InstancedMesh(box(1.6, 0.05, 0.7), mats.concreteDark, desks.length);
+    const bases = new THREE.InstancedMesh(box(0.34, 0.015, 0.25), mats.metal, seats.length);
+    desks.forEach((d, i) => tops.setMatrixAt(i, at(d.x, 0.725, d.z)));
+    seats.forEach((s, i) => bases.setMatrixAt(i, at(s.x, 0.76, s.z + 0.06)));
+    tops.castShadow = true;
+    root.add(tops, bases);
+  }
 
-  // Access Points auf Ständern
-  const aps: { pos: THREE.Vector3; group: THREE.Group }[] = [];
-  const apMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.75, 0.92, 1).multiplyScalar(2.5) });
-  const makeAP = (x: number, z: number) => {
-    const g = new THREE.Group();
-    const pole = mesh(new THREE.CylinderGeometry(0.015, 0.015, 2.2, 8), mats.blackMetal);
-    pole.position.y = 1.1;
-    const foot = mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.03, 32), mats.metal);
-    foot.position.y = 0.015;
-    const head = mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 32), mats.metal);
-    head.position.y = 2.22;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.006, 6, 48), apMat);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 2.2;
-    g.add(pole, foot, head, ring);
-    g.position.set(x, 0, z);
-    root.add(g);
-    aps.push({ pos: g.position, group: g });
+  // Laptop-Bildschirme: links im Bild die geladene Seite, rechts «Kein Internet». Die Instanz wählt über uv-Versatz.
+  const pages = canvasScreen(512, 160);
+  {
+    const g = pages.ctx;
+    g.fillStyle = '#dfe8ea'; g.fillRect(0, 0, 256, 160);
+    g.fillStyle = '#2f6f8f'; g.fillRect(0, 0, 256, 26);
+    g.fillStyle = '#8fb3a5'; g.fillRect(16, 40, 96, 64);
+    g.fillStyle = '#7e8f96'; for (let i = 0; i < 5; i++) g.fillRect(126, 42 + i * 13, i === 4 ? 70 : 112, 5);
+    g.fillStyle = '#b3bfc3'; for (let i = 0; i < 3; i++) g.fillRect(16, 116 + i * 12, 222 - i * 30, 5);
+    g.fillStyle = '#1b2024'; g.fillRect(256, 0, 256, 160);
+    g.strokeStyle = '#d4604f'; g.lineWidth = 9; g.lineCap = 'round';
+    g.beginPath(); g.arc(384, 64, 26, 0, Math.PI * 2); g.moveTo(366, 82); g.lineTo(402, 46); g.stroke();
+    g.fillStyle = '#c8ced1'; g.font = '600 20px "IBM Plex Sans"'; g.textAlign = 'center'; g.fillText('Kein Internet', 384, 124);
+  }
+  const lid = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(-14));
+  const page = (offline: number) => {
+    const geo = new THREE.PlaneGeometry(0.335, 0.21), uv = geo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) / 2 + offline / 2);
+    const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ map: pages.tex, color: new THREE.Color(0.8, 0.8, 0.8) }), seats.length);
+    m.frustumCulled = false;
+    root.add(m);
+    return m;
   };
-  makeAP(0, -5.5);
-  let selected = 0;
-  let power = 1;
-  let dragging = false;
+  const online = page(0), offline = page(1);
+
+  // Netzwerk: Leitung vom Wandbildschirm in jedes Zimmer; laufende Pakete nur bei freigegebenem Internet
+  const Y = 0.02, BACK = -10.55;
+  const linkMats = zones.map(() => new THREE.MeshBasicMaterial({ color: GREEN }));
+  const rugMats = zones.map(() => new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const packets = new THREE.InstancedMesh(box(0.05, 0.03, 0.16), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x9fe6d6) }), zones.length * 5);
+  packets.frustumCulled = false;
+  const strip = (w: number, d: number, x: number, z: number, m: THREE.Material) => {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(w, 0.012, d), m);
+    s.position.set(x, Y, z);
+    root.add(s);
+  };
+  zones.forEach((z, k) => {
+    const x = z.x + 1.25;
+    strip(0.05, 8.2, x, -6.45, linkMats[k]);
+    // Teppich des Zimmers: grün mit Internet, rot ohne
+    const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.45, 7.2), rugMats[k]);
+    rug.rotation.x = -Math.PI / 2;
+    rug.position.set(z.x, 0.008, -5.6);
+    rug.receiveShadow = true;
+    root.add(rug);
+    // Zimmerschild am Eingang
+    const c = canvasScreen(256, 96);
+    c.ctx.fillStyle = '#0e2433'; c.ctx.fillRect(0, 0, 256, 96);
+    c.ctx.fillStyle = '#ffffff'; c.ctx.font = '600 44px "IBM Plex Sans"'; c.ctx.textAlign = 'center'; c.ctx.fillText(z.name, 128, 63);
+    c.tex.needsUpdate = true;
+    const post = mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.05, 12), mats.blackMetal);
+    post.position.set(z.x - 1.4, 0.525, -2.1);
+    const sign = mesh(box(0.66, 0.26, 0.03), mats.blackMetal);
+    sign.position.set(z.x - 1.4, 1.15, -2.1);
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.232), new THREE.MeshBasicMaterial({ map: c.tex, color: new THREE.Color(0.85, 0.85, 0.85) }));
+    label.position.set(z.x - 1.4, 1.15, -2.083);
+    root.add(post, sign, label);
+  });
+  strip(8, 0.05, 1.15, BACK, new THREE.MeshBasicMaterial({ color: 0x2b5668 }));
+  root.add(packets);
+
+  const m4 = new THREE.Matrix4(), hidden = new THREE.Matrix4().makeScale(0, 0, 0), one = new THREE.Vector3(1, 1, 1);
   let out: (k: string, v: string) => void = () => {};
-  const c = new THREE.Color();
-
-  const strength = (p: THREE.Vector3) => {
-    let f = 0;
-    for (const a of aps) { const dx = p.x - a.pos.x, dz = p.z - a.pos.z; f += power / (1 + (dx * dx + dz * dz) * 0.18); }
-    return f;
+  let logEl: HTMLOListElement | null = null;
+  let sync: () => void = () => {};
+  const show = () => {
+    seats.forEach((s, i) => {
+      m4.compose(new THREE.Vector3(s.x, 0.8785, s.z + 0.0585 - 0.142), lid, one);
+      online.setMatrixAt(i, zones[s.zone].online ? m4 : hidden);
+      offline.setMatrixAt(i, zones[s.zone].online ? hidden : m4);
+    });
+    online.instanceMatrix.needsUpdate = offline.instanceMatrix.needsUpdate = true;
+    zones.forEach((z, k) => { linkMats[k].color.set(z.online ? 0x1c9a86 : 0xa23a2c); rugMats[k].color.set(z.online ? 0x22443d : 0x55291f); });
+    drawScreen();
+    sync();
+    out('open', `${zones.filter((z) => z.online).length} von ${zones.length}`);
+    out('devices', `${seats.filter((s) => zones[s.zone].online).length} von ${seats.length}`);
+    logEl?.replaceChildren(...audit.slice(-6).reverse().map((a) => el('li', 'item', `${clockText(a.at)} · ${a.zone} · ${a.online ? 'freigegeben' : 'gesperrt'} · ${a.source}`)));
   };
+  const set = (k: number, on: boolean, source: string, when = time) => {
+    const z = zones[k];
+    if (z.online === on) return;
+    z.online = on; z.source = source;
+    audit.push({ at: when, zone: z.name, online: on, source });
+    if (audit.length > 50) audit.shift();
+  };
+  /** Uhr vorstellen: jeder Zeitplanpunkt dazwischen schaltet. Zurückstellen ändert nur die Uhr. */
+  const moveTo = (to: number) => {
+    const events = zones.flatMap((z, k) => [{ at: z.from, k, on: false }, { at: z.to, k, on: true }]).filter((e) => e.at > time && e.at <= to).sort((a, b) => a.at - b.at);
+    time = to;
+    for (const e of events) set(e.k, e.on, 'Zeitplan', e.at);
+    show();
+  };
+  // Beim Eintreten ist es 08:30: Der Zeitplan hat Zimmer A1 gerade gesperrt
+  moveTo(8 * 60 + 30);
 
   return {
     project,
     root,
-    accent: '#a8dcff',
-    focus: new THREE.Vector3(0, 0.6, -5.6),
-    view: new THREE.Vector3(0, 6.2, -2.2),
-    light: light([0, 6.9, -4.5], [0, 0, -5.6], 0xeaf4ff, 52, 0.7),
+    accent: '#7fd6c4',
+    focus: new THREE.Vector3(0, 2.2, -6.6),
+    view: new THREE.Vector3(0, 4.3, 2.2),
+    light: light([0, 6.9, -3.6], [0, 0, -6], 0xfff3e4, 70, 0.72),
     update(_dt, t) {
-      field.uniforms.uTime.value = t;
-      field.uniforms.uCount.value = aps.length;
-      field.uniforms.uPower.value = power;
-      aps.forEach((a, i) => (field.uniforms.uAP.value[i] as THREE.Vector3).copy(a.pos));
-      let ok = 0, worst = Infinity;
-      desks.forEach((d, i) => {
-        const s = strength(d);
-        if (s >= 0.45) ok++;
-        worst = Math.min(worst, s);
-        const k = THREE.MathUtils.clamp((s - 0.2) / 0.6, 0, 1);
-        c.setRGB(0.25 + 0.6 * k, 0.25 + 0.75 * k, 0.3 + 0.9 * k).multiplyScalar(0.4 + 2.2 * k);
-        screens.setColorAt(i, c);
+      zones.forEach((z, k) => {
+        for (let i = 0; i < 5; i++) {
+          const p = (t * 0.16 + i / 5) % 1;
+          packets.setMatrixAt(k * 5 + i, z.online ? m4.makeTranslation(z.x + 1.25, Y + 0.012, BACK + p * 8.1) : hidden);
+        }
       });
-      if (screens.instanceColor) screens.instanceColor.needsUpdate = true;
-      out('cover', `${ok} / ${desks.length} Plätze`);
-      out('worst', worst.toFixed(2));
-      out('aps', String(aps.length));
+      packets.instanceMatrix.needsUpdate = true;
     },
     buildControls(host) {
-      const r = row(host);
-      button(r, 'Sender hinzufügen', () => {
-        if (aps.length >= MAX_AP) { env.toast(`Höchstens ${MAX_AP} Sender`); return; }
-        makeAP(-4 + aps.length * 2.6, -8.5);
-        selected = aps.length - 1;
-      }, 'primary');
-      button(r, 'Entfernen', () => {
-        if (aps.length <= 1) return;
-        const a = aps.pop()!;
-        root.remove(a.group);
-        selected = Math.min(selected, aps.length - 1);
-      });
-      slider(host, 'Sendeleistung', 0.3, 2, 0.05, power, (v) => { power = v; }, (v) => `${Math.round(v * 100)} %`);
-      out = readouts(host, [
-        { key: 'cover', label: 'Gute Verbindung' },
-        { key: 'worst', label: 'Schwächster Platz' },
-        { key: 'aps', label: 'Sender' }
-      ]);
-      note(host, 'Auf den Boden klicken und ziehen, um den nächstgelegenen Sender zu verschieben. Das Feld ist ein einfaches Abstandsmodell und keine echte Funkplanung.');
+      const switches = zones.map((z, k) => segmented<'on' | 'off'>(host, z.name, [{ value: 'on', label: 'Internet ein' }, { value: 'off', label: 'Internet aus' }], z.online ? 'on' : 'off', (v) => { set(k, v === 'on', 'Lehrperson'); show(); }));
+      sync = () => switches.forEach((s, k) => s.set(zones[k].online ? 'on' : 'off'));
+      slider(host, 'Uhrzeit (Zeitplan schaltet mit)', 7 * 60, 17 * 60, 5, time, moveTo, clockText);
+      out = readouts(host, [{ key: 'open', label: 'Zimmer mit Internet' }, { key: 'devices', label: 'Laptops online' }]);
+      logEl = list(group(host, 'Audit-Log'), 'ctl-items');
+      note(host, 'Ein Klick auf ein Zimmer im Raum schaltet ebenfalls um. Zimmer, Zeiten und Geräte sind Beispieldaten; hier wird kein echtes Netzwerk gesteuert. Auch der Hackathon-Prototyp läuft im Normalfall nur als Trockenlauf.');
+      show();
     },
     pointer(ray, type) {
-      if (type === 'up') { const was = dragging; dragging = false; return was; }
-      const p = hitPlaneY(ray, root, 0);
-      if (!p || p.x < -5.8 || p.x > 5.8 || p.z > -0.8 || p.z < -10.4) return false;
-      if (type === 'down') {
-        let best = 0, bd = Infinity;
-        aps.forEach((a, i) => { const d = a.pos.distanceTo(p); if (d < bd) { bd = d; best = i; } });
-        selected = best;
-        dragging = true;
-      }
-      if (dragging) { aps[selected].pos.set(p.x, 0, p.z); return true; }
-      return false;
+      if (type !== 'down') return false;
+      const p = hitPlaneY(ray, root, 0.4);
+      if (!p || p.z > -2.1 || p.z < -9.1) return false;
+      const k = zones.findIndex((z) => Math.abs(p.x - z.x) < 1.65);
+      if (k < 0) return false;
+      set(k, !zones[k].online, 'Lehrperson');
+      show();
+      return true;
     }
   };
 }

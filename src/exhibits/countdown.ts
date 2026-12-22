@@ -2,11 +2,14 @@ import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, light, mesh, box } from './kit';
-import { button, el, group, list, note } from '../ui/controls';
+import { button, el, group, list, note, segmented } from '../ui/controls';
+import { createClock } from './clock';
 import { readJSON, STORAGE_FAILED, write } from '../core/storage';
 
 interface Exam { id: string; name: string; at: number; }
 const KEY = 'nexus.countdown.exams';
+/** Mitte der ersten Kalenderspalte */
+const CAL_X = 1.9;
 
 function load(): Exam[] {
   const v = readJSON<unknown>(KEY, []);
@@ -24,22 +27,40 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
   const root = new THREE.Group();
   let exams = load();
 
-  // Monolith
-  const mono = mesh(box(1.8, 4.4, 0.5), mats.blackMetal);
-  mono.position.set(0, 2.2, -5.6);
-  root.add(mono);
+  // Übergrosses Handy mit der Oberfläche der App
+  const PW = 1.9, PH = 4.12, R = 0.24;
+  const outline = new THREE.Shape();
+  outline.moveTo(-PW / 2 + R, -PH / 2).lineTo(PW / 2 - R, -PH / 2).absarc(PW / 2 - R, -PH / 2 + R, R, -Math.PI / 2, 0, false)
+    .lineTo(PW / 2, PH / 2 - R).absarc(PW / 2 - R, PH / 2 - R, R, 0, Math.PI / 2, false)
+    .lineTo(-PW / 2 + R, PH / 2).absarc(-PW / 2 + R, PH / 2 - R, R, Math.PI / 2, Math.PI, false)
+    .lineTo(-PW / 2, -PH / 2 + R).absarc(-PW / 2 + R, -PH / 2 + R, R, Math.PI, Math.PI * 1.5, false);
+  const phone = mesh(new THREE.ExtrudeGeometry(outline, { depth: 0.12, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.025, bevelSegments: 3, curveSegments: 10 }), mats.blackMetal);
+  phone.position.set(0, 2.42, -5.6);
+  root.add(phone);
+  const keys = mesh(box(0.03, 0.5, 0.06), mats.metal);
+  keys.position.set(PW / 2 + 0.03, 3.1, -5.54);
+  root.add(keys);
   const disp = canvasScreen(720, 1600);
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 3.6), new THREE.MeshBasicMaterial({ map: disp.tex, color: new THREE.Color(0.92, 0.92, 0.92), toneMapped: false }));
-  face.position.set(0, 2.35, -5.345);
+  disp.tex.generateMipmaps = true;
+  disp.tex.minFilter = THREE.LinearMipmapLinearFilter;
+  disp.tex.anisotropy = 8;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 4), new THREE.MeshBasicMaterial({ map: disp.tex, color: new THREE.Color(0.85, 0.85, 0.85), toneMapped: false, transparent: true }));
+  face.position.set(0, 2.42, -5.45);
   root.add(face);
   const foot = mesh(box(2.4, 0.08, 1.0), mats.metal);
   foot.position.set(0, 0.04, -5.6);
-  root.add(foot);
+  const holder = mesh(box(1.3, 0.42, 0.3), mats.blackMetal);
+  holder.position.set(0, 0.26, -5.62);
+  root.add(foot, holder);
 
-  // Kalenderrelief an der Rückwand: 7 × 6 Betonsteine
+  // Links die Standuhr mit offenem Räderwerk: zeigt die Uhrzeit dieses Geräts
+  const clock = createClock(mats);
+  if (clock) { clock.root.position.set(-3.5, 0, -8.3); clock.root.rotation.y = 0.3; root.add(clock.root); }
+
+  // Kalenderrelief an der Rückwand, rechts neben Raumnummer und Handy: 7 × 6 Steine
   const tileGeo = box(0.5, 0.5, 0.12);
   const tiles = new THREE.InstancedMesh(tileGeo, mats.concreteDark, 42);
-  const inlayMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.92, 0.75).multiplyScalar(2.5) });
+  const inlayMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.92, 0.75).multiplyScalar(1.3) });
   const inlays = new THREE.InstancedMesh(box(0.36, 0.04, 0.01), inlayMat, 42);
   tiles.castShadow = true; tiles.receiveShadow = true;
   root.add(tiles, inlays);
@@ -47,7 +68,7 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   const calLabel = canvasScreen(1024, 128);
   const calPlane = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.5), new THREE.MeshBasicMaterial({ map: calLabel.tex, transparent: true }));
-  calPlane.position.set(-3.1, 4.45, -9.98);
+  calPlane.position.set(CAL_X + 1.75, 4.45, -10.97);
   root.add(calPlane);
 
   const layoutCalendar = (ref: Date) => {
@@ -56,12 +77,12 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
     const days = new Date(y, mo + 1, 0).getDate();
     for (let i = 0; i < 42; i++) {
       const day = i - first + 1;
-      const cx = -4.9 + (i % 7) * 0.56, cy = 3.9 - Math.floor(i / 7) * 0.56;
+      const cx = CAL_X + (i % 7) * 0.56, cy = 3.9 - Math.floor(i / 7) * 0.56;
       if (day < 1 || day > days) { tiles.setMatrixAt(i, hidden); inlays.setMatrixAt(i, hidden); continue; }
       const has = exams.some((e) => { const d = new Date(e.at); return d.getFullYear() === y && d.getMonth() === mo && d.getDate() === day; });
-      m4.makeTranslation(cx, cy, -10.0 + (has ? 0.1 : 0));
+      m4.makeTranslation(cx, cy, -10.93 + (has ? 0.1 : 0));
       tiles.setMatrixAt(i, m4);
-      if (has) { m4.makeTranslation(cx, cy - 0.17, -9.87); inlays.setMatrixAt(i, m4); } else inlays.setMatrixAt(i, hidden);
+      if (has) { m4.makeTranslation(cx, cy - 0.17, -10.80); inlays.setMatrixAt(i, m4); } else inlays.setMatrixAt(i, hidden);
     }
     tiles.instanceMatrix.needsUpdate = true;
     inlays.instanceMatrix.needsUpdate = true;
@@ -76,45 +97,83 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
   const save = () => { if (!write(KEY, exams)) env.toast(STORAGE_FAILED); };
   const next = () => exams.filter((e) => e.at > Date.now()).sort((a, b) => a.at - b.at)[0] ?? null;
 
-  const draw = () => {
-    const g = disp.ctx;
-    g.fillStyle = '#0b0b0c';
-    g.fillRect(0, 0, 720, 1600);
+  // Farben der App (helles und dunkles Schema)
+  const SCHEMES = {
+    dark: { bg: '#171b20', card: '#22272e', text: '#e9edf2', soft: '#a9b3bf', accent: '#b6cbe2', chip: '#33404e', button: '#465566', onButton: '#ffffff', line: '#3b444e' },
+    light: { bg: '#f3f5f7', card: '#ffffff', text: '#20252b', soft: '#5b6570', accent: '#405a78', chip: '#e8edf3', button: '#405a78', onButton: '#ffffff', line: '#c5ced8' }
+  };
+  let scheme: keyof typeof SCHEMES = 'dark';
+  /** «in 23 Std 59 Min» wie in der App */
+  const until = (at: number) => {
+    const min = Math.max(0, Math.floor((at - Date.now()) / 60000)), d = Math.floor(min / 1440), h = Math.floor(min / 60) % 24, m = min % 60;
+    return d ? `in ${d} ${d === 1 ? 'Tag' : 'Tagen'} ${h} Std` : h ? `in ${h} Std ${m} Min` : `in ${m} Min`;
+  };
+  let drawn = '';
+  const draw = (force = false) => {
     const n = next();
-    g.fillStyle = '#f2efe9';
-    g.font = '500 34px "IBM Plex Mono"';
-    g.fillText('NÄCHSTE PRÜFUNG', 60, 120);
-    if (!n) {
-      g.font = '600 110px "IBM Plex Sans"';
-      g.fillText('Keine', 60, 330);
-      g.fillText('Prüfung', 60, 440);
-      g.font = '400 30px "IBM Plex Sans"';
-      g.fillStyle = '#a8a39b';
-      g.fillText('Im Panel eine Prüfung eintragen.', 60, 540);
+    const later = n ? exams.filter((e) => e.at > n.at).sort((a, b) => a.at - b.at) : [];
+    // Nur neu zeichnen, wenn sich ein angezeigter Text ändert
+    const key = JSON.stringify([scheme, n && [n.id, until(n.at)], later.slice(0, 2).map((e) => [e.id, until(e.at)])]);
+    if (!force && key === drawn) return;
+    drawn = key;
+    const c = SCHEMES[scheme], g = disp.ctx;
+    const text = (s: string, x: number, y: number, size: number, color: string, weight = 400, align: CanvasTextAlign = 'left') => { g.font = `${weight} ${size}px "IBM Plex Sans"`; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y); };
+    const fill = (x: number, y: number, w: number, h: number, r: number, color: string, border?: string) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = color; g.fill(); if (border) { g.strokeStyle = border; g.lineWidth = 2; g.stroke(); } };
+    const dial = (x: number, y: number, r: number, color: string) => { g.strokeStyle = color; g.lineWidth = 4; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.moveTo(x, y - r * 0.55); g.lineTo(x, y); g.lineTo(x + r * 0.4, y + r * 0.3); g.stroke(); };
+    const short = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+    const when = (at: number) => new Date(at).toLocaleString('de-CH', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    g.clearRect(0, 0, 720, 1600);
+    g.save();
+    g.beginPath(); g.roundRect(0, 0, 720, 1600, 76); g.clip();
+    g.fillStyle = c.bg; g.fillRect(0, 0, 720, 1600);
+    g.fillStyle = c.card; g.fillRect(0, 0, 720, 130);
+    text('Prüfungen', 40, 88, 40, c.text, 600);
+    text('Deine Prüfungen', 32, 200, 39, c.text, 600);
+    text('Termine finden und Lernen planen', 32, 244, 25, c.soft);
+    fill(28, 270, 664, 330, 16, c.card);
+    fill(50, 302, 620, 92, 10, c.bg, c.soft);
+    g.strokeStyle = c.soft; g.lineWidth = 5; g.beginPath(); g.arc(90, 344, 12, 0, Math.PI * 2); g.moveTo(99, 353); g.lineTo(110, 364); g.stroke();
+    text('Suchen', 142, 359, 29, c.soft);
+    const total = (n ? 1 : 0) + later.length;
+    text(`${total} ${total === 1 ? 'Prüfung' : 'Prüfungen'}`, 50, 452, 24, c.soft, 500);
+    text('Filter', 670, 452, 26, c.accent, 600, 'right');
+    ['Alle', '7 Tage', '30 Tage', '90 Tage'].forEach((s, i) => {
+      const x = 50 + [0, 146, 296, 460][i], w = [130, 134, 148, 148][i];
+      fill(x, 492, w, 80, 8, i ? c.card : c.chip, i ? c.soft : undefined);
+      text(s, x + w / 2, 541, 25, c.text, 500, 'center');
+    });
+    fill(28, 626, 664, 486, 16, c.card, c.line);
+    text('Nächste Prüfung', 56, 694, 26, c.accent, 600);
+    if (n) {
+      text(short(n.name, 22), 56, 800, 42, c.text, 600);
+      dial(72, 852, 15, c.soft); text(when(n.at), 104, 861, 26, c.soft);
+      fill(56, 918, 608, 76, 10, c.chip); dial(96, 956, 16, c.text); text(until(n.at), 134, 967, 32, c.text, 600);
+      fill(56, 1012, 608, 80, 10, c.button); text('Lernen planen', 360, 1062, 28, c.onButton, 600, 'center');
     } else {
-      const ms = n.at - Date.now();
-      const d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24, mi = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60;
-      g.font = '600 76px "IBM Plex Sans"';
-      const name = n.name.length > 16 ? n.name.slice(0, 15) + '…' : n.name;
-      g.fillText(name, 60, 240);
-      g.font = '300 470px "IBM Plex Sans"';
-      g.fillText(String(d), 40, 780);
-      g.font = '500 40px "IBM Plex Mono"';
-      g.fillStyle = '#a8a39b';
-      g.fillText(d === 1 ? 'TAG' : 'TAGE', 66, 860);
-      g.fillStyle = '#f2efe9';
-      g.font = '500 96px "IBM Plex Mono"';
-      g.fillText(`${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}:${String(s).padStart(2, '0')}`, 60, 1060);
-      g.font = '400 34px "IBM Plex Sans"';
-      g.fillStyle = '#a8a39b';
-      g.fillText(new Date(n.at).toLocaleString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), 60, 1140);
-      const later = exams.filter((e) => e.at > n.at).sort((a, b) => a.at - b.at).slice(0, 4);
-      g.font = '500 28px "IBM Plex Mono"';
-      later.forEach((e, i) => {
-        const dd = Math.ceil((e.at - Date.now()) / 86400000);
-        g.fillText(`${String(dd).padStart(3, ' ')} T  ${e.name.slice(0, 22)}`, 60, 1290 + i * 56);
-      });
+      text('Keine Prüfung', 56, 800, 42, c.text, 600);
+      text('Im Panel eine Prüfung eintragen.', 56, 852, 27, c.soft);
     }
+    later.slice(0, 2).forEach((e, i) => {
+      const y = 1138 + i * 140;
+      fill(28, y, 664, 124, 16, c.card, c.line);
+      text(short(e.name, 24), 56, y + 54, 31, c.text, 600);
+      text(`${when(e.at)}  ·  ${until(e.at)}`, 56, y + 96, 23, c.soft);
+    });
+    if (!later.length) { fill(28, 1138, 664, 72, 12, c.card); text('Keine weiteren Prüfungen im aktuellen Filter.', 50, 1183, 25, c.soft); }
+    g.fillStyle = c.card; g.fillRect(0, 1452, 720, 148);
+    g.fillStyle = c.accent; g.fillRect(0, 1450, 145, 4);
+    ['Prüfungen', 'Plan', 'Agenda', 'Noten', 'Optionen'].forEach((s, i) => {
+      const x = 72 + i * 144, col = i ? c.soft : c.accent;
+      g.strokeStyle = col; g.lineWidth = 4; g.beginPath();
+      if (i === 0) { g.moveTo(x - 20, 1494); g.lineTo(x, 1483); g.lineTo(x + 20, 1494); g.lineTo(x, 1505); g.closePath(); g.moveTo(x - 11, 1501); g.lineTo(x - 11, 1512); g.lineTo(x + 11, 1512); g.lineTo(x + 11, 1501); }
+      else if (i === 1) { g.arc(x, 1497, 16, 0, Math.PI * 2); g.moveTo(x, 1487); g.lineTo(x, 1498); g.lineTo(x + 8, 1503); }
+      else if (i === 2) { g.rect(x - 15, 1484, 30, 28); g.moveTo(x - 15, 1493); g.lineTo(x + 15, 1493); }
+      else if (i === 3) { g.rect(x - 15, 1482, 30, 30); g.moveTo(x - 7, 1491); g.lineTo(x + 7, 1491); g.moveTo(x - 7, 1503); g.lineTo(x + 7, 1503); }
+      else { g.arc(x, 1497, 6, 0, Math.PI * 2); g.moveTo(x + 15, 1497); g.arc(x, 1497, 15, 0, Math.PI * 2); }
+      g.stroke();
+      text(s, x, 1548, 21, col, i ? 400 : 600, 'center');
+    });
+    g.restore();
     disp.tex.needsUpdate = true;
   };
 
@@ -146,12 +205,14 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
     accent: '#f2efe9',
     focus: new THREE.Vector3(-1.2, 2.7, -7.0),
     view: new THREE.Vector3(1.4, 2.6, 2.2),
-    light: light([-1, 6.9, -3], [0, 2, -5.6], 0xfff1e0, 200, 0.5),
-    update(dt) {
+    light: light([-1, 6.9, -3], [0, 2, -5.6], 0xfff1e0, 110, 0.5),
+    update(dt, t) {
+      clock?.update(t);
       acc += dt;
       if (acc >= 0.25) { acc = 0; draw(); }
     },
     buildControls(host) {
+      segmented<'dark' | 'light'>(host, 'Darstellung der App', [{ value: 'dark', label: 'Dunkel' }, { value: 'light', label: 'Hell' }], scheme, (v) => { scheme = v; draw(); });
       const g = group(host, 'Prüfung eintragen');
       const form = el('form', 'form');
       const nameId = `cd-name`, dateId = `cd-date`;
@@ -182,7 +243,7 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
         exams.push({ id: crypto.randomUUID(), name: 'Beispielprüfung', at: Date.now() + 21 * 86400000 });
         save(); refresh();
       });
-      note(host, 'Gespeichert wird nur lokal in deinem Browser (localStorage). Das ist ein Web-Nachbau der Idee, nicht die Android-App.');
+      note(host, 'Gespeichert wird nur lokal in deinem Browser (localStorage). Das Handy zeigt die Startseite der Android-App, nachgebaut für den Browser; Suche, Stundenplan, Noten und Widgets gibt es nur in der App.');
       refresh();
     }
   };
