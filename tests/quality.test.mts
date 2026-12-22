@@ -7,21 +7,26 @@ const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name)
 /** Simuliert Sekunden mit konstanter Bildrate */
 const run = (q: AdaptiveQuality, fps: number, seconds: number) => { for (let i = 0; i < fps * seconds; i++) q.tick(1 / fps); };
 
-t('manuelles Ultra senkt bei Überlast nur die Auflösung, nie die Stufe', () => {
+t('manuelles Ultra behält bei Überlast Stufe und volle Auflösung', () => {
   const q = new AdaptiveQuality('high', 'ultra');
   const tiers: string[] = [];
   q.onTier = (x) => tiers.push(x);
   run(q, 15, 12);
   assert.equal(q.tier, 'ultra');
   assert.deepEqual(tiers, []);
-  assert.equal(q.resScale, MIN_RES);
-});
-t('manuelles Ultra hebt die Auflösung bei Reserve wieder an', () => {
-  const q = new AdaptiveQuality('high', 'ultra');
-  run(q, 15, 12);
-  run(q, 60, 30);
   assert.equal(q.resScale, 1);
-  assert.equal(q.tier, 'ultra');
+});
+t('Auto senkt die Auflösung höchstens auf 90 % und hebt sie bei Reserve wieder an', () => {
+  const q = new AdaptiveQuality('high', 'auto');
+  const seen: number[] = [];
+  q.onResolution = (r) => seen.push(r);
+  run(q, 45, 4);
+  assert.equal(q.resScale, MIN_RES);
+  assert.equal(q.tier, 'high');
+  run(q, 60, 8);
+  assert.equal(q.resScale, 1);
+  run(q, 45, 30);
+  assert.ok(seen.every((r) => r >= 0.9));
 });
 t('Auto senkt bei starker Überlast weiterhin die Stufe', () => {
   const q = new AdaptiveQuality('ultra', 'auto');
@@ -64,9 +69,9 @@ t('Intel Iris Xe startet auf Hoch, ältere Intel-Grafik auf Niedrig', () => {
 t('Stufe Hoch rendert einen 3440 × 1440 grossen Bereich in voller Auflösung', () => {
   (globalThis as unknown as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 1 };
   assert.equal(pixelRatioFor(settingsFor('high'), 3440, 1440, 1), 1);
-  // Auch bei Überlast bleibt die Auflösung bei mindestens 80 %
-  assert.ok(pixelRatioFor(settingsFor('high'), 3440, 1440, MIN_RES) >= 0.8);
-  assert.ok(pixelRatioFor(settingsFor('medium'), 1920, 1080, MIN_RES) >= 0.8);
+  // Auch bei Überlast bleibt die Auflösung bei mindestens 90 %
+  assert.ok(pixelRatioFor(settingsFor('high'), 3440, 1440, MIN_RES) >= 0.9);
+  assert.ok(pixelRatioFor(settingsFor('medium'), 1920, 1080, MIN_RES) >= 0.9);
 });
 t('volle Auflösung auf gängigen Bildschirmen, garantierte Mindestschärfe auf sehr grossen', () => {
   const at = (tier: 'low' | 'medium' | 'high' | 'ultra', w: number, h: number, dpr = 1) => {
@@ -88,7 +93,7 @@ t('adaptive Drosselung auf 5K behält zwei MSAA-Samples; kleineres Fenster erhä
   (globalThis as unknown as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 1 };
   const tier = settingsFor('ultra');
   const w = 5120, h = 2880;
-  const reduced = pixelRatioFor(tier, w, h, MIN_RES);
+  const reduced = pixelRatioFor(tier, w, h, 0.8);
   assert.equal(msaaFor(tier, w * h * reduced ** 2), 4); // unerwünschte Wahl bei Verwendung des gedrosselten Puffers
   assert.equal(renderMsaaFor(tier, w, h), 2);
   assert.equal(renderMsaaFor(tier, 1920, 1080), 4);

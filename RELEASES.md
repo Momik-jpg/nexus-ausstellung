@@ -1,8 +1,35 @@
 # Veröffentlichungen
 
-## 22. Dezember 2026 · (25) Räume, Pflanzen und Beleuchtung neu gebaut
+## 22. Dezember 2026 · (26) Volle Schärfe, geschlossene Türöffnungen, Kerze im Schattentheater
 
 - **Stand:** Branch `claude/project-thread-byow68`, **noch nicht deployt**.
+
+### Unscharfes Bild auf Ultra (gemeldet mit Bildschirmfoto)
+
+- Ursache: Fiel die Bildrate unter 50, senkte die Regelung auch bei einer von Hand gewählten Stufe die Auflösung bis
+  auf 80 % je Achse, und der Browser zog das Bild wieder hoch. Nachgestellt bei 1920 × 1039: Puffer 1536 × 831, dieselbe
+  weiche Schrift wie im gemeldeten Bild.
+- Eine von Hand gewählte Stufe behält jetzt immer die volle Auflösung. Dafür kann die Bildrate auf Ultra tiefer liegen
+  als vorher. Auf Auto sinkt die Auflösung höchstens auf 90 %, danach sinkt die Stufe.
+- Die Bodenspiegelung (nur Ultra) zeichnet den Inhalt der Räume nicht mehr mit. Halle auf Ultra, Mittel über 16 Bilder:
+  1'265 → 1'255 Zeichenaufrufe, 1,25 → 1,14 Mio. Dreiecke. Die Bildrate auf einer echten Grafikkarte ist nicht gemessen.
+
+### Fast weisse Türöffnungen hinten im Gang
+
+- Räume ab 52 m und Räume, deren Shader noch übersetzt wurden, waren ganz ausgeblendet. Durch die leere Öffnung schien
+  der Himmel. Jetzt bleiben Rahmen, Schild und Fernbild immer stehen; nur Exponat und Einrichtung werden ausgeblendet.
+- Hängeschilder: Die Schrift lag 1 mm vor dem Träger und verschwand aus der Ferne teilweise (R03). Jetzt 8 mm.
+
+### Kerze im Schattentheater (Raum 11)
+
+- «Kerze» änderte das Licht nur um 6 %, eine Kerze war nicht zu sehen. Jetzt ersetzt sie den Scheinwerfer: Wachs,
+  Docht, Flamme und Messinghalter, wärmeres Licht, langsames Flackern um höchstens 15 %, leicht wandernde Schatten.
+  Bei «Bewegung reduzieren» steht die Flamme still. Die Wahl bleibt beim erneuten Betreten erhalten.
+- Vor den elf leeren Messingmuscheln an der Leinwand brennen Teelichter.
+
+## 22. Dezember 2026 · (25) Räume, Pflanzen und Beleuchtung neu gebaut
+
+- **Stand:** PR 11, **Live seit dem 22. Dezember 2026, 21:04 Uhr** (`nexus-cy2nft5sf-momik`). Rollback: `nexus-b44j5e819-momik`.
 - **Räume:** Jeder der elf Räume hat eine eigene Einrichtung mit eigenem Wandbelag, Möbeln, Leuchten, Bildern und Pflanzen:
   Labor, Werkstatt, Agentenzentrale, Spielhalle, Serverraum, Bibliothek, Schulzimmer, Lernstudio, Waffenkammer, Archiv, Theater.
   Die Exponate selbst sind unverändert.
@@ -45,7 +72,7 @@ Cloud, Chromium mit Software-Grafik, Stufe Hoch, 1120 × 630, ein Bild je Raum. 
 
 ## 10. Dezember 2026 · (24) Flackern der Eichenlamellen und Deckenstangen
 
-- **Stand:** PR 3, in `main` übernommen am 22. Dezember 2026, **noch nicht deployt**.
+- **Stand:** PR 3, **Live seit dem 22. Dezember 2026, 21:04 Uhr** (`nexus-cy2nft5sf-momik`), zusammen mit Eintrag 25.
 
 ### Zugeordnet
 

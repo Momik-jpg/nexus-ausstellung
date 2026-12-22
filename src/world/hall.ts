@@ -36,6 +36,8 @@ export interface Bay {
   hit: THREE.Mesh;
   /** Schleier in der Türöffnung: verdeckt den Raum, solange sein Inhalt aus der Ferne nicht gezeichnet wird */
   veil: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  /** Rohbau hinter der Öffnung (Wände, Boden, Decke); liegt der Schleier deckend davor, wird er nicht gezeichnet */
+  shell: THREE.Object3D[];
   /** Raumnummer an der Rückwand */
   plate: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
   worldFocus: THREE.Vector3;
@@ -334,6 +336,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       // Rechenzeit je Bild auf Ultra).
       if (mirrorFrame >= 0 && (frameId & 1) === 1) return;
       mirrorFrame = frameId;
+      // Auch Exponate und Einrichtung der Räume fehlen: Im Gangboden spiegeln sich Wände, Leuchten und Schilder, der
+      // Rauminhalt kostete aber einen zweiten Durchgang mit mehreren hundert Zeichenaufrufen.
       // Im Spiegelbild fehlen Glas und Pflanzen: Unter dem zu 90 % deckenden Boden sind sie nicht zu erkennen,
       // aber jedes Glas löste für das Spiegelbild einen eigenen Vorab-Durchgang der ganzen Szene aus
       // (gemessen auf Ultra: Szene 33 → 19 ms ohne Transmission).
@@ -341,7 +345,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
         mirrorHidden = [];
         group.traverse((o) => {
           const mat = (o as THREE.Mesh).material as THREE.MeshPhysicalMaterial | THREE.Material[] | undefined;
-          if (o.name === 'planters' || ((o as THREE.Mesh).isMesh && mat && !Array.isArray(mat) && mat.transmission > 0)) mirrorHidden.push(o);
+          if (o.name === 'planters' || o.name === 'room-details' || bays.some((b) => b.exhibit?.root === o) || ((o as THREE.Mesh).isMesh && mat && !Array.isArray(mat) && mat.transmission > 0)) mirrorHidden.push(o);
         });
         mirrorDirty = false;
       }
@@ -867,7 +871,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       for (const ry of [Math.PI / 2, -Math.PI / 2]) {
         const face = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.72), bladeMat);
         face.rotation.y = ry;
-        face.position.x = ry > 0 ? 0.016 : -0.016;
+        // 8 mm vor dem Träger: Bei 1 mm schimmerte er aus 30 m Abstand durch und verschluckte die halbe Schrift
+        face.position.x = ry > 0 ? 0.023 : -0.023;
         blade.add(face);
       }
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.74, 1.52), mats.blackMetal);
@@ -896,13 +901,15 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     veil.raycast = () => undefined;
     bay.add(veil);
 
+    const shell = bay.children.filter((o) => o !== veil && o.position.z < -0.7);
+
     bay.updateMatrixWorld(true);
     for (const m of local) fixUV(m);
 
     // Platzhalterwerte, bis der Raum gebaut ist
     const toWorld = (v: THREE.Vector3) => bay.localToWorld(v.clone());
     bays.push({
-      project: p, exhibit: null, details: null, group: bay, side, z, hit, veil, plate,
+      project: p, exhibit: null, details: null, group: bay, side, z, hit, veil, shell, plate,
       worldFocus: toWorld(new THREE.Vector3(0, 1.6, -6.5)),
       worldView: toWorld(new THREE.Vector3(0, 2.4, 1.6)),
       worldLight: { pos: toWorld(new THREE.Vector3(0, 6.9, -4)), target: toWorld(new THREE.Vector3(0, 1.5, -6)) },

@@ -264,7 +264,7 @@ export function frameStats(ms: number[]): { medianMs: number; p95Ms: number } {
 export const RECOVER_WINDOWS = 20;
 
 /** Kleinste interne Auflösung der dynamischen Anpassung */
-export const MIN_RES = 0.8;
+export const MIN_RES = 0.9;
 
 /** Misst rohe Frame-Zeiten und steuert Auflösung und Stufe. */
 export class AdaptiveQuality {
@@ -323,7 +323,7 @@ export class AdaptiveQuality {
   }
 
   private setRes(v: number) {
-    // Nie unter 80 %: darunter wirkt das Bild sichtbar verpixelt; dann lieber die Stufe senken
+    // Nie unter 90 %: Schon 80 % machen Schrift und Holz sichtbar weich (gemeldet am 22.12.2026); dann lieber die Stufe senken
     const r = Math.round(Math.min(1, Math.max(MIN_RES, v)) * 100) / 100;
     if (r === this.resScale) return;
     this.resScale = r;
@@ -362,23 +362,9 @@ export class AdaptiveQuality {
     const calm = fps >= 55 && p95 < 34;
     this.calmWindows = calm ? this.calmWindows + 1 : 0;
 
-    // Manuell gewählte Stufe: Effekte bleiben fest, nur die interne Auflösung passt sich bei Überlast an (0,8 bis 1,0)
-    if (this.mode !== 'auto') {
-      if (fps < target * 0.6 && this.resScale > MIN_RES) {
-        this.slowStreak = 0;
-        this.setRes(this.resScale - 0.1);
-        this.cooldown = 1;
-      } else if (this.slowStreak >= 2 && this.resScale > MIN_RES) {
-        this.slowStreak = 0;
-        this.setRes(this.resScale - 0.1);
-        this.cooldown = 1;
-      } else if (this.fastStreak >= 3 && this.resScale < 1) {
-        this.fastStreak = 0;
-        this.setRes(this.resScale + 0.1);
-        this.cooldown = 1;
-      }
-      return;
-    }
+    // Manuell gewählte Stufe: Stufe und volle Schärfe bleiben fest, auch wenn die Bildrate sinkt. Früher ging die
+    // Auflösung still auf 80 %; wer Ultra wählte, bekam dann ein weicheres Bild als auf Hoch.
+    if (this.mode !== 'auto') return;
 
     const i = TIERS.indexOf(this.tier);
     // Deutlich zu langsam: Stufe sofort senken, statt erst die Auflösung schrittweise zu verringern

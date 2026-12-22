@@ -8,6 +8,8 @@ export interface ExhibitEnv {
   camera: THREE.PerspectiveCamera;
   mats: Materials;
   settings: () => TierSettings;
+  /** «Bewegung reduzieren»: Zierbewegungen wie Kerzenflackern stehen dann still */
+  reducedMotion: () => boolean;
   /** Zeigt eine kurze Meldung in der Oberfläche */
   toast: (msg: string) => void;
   /** Setzt die Kamera im aktiven Raum auf die Ausgangsansicht zurück */
