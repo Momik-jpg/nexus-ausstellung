@@ -4,6 +4,7 @@ import type { Exhibit, ExhibitEnv } from './types';
 import { damp, emissive, light, mesh, plinth, box } from './kit';
 import { button, el, note, readouts, row, segmented, slider } from '../ui/controls';
 import { buildRig, loadBedrock, type BedrockRig } from './bedrock';
+import { place } from '../world/models';
 import { chainOf, chainRotation, chainVerdict } from './chain';
 
 function pixelTexture(seed: number, palette: string[]): THREE.CanvasTexture {
@@ -67,6 +68,13 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
     leg.position.set(x, 0.45, -7.6);
     root.add(leg);
   }
+
+  const crystal = new THREE.MeshStandardMaterial({ color: 0xb45cff, emissive: 0x5a1aa0, emissiveIntensity: 0.7, roughness: 0.25 });
+  // Auf der Werkbank: Mikroskop, Kristallproben unter der Glasglocke und in Gläsern
+  place(root, 'labor/korpus', mats, {}, 3.62, 0, -7.6);
+  place(root, 'labor/mikro', mats, {}, 4.25, 0.95, -7.55, -0.5, 1.15);
+  place(root, 'labor/glocke', mats, { accent: crystal }, 5.05, 0.95, -7.62, 0.4, 1.15);
+  place(root, 'labor/probe', mats, { accent: crystal }, 3.3, 0.95, -7.5, 0.1, 1.2);
 
   // ---------- Kreatur aus Würfeln mit Knochenhierarchie ----------
   const skin = new THREE.MeshStandardMaterial({ map: pixelTexture(7, ['#3a5a48', '#2f4d3d', '#466b55', '#29443a', '#527a62']), roughness: 0.9, envMapIntensity: 0.5 });

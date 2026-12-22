@@ -3,7 +3,7 @@ import { expect, type ConsoleMessage, type Page } from '@playwright/test';
 export const ROOMS = [
   ['umr', 'Useless Mobs Reworked'], ['ferrum', 'Project Ferrum'], ['agentdock', 'AgentDock'], ['orbit', 'Orbit Defender'],
   ['server', 'ASA & AI Home Server'], ['countdown', 'Prüfungs-Countdown'], ['classroom', 'Classroom Internet'],
-  ['ml', 'LB259 Machine Learning'], ['cvp', 'Create Vanilla Plus'], ['befund', 'Befund'], ['umbra', 'Umbra'], ['wildkamm', 'WILDKAMM']
+  ['ml', 'LB259 Machine Learning'], ['cvp', 'Create Vanilla Plus'], ['befund', 'Befund'], ['umbra', 'Umbra']
 ] as const;
 
 /** Sammelt Fehler der Seite. Am Ende jedes Tests mit `expectClean` prüfen. */

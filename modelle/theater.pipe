@@ -1,0 +1,50 @@
+# Shadow Theatre, mit Bob gebaut: räumliche Figuren für das Schattenspiel und der Theaterscheinwerfer.
+# Figuren stehen auf z = 0 und schauen nach -y; ihre Umrisse liegen breit in x, damit der Schatten lesbar bleibt.
+def karton(m) = m | smooth(40) | mat("paper", color=(0.07, 0.07, 0.07), roughness=0.8)
+def schwarz(m) = m | mat("blackMetal", color=(0.08, 0.085, 0.09), metallic=0.8, roughness=0.4)
+def messing(m) = m | mat("brass", color=(0.76, 0.60, 0.36), metallic=0.95, roughness=0.3)
+
+# Baum im Wind: gewundener Stamm, verjüngte Äste, Blätter an den Zweigenden
+def ast(pts, r0, r1) = tube(resample(pts, segs=12), r=[r0 + (r1 - r0) * i / 12 for i in range(13)], segs=10)
+_zweige = [
+  [(0.0, 0, 0.0), (0.05, 0, 0.5), (-0.03, 0, 1.0), (0.08, 0, 1.5), (0.20, 0, 2.05)],
+  [(0.0, 0, 0.8), (0.25, 0.03, 1.10), (0.52, 0.05, 1.25), (0.80, 0.02, 1.52)],
+  [(-0.02, 0, 0.98), (-0.25, -0.03, 1.28), (-0.48, -0.05, 1.42), (-0.62, 0, 1.72)],
+  [(0.02, 0, 1.25), (0.25, -0.05, 1.55), (0.45, -0.08, 1.75), (0.66, -0.04, 2.0)],
+  [(0.05, 0, 1.4), (-0.12, 0.05, 1.68), (-0.22, 0.08, 1.95), (-0.18, 0.05, 2.2)]
+]
+_dick = [(0.085, 0.018), (0.045, 0.012), (0.045, 0.012), (0.036, 0.010), (0.032, 0.010)]
+_wurzeln = [ast([(0, 0, 0.16), (0.10 * cos(a), 0.10 * sin(a), 0.05), (0.26 * cos(a), 0.20 * sin(a), 0.012)], 0.05, 0.012) for a in [0.3, 1.7, 3.0, 4.2, 5.3]]
+_blatt = sphere(0.09, segs=9, rings=5) | scale(1, 0.2, 0.55) | move(0.07, 0, 0)
+_mitten = [(0.80, 0.02, 1.52), (0.62, 0.03, 1.36), (-0.62, 0, 1.72), (-0.50, -0.04, 1.46), (0.66, -0.04, 2.0), (0.42, -0.07, 1.76), (-0.18, 0.05, 2.2), (-0.21, 0.07, 1.92), (0.20, 0, 2.05), (0.12, 0, 1.75)]
+_blaetter = [_blatt | rot(rand(i, 1) * 80 - 40, rand(i, 2) * 300 - 150, rand(i, 3) * 60 - 30) | move(_mitten[i % 10][0] + (rand(i, 4) - 0.5) * 0.26, _mitten[i % 10][1] + (rand(i, 5) - 0.5) * 0.18, _mitten[i % 10][2] + (rand(i, 6) - 0.5) * 0.24) for i in range(130)]
+baum_paper = karton(join([ast(_zweige[i], _dick[i][0], _dick[i][1]) for i in range(5)] + _wurzeln + _blaetter))
+
+# Tänzerin: ein Arm erhoben, weiter Rock, Ausfallschritt
+_kopf = sphere(0.10, segs=22, rings=14, at=(0.02, 0, 1.64)) | scale(0.92, 1, 1.06, ) | move(0, 0, -0.10)
+_dutt = sphere(0.05, segs=16, rings=10, at=(-0.06, 0.05, 1.72))
+_rumpf = loft([(0.92, [(0.12 * cos(a), 0.09 * sin(a)) for a in linspace(0, 5.98, 20)]), (1.08, [(0.085 * cos(a), 0.07 * sin(a)) for a in linspace(0, 5.98, 20)]), (1.26, [(0.13 * cos(a), 0.085 * sin(a)) for a in linspace(0, 5.98, 20)]), (1.38, [(0.15 * cos(a), 0.07 * sin(a)) for a in linspace(0, 5.98, 20)]), (1.44, [(0.05 * cos(a), 0.045 * sin(a)) for a in linspace(0, 5.98, 20)]), (1.56, [(0.042 * cos(a), 0.042 * sin(a)) for a in linspace(0, 5.98, 20)])])
+_rock = loft([(1.0 - 0.52 * k, [((0.10 + 0.40 * k * (0.75 + 0.25 * k) + 0.035 * k * sin(9 * a)) * cos(a) + 0.09 * k * k, (0.09 + 0.24 * k + 0.02 * k * sin(9 * a)) * sin(a)) for a in linspace(0, 6.196, 72)]) for k in linspace(1, 0, 9)])
+_arm1 = ast([(0.13, 0, 1.36), (0.30, -0.02, 1.48), (0.36, -0.03, 1.72), (0.28, -0.03, 1.94)], 0.042, 0.018)
+_arm2 = ast([(-0.13, 0, 1.36), (-0.33, -0.02, 1.26), (-0.50, -0.05, 1.32), (-0.68, -0.06, 1.42)], 0.042, 0.018)
+_bein1 = ast([(0.06, 0, 0.92), (0.09, -0.02, 0.50), (0.05, 0.02, 0.10), (0.05, -0.04, 0.02)], 0.075, 0.022)
+_bein2 = ast([(-0.05, 0, 0.92), (-0.25, 0.02, 0.62), (-0.52, 0.04, 0.44), (-0.66, 0.05, 0.36)], 0.075, 0.020)
+figur_paper = karton(join(_kopf, _dutt, _rumpf, _rock, _arm1, _arm2, _bein1, _bein2, sphere(0.024, segs=10, rings=8, at=[(0.27, -0.03, 1.96), (-0.70, -0.06, 1.43)])))
+
+# Gotischer Torbogen mit Säulen, Masswerk und Fialen
+_prof = [(0.045 * cos(a), 0.06 * sin(a)) for a in linspace(0, 5.76, 12)]
+def spitz(b, h, y, r) = tube([(-b, y, h)] + [(-b + 2 * b * (1 - cos(a)), y, h + 2 * b * sin(a)) for a in linspace(0.08, pi / 3, 14)] + [(b - 2 * b * (1 - cos(a)), y, h + 2 * b * sin(a)) for a in linspace(pi / 3 - 0.07, 0.08, 13)] + [(b, y, h)], r=r, segs=10)
+def saeule(x) = join(cyl(0.05, 1.1, segs=18, z0=0.12, at=(x, 0, 0)), box(0.17, 0.17, 0.10, z0=0, at=(x, 0, 0)), torus(0.058, 0.018, segs=20, rings=8, at=(x, 0, 0.13)), torus(0.056, 0.014, segs=20, rings=8, at=(x, 0, 1.16)), box(0.15, 0.15, 0.06, z0=1.19, at=(x, 0, 0)))
+_mass = join(spitz(0.235, 1.02, 0, 0.018) | move(-0.235, 0, 0), spitz(0.235, 1.02, 0, 0.018) | move(0.235, 0, 0), torus(0.31, 0.020, segs=40, rings=8) | rot(90, 0, 0) | move(0, 0, 1.62), [torus(0.132, 0.015, segs=24, rings=6) | rot(90, 0, 0) | move(0.155 * cos(a), 0, 1.62 + 0.155 * sin(a)) for a in [pi / 2, pi * 7 / 6, pi * 11 / 6]])
+def fiale(x, h) = join(box(0.09, 0.09, h, z0=1.24, at=(x, 0, 0)), cone(0.07, 0.004, 0.34, segs=4, z0=1.24 + h, at=(x, 0, 0)), sphere(0.02, segs=10, rings=8, at=(x, 0, 1.60 + h)))
+bogen_paper = karton(join(saeule(-0.55), saeule(0.55), cyl(0.028, 0.92, segs=14, z0=0.10), box(0.10, 0.10, 0.10, z0=0), spitz(0.55, 1.24, 0, 0.050), spitz(0.47, 1.24, 0, 0.022), _mass, fiale(-0.62, 0.42), fiale(0.62, 0.42), cone(0.035, 0.004, 0.20, segs=8, z0=2.20), sphere(0.03, segs=12, rings=8, at=(0, 0, 2.22))))
+
+# Theaterscheinwerfer: Lichtaustritt bei y = -0.17, Mitte im Ursprung
+scheinwerfer_blackMetal = schwarz(join(
+  revolve([(0.0, 0.16), (0.06, 0.16), (0.095, 0.12), (0.10, 0.02), (0.118, 0.0), (0.118, -0.15), (0.126, -0.15), (0.126, -0.17), (0.104, -0.17), (0.104, -0.02), (0.0, -0.02)], segs=40) | rot(-90, 0, 0),
+  [torus(0.104, 0.006, segs=36, rings=6) | rot(90, 0, 0) | move(0, y, 0) for y in [0.03, 0.055, 0.08, 0.105]],
+  tube([(-0.15, 0, 0), (-0.15, 0, 0.12), (-0.09, 0, 0.18), (0.09, 0, 0.18), (0.15, 0, 0.12), (0.15, 0, 0)], r=0.010, segs=10),
+  cyl(0.022, 0.30, segs=16, axis=x)))
+_klappe = box(0.21, 0.16, 0.004) | move(0, -0.08, 0) | rot(-38, 0, 0) | move(0, -0.17, 0.115)
+scheinwerfer_klappen = schwarz(join([_klappe | rot(0, a, 0) for a in [0, 90, 180, 270]]))
+scheinwerfer_brass = messing(join(cyl(0.024, 0.02, segs=18, axis=x, at=[(-0.162, 0, 0), (0.162, 0, 0)]), torus(0.122, 0.005, segs=40, rings=8) | rot(90, 0, 0) | move(0, -0.172, 0)))

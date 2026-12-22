@@ -1,0 +1,49 @@
+Software License 2.0
+Copyright (c) 2026 Andrin Maag (Momik, Momik-jpg), Aleksandar Nikolic (AleksZyro) and contributors
+SPDX-License-Identifier: LicenseRef-Momik-Commercial-Lawful-Use-2.0
+
+This license covers the original project material that Andrin Maag and the rights holders he represents are entitled to license.
+The GPL-3.0-only grant for the earlier source at commit 1164ba99f09c747234e904ed151ad43df531a467 and other GPL-covered material remains available under its own terms. The original GPL text is included in `LICENSES/UMR-GPL-3.0-legacy.txt`. The payment conditions in this license do not apply when that material is used solely under GPL-3.0-only.
+
+Permission is granted to use, copy, modify, redistribute and sell the covered
+material and modified versions, in source or compiled form, including for
+commercial purposes, subject to the following conditions.
+
+1. Attribution
+   When redistributing the covered material or a modified version, retain the
+   attribution to Andrin Maag (Momik-jpg), the applicable copyright notices,
+   and the complete text of this license.
+
+2. Lawful use
+   Use, modification and distribution under this license must comply with the
+   law applicable to the activity. This permission does not cover using the
+   material to create or distribute anything unlawful.
+
+3. Commercial revenue and royalty
+   The first CHF 10,000 of covered revenue per provider, project and calendar
+   year is royalty-free. The provider owes the rights holders a royalty of 5%
+   only on the part of its covered revenue above CHF 10,000 for that year.
+   For example, CHF 12,000 of covered revenue gives a royalty of CHF 100.
+
+   A provider is the person or organisation that receives the relevant
+   revenue. Covered revenue is money received from selling or commercially
+   licensing the software or providing paid services with it, to the extent
+   directly attributable to this project or a modified version. Receipts are
+   combined across versions of this project. Subtract refunds and separately
+   collected sales taxes or VAT. Other operating costs do not reduce revenue.
+   Convert receipts in other currencies to CHF using a published exchange
+   rate for the date of receipt.
+
+   Calculate royalties at the close of each calendar year. If a royalty is
+   due, contact Andrin Maag (Momik-jpg) through the repository's project
+   contact to arrange payment to the rights holders.
+
+4. Earlier and separate licenses
+   This is a separate permission. Previously granted rights, statutory
+   exceptions, and third-party licenses apply under their own terms. This
+   royalty does not attach to activity authorised solely by those rights.
+
+The material is provided as is, without warranties of any kind. To the extent
+permitted by applicable law, the licensors are not liable for claims, losses,
+or damages arising from the material, its use, or its distribution. Mandatory
+statutory rights and liabilities apply.

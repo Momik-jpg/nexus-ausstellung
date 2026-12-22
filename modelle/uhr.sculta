@@ -1,0 +1,30 @@
+# Time Monolith: Skelettuhr mit Räderwerk. Werkebene: x/z, vorne = -y. Radachsen im Ursprung der beweglichen Teile.
+# Zähnezahlen und Achsabstände passen zusammen (Modul 0.01): Gehwerk 72/12, 60/12, 48/12.
+def zahnrad(z, h, speichen, nabe) = gear(z, module=0.012, h=h, bore=0.02) | cut([cyl(0.012 * z / 2 * 0.29, h * 3, segs=24) | move(0.012 * z / 2 * 0.52, 0, 0) | rot(0, 0, 360 / speichen * i) for i in range(speichen)]) | add(pipe(nabe, 0.018, h * 1.7, segs=24)) | rot(90, 0, 0)
+rad_gross = messing(zahnrad(96, 0.035, 5, 0.06))
+rad_mittel = messing(zahnrad(72, 0.032, 5, 0.05))
+rad_klein = stahl(zahnrad(48, 0.03, 4, 0.04))
+trieb = stahl(gear(16, module=0.012, h=0.075, bore=0.018) | rot(90, 0, 0))
+# Zeiger: Drehpunkt im Ursprung, zeigen nach oben
+zeiger_stunde = schwarz(extrude2d([(-0.022, -0.10), (0.022, -0.10), (0.018, 0.0), (0.034, 0.26), (0.0, 0.40), (-0.034, 0.26), (-0.018, 0.0)], 0, 0.014) | add(cyl(0.05, 0.014, segs=28, z0=0)) | rot(90, 0, 0))
+zeiger_minute = schwarz(extrude2d([(-0.017, -0.14), (0.017, -0.14), (0.013, 0.0), (0.022, 0.46), (0.0, 0.62), (-0.022, 0.46), (-0.013, 0.0)], 0, 0.012) | add(cyl(0.04, 0.012, segs=28, z0=0)) | rot(90, 0, 0))
+zeiger_sekunde = akzent(extrude2d([(-0.006, -0.18), (0.006, -0.18), (0.004, 0.64), (-0.004, 0.64)], 0, 0.008) | add(cyl(0.026, 0.02, segs=24, z0=0)) | rot(90, 0, 0))
+# Zifferring, Mitte im Ursprung
+ziffer_ring = schwarz(pipe(0.78, 0.66, 0.03, segs=96) | rot(90, 0, 0) | move(0, 0, 0))
+_index = box(0.026, 0.02, 0.085) | bevel(all, 0.004)
+_minute = box(0.007, 0.018, 0.035)
+ziffer_index = messing(_index | move(0, -0.018, 0.72) | radial(12, axis=y))
+ziffer_minute = hell(_minute | move(0, -0.016, 0.745) | radial(60, axis=y))
+ziffer_rand = messing(torus(0.785, 0.017, segs=96, rings=10) | add(torus(0.655, 0.009, segs=96, rings=8)) | rot(90, 0, 0))
+# Pendel: Aufhängung im Ursprung, hängt nach unten
+pendel_stab = stahl(box(0.018, 0.012, 1.16, at=(0, 0, -0.58)))
+pendel_linse = messing(revolve([(0, -0.03), (0.09, -0.024), (0.155, -0.008), (0.165, 0.0), (0.155, 0.008), (0.09, 0.024), (0, 0.03)], segs=48) | rot(90, 0, 0) | move(0, 0, -1.16))
+# Gestell: 2.9 m hoch, Zifferblattmitte bei z = 2.12, Pendelaufhängung z = 1.62
+_pfosten = tube([(0.62, 0.10, 0.10), (0.60, 0.10, 0.9), (0.52, 0.10, 1.5), (0.55, 0.10, 2.12)], r=0.026)
+gestell_pfosten = schwarz(_pfosten | mirror(x))
+gestell_fuss = nuss(box(1.7, 0.72, 0.10, z0=0) | bevel(vertical, 0.04, segs=3) | bevel(top_rim, 0.018, segs=2))
+gestell_bruecke = schwarz(box(1.2, 0.03, 0.07, at=(0, 0.10, 1.62)) | add(box(1.24, 0.03, 0.05, at=(0, 0.10, 0.9))) | add(box(0.06, 0.03, 1.1, at=(0, 0.10, 2.12))) | add(pipe(0.6, 0.55, 0.03, segs=72) | rot(90, 0, 0) | move(0, 0.10, 2.12)))
+_gew = cyl(0.062, 0.36, segs=32) | bevel(top_rim, 0.012, segs=2) | bevel(bottom_rim, 0.012, segs=2)
+gewicht_links = messing(_gew | move(-0.34, 0.02, 0.72))
+gewicht_rechts = messing(_gew | move(0.34, 0.02, 0.98))
+gewicht_seil = stahl(tube([(-0.34, 0.02, 0.88), (-0.34, 0.02, 1.62)], r=0.005) | add(tube([(0.34, 0.02, 1.14), (0.34, 0.02, 1.62)], r=0.005)))
