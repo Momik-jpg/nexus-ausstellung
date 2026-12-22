@@ -1,0 +1,42 @@
+# Arcade Chamber: Spielautomat mit klassischem Seitenprofil, Steuerpult, Planetarium. Vorne = -y.
+# Automat: 0.86 breit, 2.3 hoch. Bildschirm (0.70 x 0.40) und Leuchtschild (0.76 x 0.20) setzt NEXUS ein.
+def seite(d) = [(-0.40, 0.03), (0.40, 0.03), (0.40, 2.30), (-0.30, 2.30), (-0.34, 2.26), (-0.34, 2.03), (-0.10, 1.93), (-0.21, 1.36), (-0.23, 1.31), (-0.46, 1.21), (-0.48, 1.12), (-0.44, 1.02), (-0.36, 0.94), (-0.36, 0.12), (-0.40, 0.08)]
+_wange = extrude2d(seite(0), 0, 0.03) | rot(90, 0, 0) | rot(0, 0, 90) | rot(0, 0, 0)
+automat_wange = schwarz(_wange | move(0.40, 0, 0) | mirror(x))
+_innen = [(-0.33, 0.10), (0.38, 0.10), (0.38, 2.27), (-0.31, 2.27), (-0.31, 2.04), (-0.04, 1.92), (-0.17, 1.36), (-0.185, 1.266), (-0.42, 1.176), (-0.43, 1.11), (-0.40, 1.03), (-0.33, 0.95)]
+automat_korpus = kunststoff(extrude2d(_innen, 0, 0.80) | rot(90, 0, 0) | rot(0, 0, 90) | move(-0.40, 0, 0) | cut(box(0.60, 0.1, 0.30, at=(0, -0.36, 0.34))))
+_kante = tube([(0.415, p[0], p[1]) for p in seite(0)] + [(0.415, -0.40, 0.03)], r=0.011)
+automat_kante = akzent(_kante | mirror(x))
+_tuer = box(0.26, 0.014, 0.28) | bevel(all, 0.005) | cut(box(0.05, 0.04, 0.09, at=(0, -0.01, 0.05)))
+automat_muenztuer = stahl(_tuer | move(-0.145, -0.315, 0.34) | mirror(x))
+automat_schlitz = leuchte(box(0.038, 0.01, 0.075, at=(-0.145, -0.312, 0.39)) | mirror(x))
+_gitter = box(0.012, 0.03, 0.06)
+automat_lautsprecher = stahl(_gitter | move(-0.32, -0.225, 1.985) | rot(0, 0, 0) | array(10, (0.022, 0, 0)) | add(_gitter | move(0.122, -0.225, 1.985) | array(10, (0.022, 0, 0))))
+automat_stick = stahl(cyl(0.009, 0.11, segs=12, at=(-0.2, -0.29, 1.28)) | add(cyl(0.035, 0.012, segs=24) | rot(20.9, 0, 0) | move(-0.2, -0.29, 1.232)))
+automat_kugel = akzent(sphere(0.032, segs=22, rings=12, at=(-0.2, -0.29, 1.345)))
+_knopf = cyl(0.026, 0.03, segs=22) | bevel(top_rim, 0.007, segs=2) | rot(20.9, 0, 0)
+automat_knopf = messing(_knopf | move(0.06, -0.30, 1.238) | array(3, (0.085, 0.012, 0.005)))
+automat_knopf2 = akzent(_knopf | move(0.08, -0.21, 1.272) | array(3, (0.085, 0.012, 0.005)))
+# Steuerpult (Mitte = Ursprung, Oberkante bei z = 1.125)
+_pult = [(-0.36, 0), (0.33, 0), (0.36, 0.95), (0.33, 1.10), (-0.40, 1.02), (-0.42, 0.93), (-0.30, 0.86)]
+pult_korpus = nuss(extrude2d(_pult, 0, 1.30) | rot(90, 0, 0) | rot(0, 0, 90) | move(-0.65, 0, 0))
+_wange2 = [(-0.40, 0), (0.37, 0), (0.40, 0.95), (0.37, 1.135), (-0.42, 1.05), (-0.455, 0.93), (-0.34, 0.84)]
+pult_wange = schwarz(extrude2d(_wange2, 0, 0.04) | rot(90, 0, 0) | rot(0, 0, 90) | move(0.65, 0, 0) | mirror(x))
+pult_blende = stahl(box(1.28, 0.66, 0.012) | rot(6.25, 0, 0) | move(0, -0.02, 1.070))
+pult_sockel = schwarz(cyl(0.085, 0.03, segs=32, z0=1.055, at=(-0.3, 0, 0)) | bevel(top_rim, 0.01, segs=2) | add(cone(0.05, 0.02, 0.06, segs=24, at=(-0.3, 0, 1.11))))
+# Steuerknüppel: Drehpunkt im Ursprung, sitzt im Pult bei (-0.3, 0, 1.08)
+stick_stab = stahl(cyl(0.014, 0.17, segs=14, z0=0))
+stick_knauf = messing(sphere(0.052, segs=28, rings=16, at=(0, 0, 0.20)))
+pult_ring = schwarz(pipe(0.098, 0.074, 0.03, segs=36, at=(0.3, 0, 1.087)))
+pult_knopf = akzent(cyl(0.072, 0.045, segs=36, z0=1.08, at=(0.3, 0, 0)) | bevel(top_rim, 0.014, segs=3))
+pult_taste = messing(cyl(0.022, 0.03, segs=18, at=(-0.09, 0.0, 1.083)) | array(3, (0.09, 0, 0)))
+# Planetarium: Messingringe um einen Planeten. Mitte im Ursprung, Fuss bei z = -1.6
+_band = pipe(1.28, 1.24, 0.05, segs=120)
+himmel_ring1 = messing(_band | rot(68, 12, 0))
+himmel_ring2 = messing(pipe(1.12, 1.085, 0.04, segs=108) | rot(24, -32, 0))
+himmel_ring3 = stahl(pipe(0.94, 0.915, 0.03, segs=96) | rot(98, 40, 0))
+himmel_planet = kupfer(sphere(0.34, segs=48, rings=28))
+himmel_saturn = messing(pipe(0.60, 0.44, 0.012, segs=80) | rot(18, 14, 0))
+himmel_mond = stahl(sphere(0.075, segs=24, rings=14, at=(0.98, -0.42, 0.42)) | add(sphere(0.05, segs=20, rings=12, at=(-0.72, -0.62, -0.38))) | add(sphere(0.095, segs=28, rings=16, at=(-0.55, 0.65, 0.78))))
+himmel_achse = schwarz(tube([(0.36, 0, -1.55), (0.22, 0, -1.2), (0.0, 0, -0.6), (0, 0, 0.0)], r=0.022))
+himmel_fuss = nuss(cyl(0.42, 0.10, segs=56, z0=-1.6) | bevel(top_rim, 0.03, segs=3))

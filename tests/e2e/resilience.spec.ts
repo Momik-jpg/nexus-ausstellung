@@ -1,6 +1,6 @@
 // Ausfälle: Netz, fehlende Dateien, verlorener Grafikkontext, fremde Schnittstelle.
 import { expect, test } from '@playwright/test';
-import { enter, hasWebGL2, panelButton, prefer3D, ROOMS } from './helpers';
+import { enter, expectClean, hasWebGL2, panelButton, prefer3D, ROOMS, watch } from './helpers';
 
 test('3D-Dateien nicht ladbar: Die Projektansicht bleibt nutzbar, ein Hinweis bietet das Neuladen an', async ({ page }) => {
   const engineChunk = /assets\/engine-.*\.js/;
@@ -104,4 +104,21 @@ test('Modell des UMR-Raums fehlt: Der Würfel-Nachbau steht da, der Raum bleibt 
   await enter(page, 'umr');
   await expect(page.locator('.panel')).toContainText('Würfel-Nachbau');
   await expect(page.locator('.panel [role=radiogroup]').first()).toBeVisible();
+});
+
+test('Modelle der Exponate fehlen: Alle elf Räume stehen mit einfachen Formen da und bleiben bedienbar', async ({ page }) => {
+  test.setTimeout(180_000);
+  const problems = watch(page);
+  await prefer3D(page);
+  await page.route(/models\/ausstellung\.pack/, (r) => r.fulfill({ status: 404, body: '' }));
+  await page.goto('/');
+  test.skip(!(await hasWebGL2(page)), 'ohne WebGL 2 nicht prüfbar');
+  await enter(page, ROOMS[0][0]);
+  for (const [i, [, name]] of ROOMS.entries()) {
+    if (i) await panelButton(page, 'Nächster').click();
+    await expect(page.locator('.panel-title')).toHaveText(name);
+    expect(await page.locator('.panel .ctl-group, .panel .insp, .panel .ctl-row').count()).toBeGreaterThan(0);
+  }
+  // Nur das absichtlich fehlende Modell darf in der Konsole stehen
+  expectClean(problems, [/status of 404/]);
 });

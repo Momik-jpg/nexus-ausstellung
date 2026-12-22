@@ -1,5 +1,49 @@
 # Veröffentlichungen
 
+## 22. Dezember 2026 · (23) Neue Modelle in allen elf Räumen, Raum 12 entfernt
+
+- **Stand:** Branch `claude/project-thread-byow68`, **nicht gemergt, nicht deployt**.
+- **Raum 12 entfernt:** WILDKAMM ist eingestellt. Die Ausstellung endet nach Raum 11, die Halle ist wieder eine Raumbreite
+  kürzer, der Spiellink kommt nicht mehr vor. `games/wildkamm` und die Website des Spiels sind nicht berührt.
+- **Neue Modelle:** Mikroskop und Glasglocke (01), Platine mit Kupferkühler (02), Roboter mit Ladestationen (03),
+  Spielautomaten, Steuerpult und Planetarium (04), Serverracks und Arbeitsplatz (05), Standuhr mit laufendem Räderwerk (06),
+  Pulte, Stühle und Laptops (07), Hocker (08), Schilde, Schwerter und Amboss (09), Tresortür mit Handrad (10), Baum, Tänzerin,
+  gotischer Bogen und Scheinwerfer (11). Gebaut mit Sculta und Bob, Quellen und Anleitung in `modelle/`.
+- **2D-Ansicht:** die zehn Raumbilder neu aufgenommen, Alternativtexte angepasst.
+
+### Gemessen
+
+Cloud, Chromium mit Software-Grafik, Stufe Hoch, 1280 × 720, ein Bild je Raum. Eine Bildrate lässt sich so nicht messen.
+
+| Raum | Zeichenaufrufe vorher → nachher | Dreiecke vorher → nachher |
+|---|---|---|
+| Halle | 765 → 821 | 243k → 268k |
+| 01 | 545 → 600 | 103k → 128k |
+| 02 | 395 → 410 | 133k → 191k |
+| 03 | 367 → 301 | 156k → 355k |
+| 04 | 285 → 277 | 91k → 165k |
+| 05 | 356 → 245 | 308k → 396k |
+| 06 | 203 → 269 | 122k → 291k |
+| 07 | 203 → 214 | 131k → 149k |
+| 08 | 249 → 258 | 137k → 166k |
+| 09 | 268 → 306 | 136k → 233k |
+| 10 | 221 → 244 | 122k → 189k |
+| 11 | 193 → 204 | 65k → 145k |
+
+Shaderprogramme unverändert 68. Zusätzlicher Download: eine Datei von 1,4 MB.
+
+### Geprüft
+
+- `npm run build`: Typen, Unit-Tests, Ladebudget (3D-Engine 242,1 von 262 KB gzip, Startseite 7,0 von 7,5 KB).
+- Browser-Tests in der Cloud (Chromium samt Handy- und Ultrabreit-Format, Software-Grafik): 71 von 72 grün, ganze Führung
+  grün. Rot: `befund.spec.ts` «langer Text» (257 und 267 ms, Grenze 200 ms). Der Stand davor ist unter gleichen Bedingungen
+  ebenso rot (244 und 282 ms).
+- Neuer Test: Fehlt die Modelldatei, stehen alle elf Räume mit einfachen Formen da und bleiben bedienbar.
+
+### Offen
+
+- Bildrate auf echter Grafikkarte, Freigabelauf (`npm run e2e:release`), Firefox und WebKit mit 3D.
+
 ## 10. Dezember 2026 · (22) Raum 12: WILDKAMM als Insel-Diorama
 
 - **Stand:** PR 19 in `main` gemergt (6726452), dazu die Korrektur des Spiellinks. Enthält PR 16 (Eintrag 21).

@@ -3,6 +3,7 @@ import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { hitPlaneY, light, mesh, box } from './kit';
 import { button, note, readouts, row, slider } from '../ui/controls';
+import { model } from '../world/models';
 
 const MAX_AP = 4;
 
@@ -81,7 +82,19 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
     m.makeTranslation(d.x, 0.785, d.z + 0.05); bases.setMatrixAt(i, m);
     m.compose(new THREE.Vector3(d.x, 0.93, d.z - 0.12), q, new THREE.Vector3(1, 1, 1)); screens.setMatrixAt(i, m);
   });
-  root.add(tops, legs, screens, bases);
+  // Modelle: Pult, Stuhl und Laptop; die Bildschirme behalten ihre Farbe nach Empfang und liegen im Deckel
+  const SCHOOL: [string, number, number][] = [['klasse/pult', 0, 0], ['klasse/stuhl', 0, 0.42], ['klasse/laptop', 0.751, 0.06]];
+  const school = SCHOOL.map(([name, y, dz], k) => model(name, mats, {}, desks.map((d, i) => {
+    // Stühle stehen nicht wie abgemessen, sondern leicht verschoben und verdreht
+    const loose = k === 1 ? Math.sin(i * 12.9) : 0;
+    return new THREE.Matrix4().makeRotationY(loose * 0.22).setPosition(d.x + loose * 0.06, y, d.z + dz + Math.cos(i * 7.7) * loose * 0.05);
+  })));
+  if (school.every((g) => g)) {
+    root.add(...school as THREE.Group[], screens);
+    const lid = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(-14));
+    const fit = new THREE.Vector3(0.335 / 0.42, 0.21 / 0.28, 0.2);
+    desks.forEach((d, i) => screens.setMatrixAt(i, m.compose(new THREE.Vector3(d.x, 0.751 + 0.1275, d.z + 0.06 - 0.146), lid, fit)));
+  } else root.add(tops, legs, screens, bases);
 
   // Access Points auf Ständern
   const aps: { pos: THREE.Vector3; group: THREE.Group }[] = [];
@@ -97,7 +110,8 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.006, 6, 48), apMat);
     ring.rotation.x = Math.PI / 2;
     ring.position.y = 2.2;
-    g.add(pole, foot, head, ring);
+    const stand = model('klasse/ap', mats);
+    if (stand) { g.add(stand, ring); ring.scale.setScalar(1.19); ring.position.y = 2.185; } else g.add(pole, foot, head, ring);
     g.position.set(x, 0, z);
     root.add(g);
     aps.push({ pos: g.position, group: g });
@@ -133,7 +147,7 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
         if (s >= 0.45) ok++;
         worst = Math.min(worst, s);
         const k = THREE.MathUtils.clamp((s - 0.2) / 0.6, 0, 1);
-        c.setRGB(0.25 + 0.6 * k, 0.25 + 0.75 * k, 0.3 + 0.9 * k).multiplyScalar(0.4 + 2.2 * k);
+        c.setRGB(0.25 + 0.6 * k, 0.25 + 0.75 * k, 0.3 + 0.9 * k).multiplyScalar(0.35 + 0.85 * k);
         screens.setColorAt(i, c);
       });
       if (screens.instanceColor) screens.instanceColor.needsUpdate = true;

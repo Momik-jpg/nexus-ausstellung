@@ -3,6 +3,7 @@ import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { hitPlaneY, light, mesh, box } from './kit';
 import { button, note, readouts, row, segmented } from '../ui/controls';
+import { model } from '../world/models';
 
 // Logistische Regression mit optional quadratischen Merkmalen, trainiert per Gradientenabstieg.
 // Merkmale: [x, y, x², y², xy, 1]
@@ -59,6 +60,10 @@ export function createML(project: Project, env: ExhibitEnv): Exhibit {
   const glassTop = mesh(box(TW, 0.02, TD), mats.glass, false);
   glassTop.position.set(CENTER.x, TABLE_Y + 0.012, CENTER.z);
   root.add(glassTop);
+
+  // Hocker rund um den Tisch
+  const stools = model('klasse/hocker', mats, {}, [[-1.25, 1.62, 0.2], [0.35, 1.7, 0.9], [2.72, 0.35, 0.4], [-2.7, -0.4, 1.1]].map(([x, z, ry]) => new THREE.Matrix4().makeRotationY(ry).setPosition(CENTER.x + x, 0, CENTER.z + z)));
+  if (stools) root.add(stools);
 
   // Datenpunkte als Messing-/Stahl-Pucks
   const puckGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.03, 20);

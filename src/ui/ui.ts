@@ -113,7 +113,7 @@ export class UI {
     const liteBtn = el('button', 'btn btn-ghost btn-large', 'Projekte als Liste ansehen');
     liteBtn.type = 'button';
     liteBtn.addEventListener('click', () => h.lite());
-    this.guideBtn = el('button', 'btn btn-ghost btn-large', 'Führung, rund 3 Minuten');
+    this.guideBtn = el('button', 'btn btn-ghost btn-large', 'Führung, rund 2½ Minuten');
     this.guideBtn.type = 'button';
     this.guideBtn.disabled = true;
     this.guideBtn.title = 'Die Kamera geht von selbst durch alle Räume. Jede Eingabe übergibt dir die Steuerung.';

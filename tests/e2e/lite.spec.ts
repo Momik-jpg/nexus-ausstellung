@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { expectClean, ROOMS, watch } from './helpers';
 
 test.describe('Projektansicht', () => {
-  test('Erstbesuch: alle zwölf Projekte, eine Hauptüberschrift, kein 3D-Download vor der Auswahl', async ({ page }) => {
+  test('Erstbesuch: alle elf Projekte, eine Hauptüberschrift, kein 3D-Download vor der Auswahl', async ({ page }) => {
     const problems = watch(page);
     const requests: string[] = [];
     page.on('request', (r) => requests.push(r.url()));

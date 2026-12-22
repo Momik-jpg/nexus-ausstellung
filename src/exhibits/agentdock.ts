@@ -2,9 +2,12 @@ import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { damp, light, mesh, plinth, box } from './kit';
+import { model } from '../world/models';
 import { button, list, note, readouts, row, segmented } from '../ui/controls';
 
 const MAX_PULSES = 6;
+/** Massstab der Roboter: rund 1,7 m hoch */
+const BOT = 1.35;
 
 function cableMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -48,21 +51,30 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
   const core = new THREE.Vector3(0, 0, -3.8);
 
   // Koordinator: Säule aus schwarzem Metall mit Messingband
+  const coreLight = new THREE.MeshBasicMaterial();
+  const hub = model('agenten/nabe', mats, { glow: coreLight });
+  const simple = new THREE.Group();
+  if (hub) { hub.position.copy(core); root.add(hub); } else root.add(simple);
   const coreBase = plinth(mats, 1.4, 0.2, 1.4);
   coreBase.position.copy(core);
-  root.add(coreBase);
+  simple.add(coreBase);
   const column = mesh(new THREE.CylinderGeometry(0.32, 0.36, 1.9, 48), mats.blackMetal);
   column.position.set(core.x, 1.15, core.z);
-  root.add(column);
+  simple.add(column);
   const band = mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.08, 48), mats.brass);
   band.position.set(core.x, 1.85, core.z);
-  root.add(band);
+  simple.add(band);
   const coreGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.335, 0.335, 0.5, 48, 1, true), new THREE.MeshBasicMaterial({ color: 0x9c8cff, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false }));
   coreGlow.position.set(core.x, 0.6, core.z);
-  root.add(coreGlow);
+  simple.add(coreGlow);
 
-  // Agenten: Glasfinnen im Bogen, Lastanzeige als Lichtsäule im Glas
+  // Agenten: kleine Roboter auf Ladestationen im Bogen. Augen, Brustlicht und Standring zeigen die Last.
+  // Ohne die Modelle stehen an ihrer Stelle Glasfinnen mit einer Lichtsäule.
   const N = 5;
+  const standAt = Array.from({ length: N }, () => new THREE.Matrix4());
+  const botGlow = new THREE.MeshBasicMaterial({ color: 0xffffff }), dockGlow = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const bots = model('agenten/bot', mats, { glow: botGlow, accent: new THREE.MeshStandardMaterial({ color: 0x7d6cff, roughness: 0.35 }) }, standAt);
+  const docks = model('agenten/dock', mats, { accent: dockGlow }, standAt);
   const agents = Array.from({ length: N }, (_, i) => {
     const a = (-0.95 + (i / (N - 1)) * 1.9);
     const pos = new THREE.Vector3(Math.sin(a) * 4.4, 0, core.z - Math.cos(a) * 4.2 + 0.4);
@@ -87,7 +99,7 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
     const cap = mesh(box(0.92, 0.04, 0.14), mats.metal);
     cap.position.y = 3.53;
     g.add(foot, fin, bar, cap);
-    root.add(g);
+    if (!bots) root.add(g);
     // Kabel vom Koordinator zum Agenten
     const start = new THREE.Vector3(core.x, 0.03, core.z);
     const end = new THREE.Vector3(pos.x, 0.03, pos.z);
@@ -96,8 +108,34 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
     const cm = cableMaterial();
     const cable = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.025, 6, false), cm);
     root.add(cable);
-    return { group: g, bar, barMat, cable: cm, load: 0, shown: 0, name: `Agent ${String.fromCharCode(65 + i)}` };
+    return { group: g, bar, barMat, cable: cm, base: g.matrix, load: 0, shown: 0, name: `Agent ${String.fromCharCode(65 + i)}` };
   });
+
+  const pose = new THREE.Matrix4(), lift = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(BOT, BOT, BOT);
+  const upAxis = new THREE.Vector3(0, 1, 0), tint = new THREE.Color();
+  const each = (g: THREE.Group, fn: (m: THREE.InstancedMesh) => void) => g.children.forEach((o) => fn(o as THREE.InstancedMesh));
+  agents.forEach((a) => a.group.updateMatrix());
+  if (bots && docks) {
+    root.add(bots, docks);
+    agents.forEach((a, i) => each(docks, (m) => m.setMatrixAt(i, pose.copy(a.base).scale(size))));
+  }
+  /** Beschäftigte Roboter wippen und schauen leicht hin und her; wer nichts zu tun hat, steht still */
+  const moveBots = (t: number) => {
+    if (!bots || !docks) return;
+    agents.forEach((a, i) => {
+      lift.set(0, 0.05 * BOT + a.shown * 0.03 * (1 + Math.sin(t * 2.6 + i * 1.9)), 0);
+      turn.setFromAxisAngle(upAxis, a.shown * 0.22 * Math.sin(t * 0.9 + i * 2.3));
+      pose.compose(lift, turn, size).premultiply(a.base);
+      each(bots, (m) => { m.setMatrixAt(i, pose); m.instanceMatrix.needsUpdate = true; });
+      tint.setRGB(0.72, 0.68, 1).multiplyScalar(0.7 + a.shown * 2.6);
+      for (const [g, slot] of [[bots, 'glow'], [docks, 'accent']] as const) {
+        const m = g.getObjectByName(slot) as THREE.InstancedMesh;
+        m.setColorAt(i, tint);
+        m.instanceColor!.needsUpdate = true;
+      }
+    });
+  };
+  moveBots(0);
 
   // ---------- Scheduler (echte Logik, simulierte Arbeit) ----------
   const queue: number[] = [];
@@ -186,9 +224,11 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
         a.bar.scale.y = 0.15 + a.shown * 2.9;
         a.barMat.color.setRGB(0.7, 0.66, 1).multiplyScalar(0.6 + a.shown * 3);
       });
+      moveBots(t);
       const busy = tasks.length;
       const cg = coreGlow.material as THREE.MeshBasicMaterial;
       cg.opacity = damp(cg.opacity, Math.min(0.6, queue.length * 0.08 + busy * 0.04), 3, dt);
+      coreLight.color.setRGB(0.61, 0.55, 1).multiplyScalar(0.9 + cg.opacity * 4);
       out('queue', String(queue.length));
       out('active', String(busy));
       out('done', String(done));

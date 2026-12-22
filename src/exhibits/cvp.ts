@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { damp, light, mesh, plinth } from './kit';
+import { contactShadow, damp, light, mesh, plinth } from './kit';
 import { note, segmented, slider } from '../ui/controls';
+import { model, place } from '../world/models';
 
 // Generische Voxel-Objekte (16 × 16 Sprites, extrudiert). Keine Assets aus der Mod.
 const PALETTE: Record<string, [number, number, number, number]> = {
@@ -114,11 +115,24 @@ export function createCVP(project: Project, env: ExhibitEnv): Exhibit {
     root.add(rod);
     stands.push({ id: it.id, pivot, glow: v.glow, lift: 0 });
   });
-  // Waffenwand: Schlitze im Beton mit Messingleisten
-  for (let i = 0; i < 5; i++) {
-    const strip = mesh(new THREE.BoxGeometry(9.5, 0.025, 0.06), mats.brass);
-    strip.position.set(0, 3.8 + i * 0.5, -9.96);
+  // Waffenwand: Messingleisten rechts neben der Raumnummer, daran Rundschilde mit gekreuzten Schwertern
+  for (let i = 0; i < 2; i++) {
+    const strip = mesh(new THREE.BoxGeometry(7, 0.025, 0.06), mats.brass);
+    strip.position.set(1.9, 3.85 + i * 1.7, -10.95);
     root.add(strip);
+  }
+  const at = (x: number, y: number, z: number, rz: number, k: number) => new THREE.Matrix4().makeRotationZ(rz).scale(new THREE.Vector3(k, k, k)).setPosition(x, y, z);
+  const shieldX = [-0.5, 1.9, 4.3];
+  const blades = model('waffenkammer/schwert', mats, {}, shieldX.flatMap((x) => [-1, 1].map((s) => at(x + s * 0.37, 4.31, -10.9 + s * 0.012, s * 0.72, 1.25))));
+  const shields = model('waffenkammer/schild', mats, {}, shieldX.map((x) => at(x, 4.7, -10.78, 0, 0.74)));
+  if (blades && shields) root.add(blades, shields);
+  // Schmiedeecke und Ständer mit Stangenwaffen
+  if (place(root, 'waffenkammer/amboss', mats, {}, 4.1, 0, -8.7, 0.5)) {
+    const shade = contactShadow(1.3, 1.3, 0.6);
+    shade.position.set(4.1, 0.004, -8.7);
+    root.add(shade);
+    place(root, 'waffenkammer/hammer', mats, {}, 4.1, 0, -8.7, 0.5);
+    place(root, 'waffenkammer/staender', mats, {}, -4.6, 0, -9.7, 0.25);
   }
 
   let selected: ItemId = 'sword';

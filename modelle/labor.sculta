@@ -1,0 +1,28 @@
+# Creature Laboratory: Mikroskop, Glasglocke mit Kristallen, Probengläser, Schubladenkorpus. Vorne = -y, Tischhöhe z = 0.
+mikro_fuss = hell(box(0.24, 0.32, 0.045, z0=0) | bevel(vertical, 0.05, segs=5) | bevel(top_rim, 0.012, segs=2))
+_arm = sweep(rect2d(0.075, 0.06, r=0.015), bezier([(0, 0.11, 0.03), (0, 0.20, 0.20), (0, 0.18, 0.40), (0, 0.02, 0.43)], segs=16), up=(1, 0, 0))
+mikro_arm = hell(_arm)
+mikro_tisch = schwarz(box(0.20, 0.18, 0.014, z0=0.165, at=(0, -0.02, 0)) | bevel(vertical, 0.012, segs=2) | add(box(0.05, 0.14, 0.03, z0=0.14, at=(0, 0.08, 0))))
+mikro_licht = leuchte(cyl(0.034, 0.012, segs=28, z0=0.042, at=(0, -0.03, 0)))
+mikro_revolver = stahl(cyl(0.048, 0.035, segs=32, at=(0, -0.02, 0.365)) | add(cyl(0.015, 0.09, segs=18, at=(0, -0.02, 0.31))) | add(cyl(0.013, 0.065, segs=18) | rot(28, 0, 0) | move(0, 0.022, 0.325)) | add(cyl(0.013, 0.065, segs=18) | rot(0, 28, 0) | move(-0.04, -0.02, 0.325)))
+mikro_kopf = hell(cyl(0.052, 0.10, segs=32, at=(0, -0.02, 0.425)) | bevel(top_rim, 0.012, segs=2))
+_ok = cyl(0.019, 0.17, segs=20) | rot(42, 0, 0) | move(0.031, -0.085, 0.51)
+mikro_okular = schwarz(_ok | mirror(x))
+mikro_rad = schwarz(cyl(0.036, 0.19, segs=28, axis=x, at=(0, 0.155, 0.13)) | add(cyl(0.022, 0.22, segs=24, axis=x, at=(0, 0.155, 0.13))))
+# Glasglocke
+glocke_boden = nuss(cyl(0.21, 0.04, segs=52, z0=0) | bevel(top_rim, 0.014, segs=3))
+glocke_glas = glas(revolve([(0.172, 0.04), (0.172, 0.26), (0.155, 0.34), (0.10, 0.41), (0, 0.435), (0, 0.04)], segs=52))
+glocke_knauf = messing(sphere(0.02, segs=18, rings=12, at=(0, 0, 0.452)))
+def kristall(r, h) = cyl(r, h, segs=6, z0=0) | add(cone(r, 0.001, r * 1.9, segs=6) | move(0, 0, h + r * 0.95))
+glocke_kristall = akzent(union([kristall(r, h) | rot(a, b, 0) | move(x, y, 0.03) for (r, h, a, b, x, y) in [(0.034, 0.17, 0, 4, 0, 0), (0.024, 0.12, 18, 14, 0.04, -0.03), (0.022, 0.10, -20, 8, 0.01, 0.045), (0.026, 0.11, 8, -24, -0.045, 0), (0.017, 0.07, 32, -10, -0.02, -0.055), (0.018, 0.075, 5, 36, 0.065, 0.01)]]))
+# Probengläser
+_glas = revolve([(0.05, 0.0), (0.05, 0.13), (0.04, 0.15), (0, 0.15)], segs=32)
+probe_glas = glas(_glas | array(3, (0.14, 0, 0)))
+probe_deckel = schwarz(cyl(0.043, 0.026, segs=30, z0=0.148) | bevel(top_rim, 0.006) | array(3, (0.14, 0, 0)))
+probe_inhalt = akzent(union([kristall(0.014, 0.05) | rot(a, b, 0) | move(x, 0, 0.004) for (a, b, x) in [(8, 10, -0.01), (-14, -12, 0.012), (10, -18, 0.135), (-6, 14, 0.15), (0, 0, 0.28), (20, 12, 0.29), (-18, -14, 0.27)]]))
+# Schubladenkorpus unter dem Labortisch: 0.9 breit, 0.86 hoch
+korpus_kasten = hell(box(0.9, 0.62, 0.80, z0=0.08) | bevel(vertical, 0.012, segs=2) | cut(box(0.84, 0.05, 0.74, at=(0, -0.31, 0.48))))
+_lade = box(0.83, 0.03, 0.172) | bevel(all, 0.006)
+korpus_lade = hell(_lade | move(0, -0.30, 0.20) | array(4, (0, 0, 0.185)))
+korpus_griff = messing(tube([(-0.12, -0.312, 0.235), (-0.12, -0.345, 0.235), (0.12, -0.345, 0.235), (0.12, -0.312, 0.235)], r=0.007) | array(4, (0, 0, 0.185)))
+korpus_sockel = schwarz(box(0.84, 0.55, 0.08, z0=0))

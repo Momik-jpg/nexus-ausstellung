@@ -3,10 +3,13 @@ import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, light, mesh, box } from './kit';
 import { button, el, group, list, note } from '../ui/controls';
+import { createClock } from './clock';
 import { readJSON, STORAGE_FAILED, write } from '../core/storage';
 
 interface Exam { id: string; name: string; at: number; }
 const KEY = 'nexus.countdown.exams';
+/** Mitte der ersten Kalenderspalte */
+const CAL_X = 1.9;
 
 function load(): Exam[] {
   const v = readJSON<unknown>(KEY, []);
@@ -36,7 +39,11 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
   foot.position.set(0, 0.04, -5.6);
   root.add(foot);
 
-  // Kalenderrelief an der Rückwand: 7 × 6 Betonsteine
+  // Links die Standuhr mit offenem Räderwerk: zeigt die Uhrzeit dieses Geräts
+  const clock = createClock(mats);
+  if (clock) { clock.root.position.set(-3.5, 0, -8.3); clock.root.rotation.y = 0.3; root.add(clock.root); }
+
+  // Kalenderrelief an der Rückwand, rechts neben Raumnummer und Stele: 7 × 6 Steine
   const tileGeo = box(0.5, 0.5, 0.12);
   const tiles = new THREE.InstancedMesh(tileGeo, mats.concreteDark, 42);
   const inlayMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.92, 0.75).multiplyScalar(2.5) });
@@ -47,7 +54,7 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   const calLabel = canvasScreen(1024, 128);
   const calPlane = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.5), new THREE.MeshBasicMaterial({ map: calLabel.tex, transparent: true }));
-  calPlane.position.set(-3.1, 4.45, -9.98);
+  calPlane.position.set(CAL_X + 1.75, 4.45, -10.97);
   root.add(calPlane);
 
   const layoutCalendar = (ref: Date) => {
@@ -56,12 +63,12 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
     const days = new Date(y, mo + 1, 0).getDate();
     for (let i = 0; i < 42; i++) {
       const day = i - first + 1;
-      const cx = -4.9 + (i % 7) * 0.56, cy = 3.9 - Math.floor(i / 7) * 0.56;
+      const cx = CAL_X + (i % 7) * 0.56, cy = 3.9 - Math.floor(i / 7) * 0.56;
       if (day < 1 || day > days) { tiles.setMatrixAt(i, hidden); inlays.setMatrixAt(i, hidden); continue; }
       const has = exams.some((e) => { const d = new Date(e.at); return d.getFullYear() === y && d.getMonth() === mo && d.getDate() === day; });
-      m4.makeTranslation(cx, cy, -10.0 + (has ? 0.1 : 0));
+      m4.makeTranslation(cx, cy, -10.93 + (has ? 0.1 : 0));
       tiles.setMatrixAt(i, m4);
-      if (has) { m4.makeTranslation(cx, cy - 0.17, -9.87); inlays.setMatrixAt(i, m4); } else inlays.setMatrixAt(i, hidden);
+      if (has) { m4.makeTranslation(cx, cy - 0.17, -10.80); inlays.setMatrixAt(i, m4); } else inlays.setMatrixAt(i, hidden);
     }
     tiles.instanceMatrix.needsUpdate = true;
     inlays.instanceMatrix.needsUpdate = true;
@@ -147,7 +154,8 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
     focus: new THREE.Vector3(-1.2, 2.7, -7.0),
     view: new THREE.Vector3(1.4, 2.6, 2.2),
     light: light([-1, 6.9, -3], [0, 2, -5.6], 0xfff1e0, 200, 0.5),
-    update(dt) {
+    update(dt, t) {
+      clock?.update(t);
       acc += dt;
       if (acc >= 0.25) { acc = 0; draw(); }
     },

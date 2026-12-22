@@ -12,6 +12,7 @@ import { themeFor } from './themes';
 import { freeSpots } from './placement';
 import { scanMaterial } from './scans';
 import { buildPlanters } from './greenery';
+import { place as placeModel } from './models';
 
 export const LIGHT_LEVELS = [
   { label: 'Ausstellung', spot: 1, wash: 1 },
@@ -227,6 +228,8 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
   // ---------- Sitzbank ----------
   if (!dark) {
     const bench = new THREE.Group();
+    if (placeModel(bench, 'raum/bank', mats, {}, 0, 0, 0)) bench.add(contactShadow(0.9, 2.2, 0.5));
+    else {
     const seatMat = scanMaterial('oak', { roughness: 0.8, normal: 0.6 });
     const seat = mesh(box(0.42, 0.06, 1.7), seatMat);
     seat.position.y = 0.45;
@@ -235,6 +238,7 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
       const leg = mesh(box(0.38, 0.42, 0.04), mats.blackMetal);
       leg.position.set(0, 0.21, z);
       bench.add(leg);
+    }
     }
     bench.position.set(ROOM_HALF - 0.65, 0, -1.9);
     g.add(bench);

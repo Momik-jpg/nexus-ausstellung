@@ -3,6 +3,7 @@ import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, contactShadow, light, mesh, box, glowPlane } from './kit';
 import { button, note, readouts, row } from '../ui/controls';
+import { place } from '../world/models';
 import { parseStoredNumber, readString, write } from '../core/storage';
 
 interface Rock { a: number; r: number; v: number; size: number; spin: number; rot: number; }
@@ -33,6 +34,10 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   const stage = mesh(box(7.5, 0.12, 3.2), mats.blackMetal);
   stage.position.set(0, 0.06, -6.6);
   root.add(stage);
+  const pink = new THREE.MeshStandardMaterial({ color: 0xff7fb6, emissive: 0xff4f9a, emissiveIntensity: 0.9, roughness: 0.4 });
+  /** Steuerknüppel; er kippt mit der Eingabe */
+  let lever = place(root, 'spielhalle/stick', mats, {}, -0.3, 1.2, -5.6);
+  if (!place(root, 'spielhalle/pult', mats, { accent: pink }, 0, 0.12, -5.6)) {
   const desk = mesh(box(1.4, 0.95, 0.7), mats.concreteDark);
   desk.position.set(0, 0.6, -5.6);
   desk.rotation.x = 0;
@@ -41,12 +46,16 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   deskTop.position.set(0, 1.1, -5.6);
   root.add(deskTop);
   const stick = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.22, 12), mats.blackMetal);
-  stick.position.set(-0.3, 1.23, -5.6);
+  stick.position.y = 0.11;
   const knob = mesh(new THREE.SphereGeometry(0.055, 24, 16), mats.brass);
-  knob.position.set(-0.3, 1.35, -5.6);
+  knob.position.y = 0.23;
   const fireBtn = mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 24), new THREE.MeshStandardMaterial({ color: 0xff7fb6, emissive: 0x6a1840, roughness: 0.4 }));
   fireBtn.position.set(0.3, 1.14, -5.6);
-  root.add(stick, knob, fireBtn);
+  lever = new THREE.Group();
+  lever.position.set(-0.3, 1.12, -5.6);
+  lever.add(stick, knob);
+  root.add(lever, fireBtn);
+  }
   // Leuchtfläche der Bildschirmwand: weiches, kühles Licht auf Boden und Pult
   // (als additiver Schein am Boden statt als Flächenlicht: siehe ExhibitEnv.stage)
   const glow = glowPlane(sw, 4.2, 0xb8c8ff, 0.26);
@@ -56,7 +65,7 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
 
   // Zwei Spielautomaten an den Seiten; ihre Bildschirme zeigen dasselbe laufende Spiel
   const cabMat = new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: 0.45, metalness: 0.3 });
-  const trim = new THREE.MeshStandardMaterial({ color: 0xff7fb6, emissive: 0xff4f9a, emissiveIntensity: 0.9, roughness: 0.4 });
+  const trim = pink;
   const marquee = canvasScreen(512, 128);
   {
     const g = marquee.ctx;
@@ -72,6 +81,13 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
     const cab = new THREE.Group();
     cab.position.set(s * 3.5, 0, -8.4);
     cab.rotation.y = -s * 0.35;
+    if (place(cab, 'spielhalle/automat', mats, { accent: trim }, 0, 0, 0)) {
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.2), marqueeMat); sign.position.set(0, 2.15, 0.313);
+      const tube = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.4), cabScreenMat); tube.position.set(0, 1.64, 0.118); tube.rotation.x = -0.228;
+      cab.add(sign, tube, contactShadow(1.5, 1.4, 0.55));
+      root.add(cab);
+      continue;
+    }
     const bodyM = mesh(box(0.86, 1.05, 0.8), cabMat); bodyM.position.y = 0.525;
     const upper = mesh(box(0.86, 0.95, 0.42), cabMat); upper.position.set(0, 1.5, -0.19);
     const panel = mesh(box(0.86, 0.06, 0.42), cabMat); panel.position.set(0, 1.1, 0.12); panel.rotation.x = -0.32;
@@ -89,7 +105,8 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
     root.add(cab);
   }
 
-  // Orbit-Skulptur: geneigter Messingring
+  // Orbit-Skulptur: Planet mit Messingringen; ohne das Modell ein geneigter Messingring
+  if (!place(root, 'spielhalle/himmel', mats, {}, -4.45, 1.52, -5.6, 0.4, 0.95)) {
   const sculpt = mesh(new THREE.TorusGeometry(1.5, 0.03, 12, 160), mats.brass);
   sculpt.position.set(-4.6, 1.6, -5.6);
   sculpt.rotation.set(0.3, 0.6, 0.2);
@@ -100,6 +117,7 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   const rod = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.2, 8), mats.blackMetal);
   rod.position.set(-4.6, 0.15, -5.6);
   root.add(rod);
+  }
 
   // ---------- Spiel ----------
   let mode: 'attract' | 'play' | 'over' = 'attract';
@@ -270,7 +288,7 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
       drawAcc += dt;
       // Im Spiel 30 Bilder pro Sekunde, in der Vorführung und ausserhalb des Raums 15
       if (drawAcc > (mode === 'play' && active ? 1 / 30 : 1 / 15)) { drawAcc = 0; draw(); }
-      knob.position.x = -0.3 + ((right ? 1 : 0) - (left ? 1 : 0)) * 0.03;
+      if (lever) lever.rotation.z = ((left ? 1 : 0) - (right ? 1 : 0)) * 0.22;
       out('score', String(score));
       out('high', String(high));
       out('lives', mode === 'play' ? String(lives) : '–');

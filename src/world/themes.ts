@@ -39,9 +39,7 @@ export const THEMES: Record<string, RoomTheme> = {
   // Archiv: dunkles Nussholz, papierweisses Licht
   befund: { color: 0xbfe6ff, finish: 'wood', floor: 0x8f7a68, uplight: 0xf2f6ff, cove: 0.8, mood: 'Archiv' },
   // Schattentheater: bleibt dunkel
-  umbra: { color: 0xffd9a8, finish: 'none', floor: 0xffffff, uplight: 0xffffff, cove: 0, mood: 'Theater' },
-  // Inselmodell: Schiefer, frisches Grün
-  wildkamm: { color: 0x9fd27a, finish: 'stone', floor: 0x8f9a86, uplight: 0xe8f5dc, cove: 1, mood: 'Insel' }
+  umbra: { color: 0xffd9a8, finish: 'none', floor: 0xffffff, uplight: 0xffffff, cove: 0, mood: 'Theater' }
 };
 
 export const DEFAULT_THEME: RoomTheme = { color: 0xffd9a8, finish: 'none', floor: 0xffffff, uplight: 0xffe6c2, cove: 0.8, mood: '' };

@@ -1,0 +1,15 @@
+# Gemeinsame Materialnamen. NEXUS ersetzt sie beim Laden durch seine eigenen Materialien (src/world/models.ts);
+# die Farben hier dienen nur der Vorschau von Sculta und Bob.
+def stahl(m) = m | mat("metal", color=(0.68, 0.70, 0.72), metallic=0.9, roughness=0.35)
+def schwarz(m) = m | mat("blackMetal", color=(0.08, 0.085, 0.09), metallic=0.8, roughness=0.4)
+def messing(m) = m | mat("brass", color=(0.76, 0.60, 0.36), metallic=0.95, roughness=0.3)
+def eiche(m) = m | mat("oak", color=(0.62, 0.44, 0.28), metallic=0, roughness=0.7)
+def nuss(m) = m | mat("darkOak", color=(0.32, 0.22, 0.15), metallic=0, roughness=0.7)
+def kunststoff(m) = m | mat("plastic", color=(0.12, 0.125, 0.14), metallic=0, roughness=0.5)
+def hell(m) = m | mat("shell", color=(0.86, 0.85, 0.82), metallic=0, roughness=0.42)
+def kupfer(m) = m | mat("copper", color=(0.80, 0.45, 0.30), metallic=0.95, roughness=0.3)
+def platine(m) = m | mat("pcb", color=(0.05, 0.16, 0.12), metallic=0.1, roughness=0.5)
+def akzent(m) = m | mat("accent", color=(1.0, 0.6, 0.3), metallic=0, roughness=0.4)
+def leuchte(m) = m | mat("glow", color=(1.0, 0.9, 0.7), metallic=0, roughness=0.4)
+def scherenschnitt(m) = m | mat("paper", color=(0.07, 0.07, 0.07), metallic=0, roughness=0.8)
+def glas(m) = m | mat("glass", color=(0.8, 0.9, 0.95), metallic=0, roughness=0.05)

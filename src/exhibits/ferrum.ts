@@ -3,6 +3,7 @@ import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, damp, emissive, light, mesh, plinth, box } from './kit';
 import { button, note, readouts, segmented } from '../ui/controls';
+import { place } from '../world/models';
 
 /** Eigener Shader: «geschmolzene» Leiterbahnen auf dem Die, Fluss und Hitze hängen von uHeat ab. */
 function traceMaterial(): THREE.ShaderMaterial {
@@ -52,7 +53,10 @@ export function createFerrum(project: Project, env: ExhibitEnv): Exhibit {
   base.position.copy(C);
   root.add(base);
 
-  // Kühlkörper: Lamellen als InstancedMesh
+  // Hauptplatine mit Prozessorkühler; ohne das Modell ein einfacher Block aus Lamellen
+  const board = place(root, 'ferrum/board', mats, { accent: emissive(0xff7a2e, 1.6) }, C.x, 0.73, C.z);
+  const cooler = board && place(root, 'ferrum/kuehler', mats, {}, C.x, 0.73, C.z);
+  if (!cooler) {
   const fins = new THREE.InstancedMesh(box(2.6, 0.5, 0.025), mats.metal, 26);
   fins.castShadow = true; fins.receiveShadow = true;
   const m4 = new THREE.Matrix4();
@@ -67,6 +71,7 @@ export function createFerrum(project: Project, env: ExhibitEnv): Exhibit {
   const dieFrame = mesh(box(1.9, 0.08, 1.9), mats.brass);
   dieFrame.position.set(C.x, 1.39, C.z);
   root.add(dieFrame);
+  }
   const trace = traceMaterial();
   const die = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), trace);
   die.rotation.x = -Math.PI / 2;

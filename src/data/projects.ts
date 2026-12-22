@@ -76,8 +76,7 @@ const EXPLORE: Record<string, string> = {
   ml: 'Punkte beider Klassen auf den Tisch setzen, die Merkmale wählen und dem Training zusehen.',
   cvp: 'Objekt wählen, den Schimmer-Shader ein- und ausschalten und die Drehung verstellen.',
   befund: 'Text bearbeiten, Version sichern, mit einer Version vergleichen, wiederherstellen, exportieren und importieren.',
-  umbra: 'Die Lampe mit dem Zeiger führen und Helligkeit und Weichheit der Schatten verstellen.',
-  wildkamm: 'Eine neue Insel würfeln oder die Testinsel 1337 laden, die Tageszeit wechseln, die Glutmähne umherstreifen oder am Feuer ruhen lassen und dieselbe Insel im Spiel öffnen.'
+  umbra: 'Die Lampe mit dem Zeiger führen und Helligkeit und Weichheit der Schatten verstellen.'
 };
 
 /**
@@ -97,10 +96,6 @@ const POINTS: Record<string, { key: string; label: string }[]> = {
     { key: 'run50k', label: 'Messung mit 50\u2009000 Entities starten' },
     { key: 'run500k', label: 'Messung mit 500\u2009000 Entities starten' }
   ],
-  wildkamm: [
-    { key: 'nacht', label: 'Die Insel bei Nacht' },
-    { key: 'insel1337', label: 'Testinsel 1337 des Spiels' }
-  ],
   befund: [
     { key: 'example', label: 'Beispieltext laden und mit der Version vergleichen' },
     { key: 'versions', label: 'Gesicherte Versionen zeigen' }
@@ -119,8 +114,7 @@ const DEMO_TECH: Record<string, string[]> = {
   ml: ['Logistische Regression in TypeScript'],
   cvp: ['InstancedMesh', 'GLSL'],
   befund: ['Web Crypto (SHA-256)', 'IndexedDB'],
-  umbra: ['Shadow Mapping in Echtzeit'],
-  wildkamm: ['Geländeverfahren aus WILDKAMM', 'InstancedMesh']
+  umbra: ['Shadow Mapping in Echtzeit']
 };
 
 export const STATUS_LABEL: Record<Status, string> = {
@@ -227,34 +221,24 @@ const RAW: ProjectInput[] = [
     repo: null,
     demoNote: 'Das Schattentheater ist eine Echtzeit-Demo für NEXUS, kein Spiel von Umbra.',
     darkRoom: true
-  },
-  {
-    id: 'wildkamm', index: '12', name: 'WILDKAMM', room: 'Island Diorama',
-    category: 'Game Development', status: 'dev',
-    stack: ['TypeScript', 'Three.js', 'Vite'],
-    summary: 'Survival-Crafting-Spiel im Browser: prozedurale Insel mit sechs Biomen, sammeln, fertigen, bauen und Tiere zähmen.',
-    repo: null,
-    caseStudy: { task: null, role: null, team: null, decision: null, result: null, limits: null, evidence: [{ label: 'WILDKAMM im Browser spielen', url: 'https://wildkamm.vercel.app/' }] },
-    demoNote: 'Die Insel entsteht mit demselben Geländeverfahren wie im Spiel, stark verkleinert. Basis, Glutmähne und Tageszeit sind ein Modell für NEXUS, nicht das Spiel selbst.'
   }
 ];
 
 /**
- * Aufnahmen der Räume aus der laufenden 3D-Ausstellung (Stufe Hoch, 2. Dezember 2026; WILDKAMM am 10. Dezember 2026, Software-Grafik in der Cloud).
+ * Aufnahmen der Räume aus der laufenden 3D-Ausstellung (Stufe Hoch, 22. Dezember 2026).
  * Sie zeigen die NEXUS-Demo im Raum, nicht das Originalprojekt; so sind sie auch beschriftet.
  */
 const ROOM_ALT: Record<string, string> = {
-  ferrum: 'Raum Performance Core: flacher Sockel mit einer kupferfarbenen Chipfläche, daneben Pflanzkübel und die Infotafel zu Project Ferrum',
-  agentdock: 'Raum Intelligence Network: fünf hohe Glasstelen im Halbkreis um eine schwarze Säule auf blauem Teppich',
+  ferrum: 'Raum Performance Core: grosser Prozessorkühler mit Kupferrohren auf einer grünen Platine, daneben die Infotafel',
+  agentdock: 'Raum Intelligence Network: fünf weisse Roboter im Halbkreis um eine Säule mit Glaskugel auf blauem Teppich',
   orbit: 'Raum Arcade Chamber: grosse Leinwand mit dem Titel Orbit Defender, davor ein Pult mit Steuerknüppel und zwei Spielautomaten in violettem Licht',
-  server: 'Raum Infrastructure Room: drei schwarze Serverschränke auf einem Doppelboden unter einer Kabeltrasse',
-  countdown: 'Raum Time Monolith: dunkle Stele mit der Anzeige «Keine Prüfung», dahinter ein Kalenderraster an der Wand',
-  classroom: 'Raum Signal Field von oben: Schulpulte mit Laptops auf einem Boden mit kreisförmigen Signalwellen um einen Sender in der Mitte',
-  ml: 'Raum Learning Table: Tisch mit blauer Fläche, darauf weisse und orange Punkte und eine kreisförmige Trennlinie',
-  cvp: 'Raum Armory: drei Sockel mit Voxel-Objekten (Klinge, Rüstung und ein Pokal als Bossbelohnung) vor einer hellen Wand',
-  befund: 'Raum Version Vault: Eichenschubladen an der Rückwand, davor ein schwarzes Gestell und die Infotafel',
-  umbra: 'Raum Shadow Theatre: drei schwarze Figuren (Baum, Mensch, Torbogen) werfen Schatten auf eine helle Wand, davor eine Lampe',
-  wildkamm: 'Raum Island Diorama: Inselmodell mit Wald und verschneitem Grat auf einem runden Sockel'
+  server: 'Raum Infrastructure Room: drei bestückte Serverschränke unter einer Kabeltrasse, rechts ein Arbeitsplatz mit Bildschirm',
+  countdown: 'Raum Time Monolith: dunkle Stele mit der Anzeige «Keine Prüfung», links eine Standuhr mit offenen Zahnrädern, rechts ein Wandkalender',
+  classroom: 'Raum Signal Field von oben: Schulpulte mit Stühlen und Laptops, am Boden kreisförmige Signalwellen um einen Sender',
+  ml: 'Raum Learning Table: Tisch mit blauer Fläche, darauf weisse und orange Punkte und eine kreisförmige Trennlinie, rundherum Hocker',
+  cvp: 'Raum Armory: drei Sockel mit Voxel-Objekten (Klinge, Rüstung und ein Pokal als Bossbelohnung), an der Wand Rundschilde mit gekreuzten Schwertern',
+  befund: 'Raum Version Vault: runde Tresortür mit Handrad neben Eichenschubladen, davor ein schwarzes Gestell',
+  umbra: 'Raum Shadow Theatre: drei schwarze Figuren (Baum, Tänzerin, gotischer Bogen) werfen Schatten auf eine helle Wand'
 };
 function roomMedia(id: string, room: string): Media[] {
   const alt = ROOM_ALT[id];
