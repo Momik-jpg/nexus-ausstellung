@@ -1,6 +1,6 @@
 // Prüft die Qualitätssteuerung ohne Browser. Ausführen: npm test
 import assert from 'node:assert/strict';
-import { AdaptiveQuality, frameStats, MIN_RES, msaaFor, pixelRatioFor, renderMsaaFor, resolutionReport, routeStats, settingsFor , diagnoseDrift, diagnoseSummary, mean, type DiagnoseRow } from '../src/core/quality.ts';
+import { AdaptiveQuality, frameStats, guessTier, MIN_RES, RECOVER_WINDOWS, msaaFor, pixelRatioFor, renderMsaaFor, resolutionReport, routeStats, settingsFor , diagnoseDrift, diagnoseSummary, mean, type DiagnoseRow } from '../src/core/quality.ts';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name); };
@@ -27,6 +27,39 @@ t('Auto senkt bei starker Überlast weiterhin die Stufe', () => {
   const q = new AdaptiveQuality('ultra', 'auto');
   run(q, 15, 4);
   assert.notEqual(q.tier, 'ultra');
+});
+t('Auto steigt nach einem Abstieg bei langer Reserve genau einmal wieder auf', () => {
+  const q = new AdaptiveQuality('medium', 'auto');
+  run(q, 15, 4);
+  assert.equal(q.tier, 'low');
+  run(q, 60, 10);
+  assert.equal(q.tier, 'low'); // kurze Reserve genügt nicht
+  run(q, 60, RECOVER_WINDOWS + 5);
+  assert.equal(q.tier, 'medium');
+  run(q, 15, 4);
+  assert.equal(q.tier, 'low');
+  run(q, 60, RECOVER_WINDOWS * 3);
+  assert.equal(q.tier, 'low'); // kein zweites Mal
+});
+t('Auto steigt auch bei 61 fps mit p95 27 ms wieder auf (gemeldeter Fall)', () => {
+  const q = new AdaptiveQuality('medium', 'auto');
+  run(q, 15, 4);
+  assert.equal(q.tier, 'low');
+  // 61 fps, jedes 20. Bild doppelt so lang wie üblich
+  for (let s = 0; s < RECOVER_WINDOWS + 6; s++) for (let i = 0; i < 60; i++) q.tick(i % 20 === 0 ? 0.027 : 0.016);
+  assert.equal(q.tier, 'medium');
+});
+t('Intel Iris Xe startet auf Hoch, ältere Intel-Grafik auf Niedrig', () => {
+  const g = globalThis as unknown as { navigator: unknown; matchMedia: unknown; window: unknown };
+  const nav = g.navigator, mm = g.matchMedia, win = g.window;
+  Object.defineProperty(globalThis, 'navigator', { value: { hardwareConcurrency: 8, deviceMemory: 8 }, configurable: true });
+  g.matchMedia = () => ({ matches: false });
+  g.window = { innerWidth: 1280, devicePixelRatio: 1.5 };
+  const gl = (name: string) => ({ getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 1 }), getParameter: () => name }) as unknown as WebGL2RenderingContext;
+  assert.equal(guessTier(gl('ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A1) Direct3D11 vs_5_0 ps_5_0, D3D11)')).tier, 'high');
+  assert.equal(guessTier(gl('ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)')).tier, 'low');
+  Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true });
+  g.matchMedia = mm; g.window = win;
 });
 t('Stufe Hoch rendert einen 3440 × 1440 grossen Bereich in voller Auflösung', () => {
   (globalThis as unknown as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 1 };

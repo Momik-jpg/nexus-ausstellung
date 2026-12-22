@@ -118,6 +118,10 @@ export function guessTier(gl: WebGLRenderingContext | WebGL2RenderingContext): {
   if (/swiftshader|llvmpipe|software|basic render|microsoft basic/.test(g)) return { tier: 'low', gpu };
   if (cores <= 4 || mem <= 4) return { tier: 'low', gpu };
   if (/intel.*(hd|uhd) graphics|mali|adreno|powervr/.test(g)) return { tier: 'low', gpu };
+  // Intel Iris Xe und Arc: gemessen (Iris Xe, 1440 × 900) läuft Hoch wie Ultra ohne Bild über 100 ms. Ein Start auf
+  // Mittel endete dort nach einer Ladespitze auf Niedrig (ohne Kantenglättung, 67 % Auflösung), und Auto stieg nie
+  // wieder auf.
+  if (/iris\(r\) xe|iris xe|intel.*\barc\b/.test(g)) return { tier: 'high', gpu };
   if (/rtx|radeon rx|rx [5-9]\d{3}|geforce gtx 1[06-9]|apple m[2-9]/.test(g)) return { tier: 'high', gpu };
   return { tier: 'medium', gpu };
 }
@@ -257,6 +261,9 @@ export function frameStats(ms: number[]): { medianMs: number; p95Ms: number } {
   return { medianMs: at(0.5), p95Ms: at(0.95) };
 }
 
+/** Ruhige Messfenster (je rund 1 s) in Folge, bevor Auto nach einem Abstieg noch einmal aufsteigt */
+export const RECOVER_WINDOWS = 20;
+
 /** Kleinste interne Auflösung der dynamischen Anpassung */
 export const MIN_RES = 0.8;
 
@@ -273,6 +280,10 @@ export class AdaptiveQuality {
   private fastStreak = 0;
   private lowStreak = 0;
   private dropped = false;
+  /** Messfenster in Folge mit Reserve, seit dem letzten langsamen Fenster */
+  private calmWindows = 0;
+  /** So oft darf Auto nach einem Abstieg wieder aufsteigen (kein endloses Hin und Her) */
+  private recoveries = 1;
   private suggestedLite = false;
   /** Während einer Vergleichsmessung: weiter messen, aber weder Auflösung noch Stufe verändern */
   frozen = false;
@@ -347,6 +358,10 @@ export class AdaptiveQuality {
     const fast = fps >= 57 && p95 < 22;
     this.slowStreak = slow ? this.slowStreak + 1 : 0;
     this.fastStreak = fast ? this.fastStreak + 1 : 0;
+    // Ruhig heisst: Bildrate auf Bildschirmhöhe, kaum doppelte Bilder (gemeldet: 61 fps bei p95 27 ms auf Niedrig;
+    // das strenge «fast» traf dort nie zu, Auto blieb für die ganze Sitzung auf Niedrig)
+    const calm = fps >= 55 && p95 < 34;
+    this.calmWindows = calm ? this.calmWindows + 1 : 0;
 
     // Manuell gewählte Stufe: Effekte bleiben fest, nur die interne Auflösung passt sich bei Überlast an (0,8 bis 1,0)
     if (this.mode !== 'auto') {
@@ -374,6 +389,15 @@ export class AdaptiveQuality {
       this.setRes(1);
       this.applyTier(TIERS[i - 1]);
       this.cooldown = 1;
+      return;
+    }
+    if (this.dropped && this.recoveries > 0 && this.calmWindows >= RECOVER_WINDOWS && this.resScale >= 1 && i < TIERS.length - 1) {
+      // Nach einem Abstieg: erst nach langer, ruhiger Reserve noch einmal eine Stufe zurück. Ein einzelner
+      // Einbruch (Räume laden, Tab-Wechsel) soll nicht für die ganze Sitzung die tiefe Stufe festschreiben.
+      this.recoveries--;
+      this.calmWindows = 0;
+      this.applyTier(TIERS[i + 1]);
+      this.cooldown = 3;
       return;
     }
     if (this.slowStreak >= 2) {

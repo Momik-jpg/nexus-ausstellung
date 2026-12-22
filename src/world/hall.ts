@@ -44,7 +44,8 @@ export interface Hall {
   group: THREE.Group;
   bays: Bay[];
   sun: THREE.DirectionalLight;
-  update(dt: number, t: number, focus: THREE.Vector3): void;
+  /** `viewer`: Kameraposition; ferne Holzlamellen werden dann durch eine gefilterte Fläche ersetzt (gegen Moiré) */
+  update(dt: number, t: number, focus: THREE.Vector3, viewer?: THREE.Vector3): void;
   applyTier(s: TierSettings): void;
   /** Hängt einen fertig gebauten Raum in seine Nische */
   attach(index: number, ex: Exhibit, toast: (m: string) => void): void;
@@ -106,30 +107,54 @@ function roomSign(p: Project, total: number, accent: string): THREE.MeshStandard
   g.fillText(p.room.toUpperCase(), 48, 264);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  // Schräg von unten gesehen: volle anisotrope Filterung hält die Schrift scharf
+  t.anisotropy = 16;
   return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.45, metalness: 0.4 });
 }
 
-/** Ausleger-Schild quer zum Gang: Raumnummer und Kurzname, beim Gehen aus beiden Richtungen lesbar */
+/** Ausleger-Schild quer zum Gang: Raumnummer und Kurzname, beim Gehen aus beiden Richtungen lesbar.
+ * Gemeldet: Namen aus der Ferne nicht lesbar. Darum grösser (1,5 × 0,72 m statt 1,15 × 0,54 m), feinere Textur und
+ * der Name so gross wie möglich, bei langen Namen auf zwei Zeilen statt kleiner. */
 function bladeSign(p: Project, accent: string): THREE.CanvasTexture {
+  const W = 1024, H = 492;
   const c = document.createElement('canvas');
-  c.width = 640; c.height = 300;
+  c.width = W; c.height = H;
   const g = c.getContext('2d')!;
   g.fillStyle = '#141312';
-  g.fillRect(0, 0, 640, 300);
+  g.fillRect(0, 0, W, H);
   g.fillStyle = accent;
-  g.fillRect(0, 0, 640, 14);
-  g.font = '500 96px "IBM Plex Mono"';
+  g.fillRect(0, 0, W, 20);
   g.textBaseline = 'alphabetic';
-  g.fillText(`R${p.index}`, 36, 140);
-  g.fillStyle = '#f3f3ef';
-  let size = 60;
-  g.font = `600 ${size}px "IBM Plex Sans"`;
-  while (g.measureText(p.name).width > 570 && size > 30) { size -= 2; g.font = `600 ${size}px "IBM Plex Sans"`; }
-  g.fillText(p.name, 36, 232);
+  g.font = '600 112px "IBM Plex Mono"';
+  g.fillText(`R${p.index}`, 56, 150);
+  g.fillStyle = '#f6f6f2';
+  const maxW = W - 112;
+  const fit = (text: string, start: number, min: number) => {
+    let size = start;
+    g.font = `600 ${size}px "IBM Plex Sans"`;
+    while (g.measureText(text).width > maxW && size > min) { size -= 2; g.font = `600 ${size}px "IBM Plex Sans"`; }
+    return size;
+  };
+  const one = fit(p.name, 116, 84);
+  if (g.measureText(p.name).width <= maxW) {
+    g.fillText(p.name, 56, 330);
+  } else {
+    // Zwei Zeilen: Umbruch am Leerzeichen, das die Zeilen am ehesten gleich lang macht
+    const words = p.name.split(' ');
+    let best = 1, bestDiff = Infinity;
+    for (let k = 1; k < words.length; k++) {
+      const d = Math.abs(words.slice(0, k).join(' ').length - words.slice(k).join(' ').length);
+      if (d < bestDiff) { bestDiff = d; best = k; }
+    }
+    const l1 = words.slice(0, best).join(' '), l2 = words.slice(best).join(' ');
+    const size = Math.min(fit(l1, 96, 52), fit(l2, 96, 52), one + 12);
+    g.font = `600 ${size}px "IBM Plex Sans"`;
+    g.fillText(l1, 56, 280);
+    g.fillText(l2, 56, 280 + size * 1.1);
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  t.anisotropy = 16;
   return t;
 }
 
@@ -371,6 +396,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     wallPiece(cursor, HALL_END_Z, 0, CEIL_HALL);
     piers.push({ side, z0: cursor, z1: HALL_END_Z });
   }
+  let updateSlats: (viewer: THREE.Vector3) => void = () => undefined;
   // ---------- Leben im Gang: Eichenlamellen an den Wandstücken, davor Pflanzkübel ----------
   {
     // Breite Lamellen mit schmaler Fuge und holzfarbenem Grund: ruhiger als feine Streifen auf Schwarz
@@ -381,7 +407,29 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     for (let i = 0; i < suv.count; i++) suv.setXY(i, suv.getX(i) * 0.1, suv.getY(i) * 1.5);
     const spans = piers.map((w) => ({ ...w, len: w.z0 - w.z1 - 0.5 })).filter((w) => w.len > 0.8);
     const count = spans.reduce((n, w) => n + Math.floor(w.len / PITCH), 0);
-    const slats = new THREE.InstancedMesh(slatGeo, scanMaterial('oak', { roughness: 0.85, normal: 0.7 }), count);
+    // Jede Lamelle bekommt einen eigenen Ausschnitt der Maserung. Vorher zeigten alle Lamellen denselben Streifen
+    // der Textur; ein dunkler Ast darin lag auf jeder Lamelle an derselben Stelle und setzte sich über die Wand zu
+    // einem grossen dunklen Bogen zusammen (gemeldet mit Screenshot, wirkte wie Moiré).
+    const slatMat = scanMaterial('oak', { roughness: 0.85, normal: 0.7 });
+    slatMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+        {
+          float h1 = fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453);
+          float h2 = fract(sin(float(gl_InstanceID) * 78.233 + 1.7) * 24634.6345);
+          vec2 jitter = vec2(floor(h1 * 9.0) * 0.1, h2);
+          #ifdef USE_MAP
+            vMapUv += jitter;
+          #endif
+          #ifdef USE_NORMALMAP
+            vNormalMapUv += jitter;
+          #endif
+          #ifdef USE_ROUGHNESSMAP
+            vRoughnessMapUv += jitter;
+          #endif
+        }`);
+    };
+    slatMat.customProgramCacheKey = () => 'slat-grain';
+    const slats = new THREE.InstancedMesh(slatGeo, slatMat, count);
     const backs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.02, SLAT_H, 1), new THREE.MeshStandardMaterial({ color: 0x4a3828, roughness: 0.9 }), spans.length);
     slats.castShadow = true; slats.receiveShadow = true;
     const m = new THREE.Matrix4(), c = new THREE.Color();
@@ -405,6 +453,61 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     // Stirnwand: zwei grosse Kübel flankieren die Gravur
     for (const sx of [-1, 1]) spots.push({ x: sx * 3.3, z: HALL_END_Z + 0.42, length: 2.4, growth: 1.6 });
     group.add(slats, backs);
+
+    // Ferne Lamellen flimmern: Ab rund 9 m liegen Lamelle und Fuge auf dem Bildschirm nur noch wenige Pixel
+    // auseinander, und jede kleine Kamerabewegung lässt das Streifenmuster springen (Moiré; gemessen in einer
+    // Bild-für-Bild-Kamerafahrt: an den Lamellen 44'000 Hell-Dunkel-Sprünge je Million Pixel und Bild, ohne
+    // Lamellen 3'300). Darum liegt hinter den Vorderseiten eine Fläche je Wandstück, die Lamellen und Fugen als
+    // Streifen zeichnet, und zwar über die Pixelbreite gemittelt (kein Aliasing). Lamellen weiter weg als
+    // SLAT_LOD werden ausgeblendet; nahe verdecken die Fläche bis auf die Fugen.
+    const SLAT_LOD = 9;
+    const panelMat = scanMaterial('oak', { roughness: 0.85, normal: 0.35 });
+    panelMat.color.setScalar(0.97);
+    panelMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vSlat;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          // Lamellenzähler entlang des Wandstücks: 0 am einen Ende, n am anderen (Breite = n × Teilung)
+          vSlat = (position.x + 0.5) * length(instanceMatrix[0].xyz) / ${PITCH.toFixed(3)};`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying float vSlat;
+          // Stammfunktion eines Streifens: Lamelle von 0,1 bis 0,9 jeder Teilung
+          float slatInt(float x) { return floor(x) * 0.8 + clamp(fract(x) - 0.1, 0.0, 0.8); }`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          float wS = max(fwidth(vSlat), 1e-4);
+          float slatMask = (slatInt(vSlat + 0.5 * wS) - slatInt(vSlat - 0.5 * wS)) / wS;
+          diffuseColor.rgb *= mix(0.45, 1.35, slatMask);`);
+    };
+    panelMat.customProgramCacheKey = () => 'slat-panel';
+    const panels = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, SLAT_H), panelMat, spans.length);
+    panels.receiveShadow = true;
+    spans.forEach((w, i) => {
+      const n = Math.floor(w.len / PITCH), mid = (w.z0 + w.z1) / 2;
+      // Auf halber Lamellentiefe, zur Gangmitte gedreht; die Breite (x) ist n × Teilung
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -w.side * Math.PI / 2);
+      panels.setMatrixAt(i, m.compose(new THREE.Vector3(w.side * (cw - 0.045), Y0 + SLAT_H / 2, mid), q, new THREE.Vector3(n * PITCH, 1, 1)));
+    });
+    group.add(panels);
+    const slatPos: THREE.Vector3[] = [];
+    const slatMatrix = new THREE.Matrix4(), hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let j = 0; j < count; j++) { slats.getMatrixAt(j, slatMatrix); slatPos.push(new THREE.Vector3().setFromMatrixPosition(slatMatrix)); }
+    // Begrenzungskugel jetzt mit allen Lamellen festlegen: three.js rechnet sie sonst beim ersten Zeichnen aus den
+    // dann sichtbaren aus, und später eingeblendete Lamellen lägen ausserhalb (ganzes Objekt fälschlich weggeschnitten)
+    slats.computeBoundingSphere();
+    const slatShown = slatPos.map(() => true);
+    updateSlats = (viewer) => {
+      let changed = false;
+      for (let j = 0; j < slatPos.length; j++) {
+        const p = slatPos[j];
+        const show = Math.hypot(p.x - viewer.x, p.z - viewer.z) < SLAT_LOD;
+        if (show === slatShown[j]) continue;
+        slatShown[j] = show;
+        slats.setMatrixAt(j, show ? slatMatrix.makeTranslation(p.x, p.y, p.z) : hidden);
+        changed = true;
+      }
+      if (changed) slats.instanceMatrix.needsUpdate = true;
+    };
     // Kübel abschnittsweise bauen: So zeichnet die Grafikkarte nur die Pflanzen im Blickfeld
     const chunks = new Map<number, PlanterSpot[]>();
     for (const sp of spots) { const key = Math.floor(sp.z / 21); chunks.set(key, [...(chunks.get(key) ?? []), sp]); }
@@ -427,8 +530,51 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     const DROP = 2.5;
     const lampZ: number[] = [];
     for (let z = HALL_START_Z - 17.5; z > HALL_END_Z + 2; z -= 7) lampZ.push(z);
-    const rods = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.008, 0.008, DROP, 6), mats.blackMetal, lampZ.length * 2);
-    const globes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.84, 0.6).multiplyScalar(2.4) }), lampZ.length * 2);
+    // Die Stäbe sind 1,6 cm dick und werden ab rund 15 m schmaler als ein Pixel: Dann zerfallen sie in Punkte, die
+    // bei jeder Kamerabewegung springen. Der Shader verbreitert sie deshalb auf mindestens rund einen Pixel.
+    const rodRadius = 0.008;
+    const rodView = { value: 1000 };
+    const rodMat = mats.blackMetal.clone();
+    rodMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uViewH = rodView;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uViewH;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          {
+            vec4 axis = modelViewMatrix * instanceMatrix * vec4(0.0, transformed.y, 0.0, 1.0);
+            // Weltgrösse eines Pixels in dieser Tiefe (Perspektive: 2 · Tiefe / (P[1][1] · Bildhöhe))
+            float px = 2.0 * max(-axis.z, 0.01) / (projectionMatrix[1][1] * uViewH);
+            transformed.xz *= max(1.0, 0.6 * px / ${rodRadius.toFixed(4)});
+          }`);
+    };
+    rodMat.customProgramCacheKey = () => 'hall-rod';
+    const rods = new THREE.InstancedMesh(new THREE.CylinderGeometry(rodRadius, rodRadius, DROP, 6), rodMat, lampZ.length * 2);
+    const viewport = new THREE.Vector4();
+    rods.onBeforeRender = (renderer) => { rodView.value = Math.max(1, renderer.getCurrentViewport(viewport).w); };
+    // Ferne Kugeln werden nur wenige Pixel gross. Sehr hell und kleiner als zwei Pixel treffen sie die Abtastpunkte
+    // mal mehr, mal weniger, und der Glanz (Bloom) springt mit. Der Shader hält sie mindestens rund 2,5 Pixel
+    // breit und dunkelt sie im gleichen Mass ab, damit die Lichtmenge gleich bleibt.
+    const globeRadius = 0.16;
+    const globeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.84, 0.6).multiplyScalar(2.4) });
+    globeMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uViewH = rodView;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uViewH;\nvarying float vGlobeDim;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          {
+            vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+            float px = 2.0 * max(-c.z, 0.01) / (projectionMatrix[1][1] * uViewH);
+            float k = max(1.0, 1.25 * px / ${globeRadius.toFixed(3)});
+            transformed *= k;
+            vGlobeDim = 1.0 / (k * k);
+          }`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vGlobeDim;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= vGlobeDim;');
+    };
+    globeMat.customProgramCacheKey = () => 'hall-globe';
+    const globes = new THREE.InstancedMesh(new THREE.SphereGeometry(globeRadius, 20, 14), globeMat, lampZ.length * 2);
+    globes.onBeforeRender = rods.onBeforeRender;
     lampZ.forEach((z, i) => [-1, 1].forEach((sx, j) => {
       rods.setMatrixAt(i * 2 + j, m.makeTranslation(sx * 2.7, CEIL_HALL - 0.3 - DROP / 2, z));
       globes.setMatrixAt(i * 2 + j, m.makeTranslation(sx * 2.7, CEIL_HALL - 0.3 - DROP - 0.14, z));
@@ -566,15 +712,19 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     // Rückwand und Seitenwände
     const back = bAdd(slab(14, CEIL_BAY + 0.6, 1, mats.concrete));
     back.position.set(0, (CEIL_BAY + 0.6) / 2, -D - 0.5);
+    // Seitenwände und vordere Deckenplatte beginnen erst hinter der Hallenwand (0,6 m dick). Vorher lagen ihre
+    // Stirnflächen genau in der Innenfläche der Hallenwand: zwei Flächen in derselben Ebene, die Tiefe entschied
+    // je Pixel zufällig (z-fighting). Das zeigte sich als helle, senkrechte Striche, die beim Bewegen flackerten.
+    const WALL_T = 0.6;
     for (const s of [-1, 1]) {
-      const sw = bAdd(slab(1, CEIL_BAY + 0.6, D, mats.concrete));
-      sw.position.set(s * 6.5, (CEIL_BAY + 0.6) / 2, -D / 2);
+      const sw = bAdd(slab(1, CEIL_BAY + 0.6, D - WALL_T, mats.concrete));
+      sw.position.set(s * 6.5, (CEIL_BAY + 0.6) / 2, -(D + WALL_T) / 2);
     }
     // Decke mit Oberlicht quer zum Raum
     const slitZ = -4.8, slitW = 1.1, slitL = 8.6;
     const frontDepth = -(slitZ + slitW / 2);
-    const front = bAdd(slab(14, 0.6, frontDepth, mats.concrete));
-    front.position.set(0, CEIL_BAY + 0.3, -frontDepth / 2);
+    const front = bAdd(slab(14, 0.6, frontDepth - WALL_T, mats.concrete));
+    front.position.set(0, CEIL_BAY + 0.3, -(frontDepth + WALL_T) / 2);
     const rear = bAdd(slab(14, 0.6, D + 1 + slitZ - slitW / 2, mats.concrete));
     rear.position.set(0, CEIL_BAY + 0.3, (slitZ - slitW / 2 + (-D - 1)) / 2);
     for (const s of [-1, 1]) {
@@ -670,16 +820,16 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       const bladeMat = new THREE.MeshBasicMaterial({ map: bladeSign(p, themeHex), toneMapped: false, color: new THREE.Color(0.86, 0.86, 0.86) });
       const blade = new THREE.Group();
       for (const ry of [Math.PI / 2, -Math.PI / 2]) {
-        const face = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.54), bladeMat);
+        const face = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.72), bladeMat);
         face.rotation.y = ry;
         face.position.x = ry > 0 ? 0.016 : -0.016;
         blade.add(face);
       }
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.56, 1.17), mats.blackMetal);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.74, 1.52), mats.blackMetal);
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.03, 0.3), mats.blackMetal);
-      arm.position.set(0, 0.2, -0.72);
+      arm.position.set(0, 0.28, -0.9);
       blade.add(body, arm);
-      blade.position.set(-side * 6.14, 3.35, 0.78);
+      blade.position.set(-side * 6.14, 3.35, 0.96);
       bay.add(blade);
     }
 
@@ -781,7 +931,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       const rt = mirror.getRenderTarget();
       if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
     },
-    update(dt, t, focus) {
+    update(dt, t, focus, viewer) {
+      if (viewer) updateSlats(viewer);
       for (const s of shafts) s.uniforms.uTime.value = t;
       // Ferne Pflanzen im Gang nicht zeichnen: Sie liegen im Blickfeld, sind aber nur wenige Pixel gross.
       // Statt hart umzuschalten, wachsen sie zwischen 46 und 37 m Abstand aus der Erde; die Kübel selbst

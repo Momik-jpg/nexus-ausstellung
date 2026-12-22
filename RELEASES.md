@@ -1,5 +1,67 @@
 # Veröffentlichungen
 
+## 10. Dezember 2026 · (24) Flackern der Eichenlamellen und Deckenstangen
+
+- **Stand:** PR 3, in `main` übernommen am 22. Dezember 2026, **noch nicht deployt**.
+
+### Zugeordnet
+
+- Aufnahme in der Cloud, Bild für Bild: Die Kamera wird über `parallax` in Schritten unter einem Pixel je Bild
+  verschoben, gezählt werden Pixel, deren Helligkeit sich zweimal hintereinander gegenläufig ändert (Schwelle 12).
+  Die Cloud hat keine Grafikkarte (SwiftShader); Zeiten sind dort nicht aussagekräftig, die Bilder selbst schon.
+- Ursache ist Kantenflimmern (Moiré) der Geometrie, kein Effekt: Die Eichenlamellen (20 cm Abstand) werden in der
+  Ferne schmaler als ein Pixel, ihre Kanten springen bei kleinster Bewegung. Ohne Lamellen fällt die Zählung im
+  Lamellenbereich fast ganz weg; einfarbige Lamellen, hellere Rückwand oder Lamellen ohne Schatten helfen nicht.
+  Zweite Quelle: die dünnen Pendelstangen der Deckenleuchten (unter einem Pixel breit).
+
+### Geändert
+
+- Lamellen weiter als 9 m vom Betrachter werden durch eine Fläche ersetzt, die das Streifenmuster rechnerisch über
+  das Pixel mittelt (`fwidth`), statt es abzutasten (`src/world/hall.ts`, `updateSlats`). Nahe Lamellen bleiben echte
+  Geometrie.
+- Pendelstangen werden im Vertex-Shader auf mindestens rund ein Pixel verbreitert.
+- **Helle senkrechte Striche an den Wänden** (gemeldet nach dem ersten Stand dieses Eintrags): Die Seitenwände und
+  die vordere Deckenplatte jedes Raums endeten genau in der Innenfläche der Hallenwand. Zwei Flächen in derselben
+  Ebene: Je Pixel entschied die Tiefe zufällig (z-fighting), sichtbar als helle Striche, die beim Bewegen springen.
+  In der Cloud nur mit MSAA sichtbar. Jetzt beginnen diese Bauteile erst hinter der 0,6 m dicken Hallenwand.
+  Gezählte helle Strichpixel im Wandausschnitt über R04: 406 → 233 (der Rest sind die Pendelstangen davor).
+- **Dunkler Bogen auf der Lamellenwand** (gemeldet mit Screenshot, aus der Nähe): Alle Lamellen zeigten denselben
+  schmalen Streifen der Eichentextur. Ein dunkler Ast darin lag auf jeder Lamelle an derselben Stelle und ergab über die
+  Wand einen grossen Bogen. Jetzt verschiebt der Shader den Ausschnitt je Lamelle (zufällig, fest je Instanz).
+- **Ausleger-Schilder** grösser (1,5 × 0,72 m statt 1,15 × 0,54 m), feinere Textur, Name grösser und bei Bedarf
+  zweizeilig; Schilder mit voller anisotroper Filterung.
+- **Raumlichter beim Gehen** (gemeldet: «beim Bewegen ist immer nur ein Licht an»): Der Lichtpool hatte 3 Spots für
+  die nächsten Räume; die Ränge tauschten beim Gehen ständig, ein Raum wurde hell, der vorige dunkel. Ab Stufe Hoch
+  (beim Start) jetzt 6 Spots. Mehrkosten auf Iris Xe nicht gemessen.
+- **Lampenkugeln**: In der Ferne kleiner als zwei Pixel und sehr hell, sie blitzten mit ihrem Glanz auf. Der Shader
+  hält sie mindestens rund 2,5 Pixel breit und dunkelt sie im gleichen Mass ab (gleiche Lichtmenge).
+- Regression aus Eintrag 21 behoben: `warmShadows` zeichnete in ein 1 × 1-Ziel. Das Glas-Vorbild (Transmission)
+  richtet sich nach dem aktuellen Ziel und bekam 0 Pixel; WebGL meldete rund 250 Mal «Framebuffer incomplete». Jetzt
+  zeichnet `warmShadows` ins Zwischenbild des Composers.
+
+### Unscharf und verpixelt (gemeldet als «Ultra»)
+
+- Momiks Info → Technik zeigte: **Niedrig (Automatik)**, 61 fps, p95 27 ms, Zeichenpuffer 1272 × 634 (67 % je Achse,
+  Bildschirm mit 150 % Skalierung), Kantenglättung keine. Es lief also gar nicht Ultra: Der Dev-Server hat eine eigene
+  Adresse und damit eine eigene gespeicherte Stufe (Automatik), und Auto war auf Niedrig gefallen.
+- Auto stieg nach einem Abstieg nie wieder auf, und «Reserve» verlangte p95 unter 22 ms. Jetzt steigt Auto nach
+  20 ruhigen Sekunden in Folge (mindestens 55 fps, p95 unter 34 ms) noch genau einmal eine Stufe auf.
+- Intel Iris Xe und Arc starten auf Hoch statt Mittel (gemessen in Eintrag 21: Hoch und Ultra ohne Bild über 100 ms).
+
+### Gemessen (Cloud, Hoch, Feinschwenk, Umkehrungen je Million Pixel)
+
+| Stand | Gesamt | Lamellen rechts | Decke |
+|---|---|---|---|
+| main | 1'293 | 8'445 | 2'070 |
+| nur Lamellen-Fläche | 775 | 802 | 2'111 |
+| Lamellen-Fläche + Stangen | 710 | 783 | 1'749 |
+
+Rest: Türkanten und Pflanzen. Auf echter Grafikkarte (Momiks PC) noch nicht nachgemessen.
+
+Zweiter Stand (Ultra, Blick wie Momiks Screenshot, gleiche Messung): gesamt 1'142 → 999, Decke 3'225 → 2'709,
+Lamellen 1'640 → 1'471. Ohne Umgebungsverdeckung kaum anders (920 / 2'660): Der Rest an der Decke sind die dünnen
+Stangen, die sich bewegen; das zählt die Messung mit.
+
 ## 22. Dezember 2026 · (23) Neue Modelle, echte Projekte in den Räumen, ruhigeres Licht, Raum 12 entfernt
 
 - **Stand:** Branch `claude/project-thread-byow68` (PR 10), noch nicht gemergt. **Live seit dem 22. Dezember 2026, 19:02 Uhr**,
@@ -91,7 +153,7 @@ Shaderprogramme unverändert 68. Zusätzlicher Download: eine Datei von 1,4 MB.
 
 ## 9. Dezember 2026 · (21) Schatten-Shader beim Gehen
 
-- **Stand:** Branch `claude/project-thread-jd3mzb` (PR 16), gemergt; live mit Eintrag 22.
+- **Stand:** PR 16, gemergt (c4ccf6f); live mit Eintrag 22.
 
 ### Zugeordnet und geändert
 
