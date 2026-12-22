@@ -12,7 +12,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { configureScans } from './world/scans';
 import { PROJECTS } from './data/projects';
-import { AdaptiveQuality, frameStats, guessTier, isTouchDevice, renderMsaaFor, pixelRatioFor, resolutionReport, routeStats, settingsFor, type CompareRow, type RouteResult, type QualityMode, type Tier , mean, type DiagnoseResult, type DiagnoseRow } from './core/quality';
+import { AdaptiveQuality, TIERS, frameStats, guessTier, isTouchDevice, renderMsaaFor, pixelRatioFor, resolutionReport, routeStats, settingsFor, type CompareRow, type RouteResult, type QualityMode, type Tier , mean, type DiagnoseResult, type DiagnoseRow } from './core/quality';
 import { GpuTimer } from './core/gputimer';
 import { Director } from './core/director';
 import { bayAt, type Obstacle } from './core/walk';
@@ -185,7 +185,11 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   scene.add(hall.group);
 
   // Lichtpool: wenige Spots, die den nächstgelegenen gebauten Räumen zugeteilt werden (konstante Shaderkosten)
-  const POOL = 3;
+  // Gemeldet: «beim Gehen ist immer nur ein Licht an». Mit 3 Spots bekamen nur die drei nächsten Räume Licht, und
+  // weil die Räume abwechselnd links und rechts alle 7 m liegen, tauschten die Ränge beim Gehen ständig: Ein Raum
+  // wurde hell, der vorherige dunkel. Ab Stufe Hoch reichen 6 Spots für alle Räume, die man vom Gang aus offen
+  // sieht (rund ±20 m). Die Zahl bleibt für die Sitzung fest, sonst müssten alle Shader neu übersetzt werden.
+  const POOL = TIERS.indexOf(quality.tier) >= TIERS.indexOf('high') ? 6 : 3;
   const pool = Array.from({ length: POOL }, () => {
     const s = new THREE.SpotLight(0xffffff, 0, 16, 0.6, 0.6, 1.4);
     scene.add(s, s.target);
@@ -316,10 +320,12 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
    * mit denen three.js die Schattenkarten zeichnet. Diese entstehen erst, wenn ein Schattenwerfer zum ersten Mal in
    * eine Schattenkamera gerät, und zwar blockierend mitten im Bild. Gemessen (WebGL-Mitschnitt beim Gang durch die
    * Halle, Stufe Hoch): nach dem Laden entstand genau ein Programm, eine Tiefenvariante für instanzierte Teile mit
-   * eigener Farbe je Instanz. Deshalb einmal die ganze Szene in ein 1 × 1-Ziel zeichnen, mit `object` ohne
-   * Sichtbarkeitsprüfung: Dabei entstehen alle Schattenvarianten seiner Teile (und die Schattenkarte des Raumspots).
+   * eigener Farbe je Instanz. Deshalb einmal die ganze Szene zeichnen, mit `object` ohne Sichtbarkeitsprüfung:
+   * Dabei entstehen alle Schattenvarianten seiner Teile (und die Schattenkarte des Raumspots).
+   * Ziel ist das Zwischenbild des Composers (volle Grösse, überschreibt der nächste Szenendurchgang ohnehin). Ein
+   * 1 × 1-Ziel war falsch: Das Glas-Vorbild richtet seine Grösse nach dem aktuellen Ziel (1 × 0,5 → 0 Pixel), WebGL
+   * meldete dann hunderte Fehler «Framebuffer is incomplete», und das Glas-Vorbild wurde jedes Mal neu angelegt.
    */
-  const warmTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 });
   const warmShadows = (object: THREE.Object3D) => {
     if (!renderer.shadowMap.enabled) return;
     const restore: (() => void)[] = [];
@@ -335,7 +341,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     if (stageSpot.castShadow) stageSpot.shadow.needsUpdate = true;
     hall.suspendMirror(true);
     try {
-      renderer.setRenderTarget(warmTarget);
+      renderer.setRenderTarget(composer.renderTarget1);
       renderer.render(scene, camera);
     } finally {
       renderer.setRenderTarget(null);
@@ -769,7 +775,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     if (Math.abs(viewShift) > 0.5) camera.setViewOffset(w, h, viewShift, 0, w, h);
     else if (camera.view?.enabled) camera.clearViewOffset();
     director.focusPoint(focus);
-    hall.update(dt, t, focus);
+    hall.update(dt, t, focus, camera.position);
     // Schatten nur bei Bedarf neu berechnen: im Raum jedes Bild (Exponate bewegen sich, das Schattentheater lebt davon),
     // im Gang und auf dem Startbild nur, wenn die Schattenkarte gewandert ist, sonst jedes vierte Bild
     shadowTick++;
