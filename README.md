@@ -73,12 +73,12 @@ Browsertest und die Veröffentlichung.
 | 01 | Useless Mobs Reworked | Creature Laboratory | Echtes Mod-Modell (Corrupted Silverfish, 23 Knochen, 69 Würfel) mit den GeckoLib-Animationen Ruhe, Laufen und Angriff, geladen mit eigenem Bedrock-Loader (`src/exhibits/bedrock.ts`); Drahtgitter- und Knochenansicht, GitHub live |
 | 02 | Project Ferrum | Performance Core | Benchmark im Web Worker: Objekte gegen Typed Arrays, gemessen auf dem eigenen Gerät |
 | 03 | AgentDock | Intelligence Network | Scheduler mit «geringste Last» oder «reihum», die Agenten sind simuliert |
-| 04 | Orbit Defender | Arcade Chamber | Spielbares Minispiel auf der Leinwand, Rekord lokal gespeichert |
+| 04 | Orbit Defender | Arcade Chamber | Spielbarer Nachbau nach den Regeln des C#-Originals, Rekord lokal gespeichert |
 | 05 | ASA & AI Home Server | Infrastructure Room | Dienste werden per First-Fit auf Racks verteilt |
-| 06 | Prüfungs-Countdown | Time Monolith | Echter Countdown mit Kalenderrelief, gespeichert in localStorage |
-| 07 | Classroom Internet | Signal Field | Sender lassen sich verschieben, das Feld wird im Shader berechnet |
-| 08 | LB259 Machine Learning | Learning Table | Logistische Regression, trainiert live auf geklickten Punkten |
-| 09 | Create Vanilla Plus | Armory | Voxel-Objekte aus Pixelvorlagen mit Schimmer-Shader |
+| 06 | Prüfungs-Countdown | Time Monolith | Handy mit der Startseite der App, Kalenderrelief, Prüfungen gespeichert in localStorage |
+| 07 | Classroom Internet | Control Room | Internet je Schulzimmer schalten, von Hand oder nach Zeitplan, mit Audit-Log |
+| 08 | LB259 Machine Learning | Learning Table | Entscheidungsbaum und lineare Regression, trainiert im Browser auf den 1000 Datenzeilen des Projekts (`public/data/co2.json`, Our World in Data, CC BY) |
+| 09 | Create Vanilla Plus | Armory | Waffen, Rüstungen und Trophäe aus der Mod UMR (`public/models/umr/HERKUNFT.txt`) |
 | 10 | Befund | Version Vault | Versionen mit SHA-256-Hash sichern und wiederherstellen (lokal) |
 | 11 | Umbra | Shadow Theatre | Die Lampe folgt dem Zeiger, die Schatten werden in Echtzeit berechnet |
 

@@ -1,6 +1,6 @@
 # Veröffentlichungen
 
-## 22. Dezember 2026 · (23) Neue Modelle in allen elf Räumen, Raum 12 entfernt
+## 22. Dezember 2026 · (23) Neue Modelle, echte Projekte in den Räumen, ruhigeres Licht, Raum 12 entfernt
 
 - **Stand:** Branch `claude/project-thread-byow68`, **nicht gemergt, nicht deployt**.
 - **Raum 12 entfernt:** WILDKAMM ist eingestellt. Die Ausstellung endet nach Raum 11, die Halle ist wieder eine Raumbreite
@@ -9,6 +9,12 @@
   Spielautomaten, Steuerpult und Planetarium (04), Serverracks und Arbeitsplatz (05), Standuhr mit laufendem Räderwerk (06),
   Pulte, Stühle und Laptops (07), Hocker (08), Schilde, Schwerter und Amboss (09), Tresortür mit Handrad (10), Baum, Tänzerin,
   gotischer Bogen und Scheinwerfer (11). Gebaut mit Sculta und Bob, Quellen und Anleitung in `modelle/`.
+- **Echte Projekte:** Orbit Defender (04) spielt nach Regeln, Massen und Farben des C#-Originals. Raum 06 zeigt die Startseite
+  der App Prüfungs-Countdown. Raum 07 (jetzt «Control Room») schaltet das Internet je Schulzimmer wie der Hackathon-Prototyp,
+  mit Zeitplan und Audit-Log. Raum 08 trainiert Entscheidungsbaum und lineare Regression auf den Daten von LB259, geprüft
+  gegen scikit-learn (`tests/tree.test.mts`). Raum 09 zeigt Waffen, Rüstungen und die King-Slime-Trophäe aus UMR.
+- **Licht:** Wandfluter 40 % schwächer, Spots in 04, 06, 07, 08 und 09 gedämpft, dunklere Böden in 04, 06, 07 und 08. Anteil sehr heller Pixel
+  (Helligkeit über 200 von 255) im Raumbild: Raum 07 von 32 auf 6 %, Raum 08 von 6 auf 2 %; die 6 % sind der Wandbildschirm.
 - **2D-Ansicht:** die zehn Raumbilder neu aufgenommen, Alternativtexte angepasst.
 
 ### Gemessen

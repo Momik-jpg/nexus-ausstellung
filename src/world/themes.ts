@@ -24,16 +24,16 @@ export const THEMES: Record<string, RoomTheme> = {
   ferrum: { color: 0xff8a4c, finish: 'carpet', floor: 0x3a3836, uplight: 0xffd9bd, cove: 1, mood: 'Werkstatt' },
   // Leitstand: tiefblauer Teppich, kühles Blau
   agentdock: { color: 0x7aa2ff, finish: 'carpet', floor: 0x2c3654, uplight: 0xdbe6ff, cove: 1, mood: 'Leitstand' },
-  // Spielhalle: gemusterter Teppich, violettes Licht
-  orbit: { color: 0xc96bff, finish: 'arcade', floor: 0xffffff, uplight: 0xe9d4ff, cove: 1.2, mood: 'Spielhalle' },
+  // Spielhalle: gemusterter Teppich, Blau wie Schiff und Himmel im Spiel
+  orbit: { color: 0x4aa2f2, finish: 'arcade', floor: 0xb8c4d8, uplight: 0xcfe2ff, cove: 1, mood: 'Spielhalle' },
   // Serverraum: eigener Doppelboden, kaltes Blau
   server: { color: 0x6fb6ff, finish: 'none', floor: 0xffffff, uplight: 0xd6eaff, cove: 0.9, mood: 'Serverraum' },
-  // Lesesaal: helles Holz, warmes Bernstein
-  countdown: { color: 0xffc56b, finish: 'wood', floor: 0xffffff, uplight: 0xffe6c2, cove: 0.9, mood: 'Lesesaal' },
-  // Funklabor: eigener Feldboden, Türkis
-  classroom: { color: 0x5fe3c0, finish: 'none', floor: 0xffffff, uplight: 0xd4f7ee, cove: 0.9, mood: 'Funklabor' },
-  // Lernatelier: Holz, helles Tageslichtblau
-  ml: { color: 0x8fb8ff, finish: 'wood', floor: 0xe6dccf, uplight: 0xfff0dc, cove: 0.8, mood: 'Atelier' },
+  // Lesesaal: gedämpftes Holz, warmes Bernstein
+  countdown: { color: 0xffc56b, finish: 'wood', floor: 0xb5a797, uplight: 0xffe6c2, cove: 0.9, mood: 'Lesesaal' },
+  // Schulzimmer: matter graugrüner Teppich, Grün des Dashboards
+  classroom: { color: 0x3fbfa6, finish: 'carpet', floor: 0x5b6b68, uplight: 0xe6efe9, cove: 0.7, mood: 'Schulhaus' },
+  // Lernatelier: dunkleres Holz, Tageslichtblau
+  ml: { color: 0x8fb8ff, finish: 'wood', floor: 0x8d7d6e, uplight: 0xfff0dc, cove: 0.6, mood: 'Atelier' },
   // Waffenkammer: dunkler Stein, Fackelorange
   cvp: { color: 0xff9a3d, finish: 'stone', floor: 0x9a8f86, uplight: 0xffd2a6, cove: 1, mood: 'Kammer' },
   // Archiv: dunkles Nussholz, papierweisses Licht

@@ -6,13 +6,39 @@ import { button, note, readouts, row } from '../ui/controls';
 import { place } from '../world/models';
 import { parseStoredNumber, readString, write } from '../core/storage';
 
-interface Rock { a: number; r: number; v: number; size: number; spin: number; rot: number; }
-interface Shot { a: number; r: number; }
+// Web-Nachbau von Orbit Defender (C#, MonoGame): gleiche Spielregeln, Masse, Farben und Texte wie im Original,
+// neu geschrieben für den Browser. Alles besteht aus Rechtecken, auch die Schrift (5 × 7 Pixel).
+interface Star { x: number; y: number; s: number; v: number }
+interface Rock { x: number; y: number; size: number; vx: number; vy: number }
+interface Shot { x: number; y: number }
 
 const W = 1280, H = 720;
-const CX = W / 2, CY = H / 2;
-const ORBIT = 150, PLANET = 64;
-const HS_KEY = 'nexus.orbit.highscore';
+const SHIP_W = 56, SHIP_H = 34, SHIP_SPEED = 430, SHOT_SPEED = 650, COOLDOWN = 0.22;
+// Eigener Schlüssel: Punkte aus dem früheren Minispiel zählten anders
+const HS_KEY = 'nexus.orbit.highscore.v2';
+
+const GLYPHS: Record<string, string> = {
+  A: '0E11111F111111', B: '1E11111E11111E', C: '0E11101010110E', D: '1E11111111111E', E: '1F10101E10101F', F: '1F10101E101010', G: '0E11101713110F',
+  H: '1111111F111111', I: '0E04040404040E', J: '0702020202120C', K: '11121418141211', L: '1010101010101F', M: '111B1515111111', N: '11191513111111',
+  O: '0E11111111110E', P: '1E11111E101010', Q: '0E11111115120D', R: '1E11111E141211', S: '0F10100E01011E', T: '1F040404040404', U: '1111111111110E',
+  V: '11111111110A04', W: '1111111515150A', X: '11110A040A1111', Y: '11110A04040404', Z: '1F01020408101F', 0: '0E11131519110E', 1: '040C040404040E',
+  2: '0E11010204081F', 3: '1F02040201110E', 4: '02060A121F0202', 5: '1F101E0101110E', 6: '0608101E11110E', 7: '1F010204080808', 8: '0E11110E11110E',
+  9: '0E11110F01020C', '.': '0000000000000C'
+};
+
+/** Pixelschrift; align 0 = links, 0.5 = zentriert */
+function pixelText(g: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, color: string, align = 0): void {
+  g.fillStyle = color;
+  let cx = Math.round(x - (text.length * 6 - 1) * px * align);
+  for (const ch of text) {
+    const hex = GLYPHS[ch];
+    if (hex) for (let r = 0; r < 7; r++) {
+      const bits = parseInt(hex.slice(r * 2, r * 2 + 2), 16);
+      for (let c = 0; c < 5; c++) if (bits & (16 >> c)) g.fillRect(cx + c * px, y + r * px, px, px);
+    }
+    cx += 6 * px;
+  }
+}
 
 export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   const { mats } = env;
@@ -26,7 +52,7 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   const frame = mesh(box(sw + 0.24, sh + 0.24, 0.16), mats.blackMetal);
   frame.position.set(0, 3.0, -10.38);
   root.add(frame);
-  const scrMat = new THREE.MeshBasicMaterial({ map: screen.tex, color: new THREE.Color(1.35, 1.35, 1.35) });
+  const scrMat = new THREE.MeshBasicMaterial({ map: screen.tex });
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), scrMat);
   scr.position.set(0, 3.0, -10.29);
   root.add(scr);
@@ -34,10 +60,10 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   const stage = mesh(box(7.5, 0.12, 3.2), mats.blackMetal);
   stage.position.set(0, 0.06, -6.6);
   root.add(stage);
-  const pink = new THREE.MeshStandardMaterial({ color: 0xff7fb6, emissive: 0xff4f9a, emissiveIntensity: 0.9, roughness: 0.4 });
+  const trim = new THREE.MeshStandardMaterial({ color: 0x4aa2f2, emissive: 0x2a78c8, emissiveIntensity: 0.6, roughness: 0.4 });
   /** Steuerknüppel; er kippt mit der Eingabe */
   let lever = place(root, 'spielhalle/stick', mats, {}, -0.3, 1.2, -5.6);
-  if (!place(root, 'spielhalle/pult', mats, { accent: pink }, 0, 0.12, -5.6)) {
+  if (!place(root, 'spielhalle/pult', mats, { accent: trim }, 0, 0.12, -5.6)) {
   const desk = mesh(box(1.4, 0.95, 0.7), mats.concreteDark);
   desk.position.set(0, 0.6, -5.6);
   desk.rotation.x = 0;
@@ -49,7 +75,7 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   stick.position.y = 0.11;
   const knob = mesh(new THREE.SphereGeometry(0.055, 24, 16), mats.brass);
   knob.position.y = 0.23;
-  const fireBtn = mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 24), new THREE.MeshStandardMaterial({ color: 0xff7fb6, emissive: 0x6a1840, roughness: 0.4 }));
+  const fireBtn = mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 24), new THREE.MeshStandardMaterial({ color: 0x5ceac7, emissive: 0x145a4a, roughness: 0.4 }));
   fireBtn.position.set(0.3, 1.14, -5.6);
   lever = new THREE.Group();
   lever.position.set(-0.3, 1.12, -5.6);
@@ -58,21 +84,19 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   }
   // Leuchtfläche der Bildschirmwand: weiches, kühles Licht auf Boden und Pult
   // (als additiver Schein am Boden statt als Flächenlicht: siehe ExhibitEnv.stage)
-  const glow = glowPlane(sw, 4.2, 0xb8c8ff, 0.26);
+  const glow = glowPlane(sw, 4.2, 0x6aa6e8, 0.14);
   glow.rotation.x = -Math.PI / 2;
   glow.position.set(0, 0.02, -7.9);
   root.add(glow);
 
   // Zwei Spielautomaten an den Seiten; ihre Bildschirme zeigen dasselbe laufende Spiel
   const cabMat = new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: 0.45, metalness: 0.3 });
-  const trim = pink;
   const marquee = canvasScreen(512, 128);
   {
     const g = marquee.ctx;
-    g.fillStyle = '#0d0d10'; g.fillRect(0, 0, 512, 128);
-    g.fillStyle = '#ffd27a'; g.font = '600 54px "IBM Plex Sans"'; g.textAlign = 'center';
-    g.fillText('ORBIT DEFENDER', 256, 82);
-    g.fillStyle = '#ff7fb6'; g.fillRect(40, 104, 432, 4);
+    g.fillStyle = '#070b12'; g.fillRect(0, 0, 512, 128);
+    pixelText(g, 'ORBIT DEFENDER', 256, 42, 5, '#9ce2ff', 0.5);
+    g.fillStyle = '#4aa2f2'; g.fillRect(40, 104, 432, 4);
     marquee.tex.needsUpdate = true;
   }
   const marqueeMat = new THREE.MeshBasicMaterial({ map: marquee.tex, toneMapped: false });
@@ -121,150 +145,114 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
 
   // ---------- Spiel ----------
   let mode: 'attract' | 'play' | 'over' = 'attract';
-  let shipA = 0, score = 0, lives = 3, cooldown = 0, spawn = 0, time = 0;
+  let x = W / 2, y = 630, score = 0, lives = 3, cooldown = 0, spawn = 0, time = 0;
   let rocks: Rock[] = [];
   let shots: Shot[] = [];
-  let left = false, right = false, fire = false;
+  const held = { left: false, right: false, up: false, down: false, fire: false };
+  const stars: Star[] = Array.from({ length: 90 }, (_, i) => ({ x: (i * 9301 + 49297) % W, y: (i * 23327 + 1234) % H, s: 1 + (i % 3), v: 20 + (i * 37) % 70 }));
   // Ein veränderter Eintrag («abc») ergab früher NaN: Der Rekord zeigte «NaN» und liess sich nie mehr überbieten
   let high = parseStoredNumber(readString(HS_KEY), 0, 0, 1e9);
   let out: (k: string, v: string) => void = () => {};
   let drawAcc = 0;
+  const level = () => Math.floor(score / 350) + 1;
 
-  const reset = () => { score = 0; lives = 3; rocks = []; shots = []; spawn = 0; time = 0; shipA = -Math.PI / 2; };
+  const reset = () => { score = 0; lives = 3; rocks = []; shots = []; spawn = 0.4; time = 0; cooldown = 0; x = W / 2; y = 630; };
+  const start = () => { reset(); mode = 'play'; env.toast('WASD oder Pfeile fliegen, Leertaste schiesst'); };
 
-  const start = () => { reset(); mode = 'play'; env.toast('Steuerung: ← → oder A / D, Leertaste feuert'); };
+  const loseLife = () => {
+    if (mode !== 'play') return;
+    lives--;
+    env.toast(lives > 0 ? `Noch ${lives} Leben` : 'Run beendet');
+    if (lives > 0) return;
+    mode = 'over';
+    if (score > high) { high = score; write(HS_KEY, String(high)); }
+  };
 
   const step = (dt: number) => {
+    for (const s of stars) { s.y += s.v * dt; if (s.y > H) s.y -= H; }
+    if (mode === 'over') return;
     time += dt;
-    // Eingabe oder Demo-Pilot
-    let turn = 0, shoot = false;
+    let dx = 0, dy = 0, shoot = false;
     if (mode === 'play') {
-      turn = (right ? 1 : 0) - (left ? 1 : 0);
-      shoot = fire;
+      dx = +held.right - +held.left; dy = +held.down - +held.up; shoot = held.fire;
     } else {
-      const target = rocks.reduce<Rock | null>((best, r) => (!best || r.r < best.r ? r : best), null);
-      if (target) {
-        let d = target.a - shipA;
-        d = Math.atan2(Math.sin(d), Math.cos(d));
-        turn = Math.sign(d) * Math.min(1, Math.abs(d) * 4);
-        shoot = Math.abs(d) < 0.12;
-      } else turn = 0.3;
+      // Vorführung: zielt auf den tiefsten Asteroiden
+      const aim = rocks.reduce<Rock | null>((best, r) => (!best || r.y > best.y ? r : best), null);
+      if (aim) { const d = aim.x + aim.size / 2 + aim.vx * 0.5 - x; dx = Math.abs(d) < 8 ? 0 : Math.sign(d); shoot = Math.abs(d) < 26; }
     }
-    shipA += turn * dt * 3.2;
-    cooldown -= dt;
-    if (shoot && cooldown <= 0) { shots.push({ a: shipA, r: ORBIT + 14 }); cooldown = 0.22; }
-    for (const s of shots) s.r += dt * 620;
-    shots = shots.filter((s) => s.r < 760);
+    const n = Math.hypot(dx, dy) || 1;
+    x = Math.min(W - SHIP_W / 2, Math.max(SHIP_W / 2, x + dx / n * SHIP_SPEED * dt));
+    y = Math.min(H - SHIP_H / 2, Math.max(SHIP_H / 2, y + dy / n * SHIP_SPEED * dt));
+    cooldown = Math.max(0, cooldown - dt);
+    if (shoot && cooldown <= 0) { shots.push({ x: x - 3, y: y - SHIP_H / 2 - 18 }); cooldown = COOLDOWN; }
+    for (const s of shots) s.y -= SHOT_SPEED * dt;
+    const L = level();
     spawn -= dt;
-    const rate = Math.max(0.45, 1.6 - time * 0.02);
     if (spawn <= 0) {
-      spawn = rate;
-      rocks.push({ a: Math.random() * Math.PI * 2, r: 720, v: 40 + Math.random() * 40 + time * 1.2, size: 14 + Math.random() * 22, spin: (Math.random() - 0.5) * 3, rot: 0 });
+      spawn = Math.max(0.32, 1.1 - 0.08 * (L - 1));
+      const size = 30 + Math.random() * 52;
+      rocks.push({ x: Math.random() * (W - size), y: -size, size, vx: (Math.random() - 0.5) * 90, vy: 125 * (1 + 0.13 * (L - 1)) + 25 + Math.random() * 70 });
     }
-    for (const r of rocks) { r.r -= r.v * dt; r.rot += r.spin * dt; }
-    // Treffer
+    for (const r of rocks) { r.x += r.vx * dt; r.y += r.vy * dt; if (r.x < 0 || r.x > W - r.size) { r.vx = -r.vx; r.x = Math.min(W - r.size, Math.max(0, r.x)); } }
+    const gone = new Set<Rock | Shot>();
     for (const r of rocks) {
-      const rx = Math.cos(r.a) * r.r, ry = Math.sin(r.a) * r.r;
-      for (const s of shots) {
-        const sx = Math.cos(s.a) * s.r, sy = Math.sin(s.a) * s.r;
-        if (Math.hypot(rx - sx, ry - sy) < r.size + 4) { r.r = -999; s.r = 9999; if (mode === 'play') score += 10; }
+      for (const s of shots) if (!gone.has(s) && !gone.has(r) && s.x < r.x + r.size && s.x + 6 > r.x && s.y < r.y + r.size && s.y + 18 > r.y) {
+        gone.add(r); gone.add(s);
+        score += Math.round(14 + 0.58 * r.size + 4 * (L - 1));
       }
+      if (gone.has(r)) continue;
+      const hit = x - SHIP_W / 2 < r.x + r.size && x + SHIP_W / 2 > r.x && y - SHIP_H / 2 < r.y + r.size && y + SHIP_H / 2 > r.y;
+      // Ein Treffer und ein durchgelassener Asteroid kosten je ein Leben
+      if (hit || r.y > H) { gone.add(r); loseLife(); }
     }
-    const hitPlanet = rocks.filter((r) => r.r > -900 && r.r < PLANET + r.size * 0.5);
-    if (hitPlanet.length && mode === 'play') {
-      lives -= hitPlanet.length;
-      env.toast(lives > 0 ? `Einschlag! Noch ${lives} Leben` : 'Planet verloren');
-      if (lives <= 0) {
-        mode = 'over';
-        if (score > high) { high = score; write(HS_KEY, String(high)); }
-      }
-    }
-    rocks = rocks.filter((r) => r.r > PLANET + r.size * 0.5);
+    rocks = rocks.filter((r) => !gone.has(r));
+    shots = shots.filter((s) => !gone.has(s) && s.y > -18);
   };
 
   const draw = () => {
     const g = screen.ctx;
     g.setTransform(RES, 0, 0, RES, 0, 0);
-    g.fillStyle = '#07060a';
-    g.fillRect(0, 0, W, H);
-    // Sterne (deterministisch)
-    g.fillStyle = 'rgba(255,255,255,0.5)';
-    for (let i = 0; i < 90; i++) {
-      const x = (i * 9301 + 49297) % W, y = (i * 233280 + 1234) % H;
-      g.fillRect(x, y, 1.5, 1.5);
-    }
-    g.save();
-    g.translate(CX, CY);
-    g.lineWidth = 2;
-    g.shadowColor = '#ff7fb6';
-    g.shadowBlur = 12;
-    // Planet
-    g.strokeStyle = '#ffd6e8';
-    g.beginPath(); g.arc(0, 0, PLANET, 0, Math.PI * 2); g.stroke();
-    g.strokeStyle = 'rgba(255,214,232,0.25)';
-    for (let i = -2; i <= 2; i++) { g.beginPath(); g.ellipse(0, 0, PLANET, Math.abs(i) * 18 + 4, 0, 0, Math.PI * 2); g.stroke(); }
-    // Umlaufbahn
-    g.setLineDash([4, 10]);
-    g.strokeStyle = 'rgba(255,127,182,0.35)';
-    g.beginPath(); g.arc(0, 0, ORBIT, 0, Math.PI * 2); g.stroke();
-    g.setLineDash([]);
-    // Schiff
-    g.save();
-    g.rotate(shipA);
-    g.translate(ORBIT, 0);
-    g.strokeStyle = '#ff7fb6';
-    g.beginPath(); g.moveTo(16, 0); g.lineTo(-10, -10); g.lineTo(-5, 0); g.lineTo(-10, 10); g.closePath(); g.stroke();
-    g.restore();
-    // Schüsse
-    g.strokeStyle = '#fff1c4';
-    for (const s of shots) {
-      g.beginPath();
-      g.moveTo(Math.cos(s.a) * s.r, Math.sin(s.a) * s.r);
-      g.lineTo(Math.cos(s.a) * (s.r - 14), Math.sin(s.a) * (s.r - 14));
-      g.stroke();
-    }
-    // Asteroiden
-    g.strokeStyle = '#e8e3f0';
-    g.shadowColor = '#9fb4ff';
-    for (const r of rocks) {
-      g.save();
-      g.translate(Math.cos(r.a) * r.r, Math.sin(r.a) * r.r);
-      g.rotate(r.rot);
-      g.beginPath();
-      for (let k = 0; k < 7; k++) {
-        const ang = (k / 7) * Math.PI * 2;
-        const rad = r.size * (0.75 + ((k * 37) % 10) / 30);
-        if (k === 0) g.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad); else g.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+    g.fillStyle = '#070b12'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#0b111d'; g.fillRect(0, 0, W, H / 5);
+    g.fillStyle = '#0c1822'; g.fillRect(0, H - 90, W, 90);
+    g.fillStyle = '#d5dbe2';
+    for (const s of stars) g.fillRect(s.x, s.y, s.s, s.s);
+    if (mode !== 'over') {
+      g.fillStyle = '#5ceac7';
+      for (const s of shots) g.fillRect(s.x, s.y, 6, 18);
+      for (const r of rocks) {
+        g.fillStyle = '#996f56'; g.fillRect(r.x, r.y, r.size, r.size);
+        g.fillStyle = '#e2bc99'; g.fillRect(r.x + r.size * 0.28, r.y + r.size * 0.28, r.size * 0.44, r.size * 0.44);
       }
-      g.closePath(); g.stroke();
-      g.restore();
+      const l = x - SHIP_W / 2, t = y - SHIP_H / 2;
+      g.fillStyle = '#4aa2f2'; g.fillRect(l, t + 15, 17, 19); g.fillRect(l + SHIP_W - 17, t + 15, 17, 19);
+      g.fillStyle = '#d9ecff'; g.fillRect(x - 8.5, t, 17, SHIP_H);
+      g.fillStyle = '#7ad5ff'; g.fillRect(x - 4, t + 7, 8, 10);
     }
-    g.restore();
-    g.shadowBlur = 0;
-    // HUD
-    g.fillStyle = '#ffd6e8';
-    g.font = '500 26px "IBM Plex Mono"';
-    g.fillText(`PUNKTE ${String(score).padStart(5, '0')}`, 40, 56);
-    g.fillText(`REKORD ${String(high).padStart(5, '0')}`, W - 290, 56);
-    g.fillText('♥'.repeat(Math.max(0, lives)), 40, 96);
-    g.textAlign = 'center';
-    if (mode === 'attract') {
-      g.font = '600 84px "IBM Plex Sans"';
-      g.fillText('Orbit Defender', CX, H - 120);
-      g.font = '500 22px "IBM Plex Mono"';
-      g.fillText('DEMO · IM PANEL «SPIELEN» DRÜCKEN', CX, H - 70);
-    } else if (mode === 'over') {
-      g.font = '600 96px "IBM Plex Sans"';
-      g.fillText('Planet verloren', CX, CY - 220);
-      g.font = '500 24px "IBM Plex Mono"';
-      g.fillText(`${score} PUNKTE · «SPIELEN» FÜR NEUSTART`, CX, CY + 250);
+    if (mode === 'play') {
+      pixelText(g, `SCORE ${score}  LIVES ${lives}  LEVEL ${level()}  TIME ${time.toFixed(1)}`, 24, 22, 3, '#ffffff');
+      g.fillStyle = '#2e3d4f'; g.fillRect(24, 56, 170, 10);
+      g.fillStyle = '#5ceac7'; g.fillRect(24, 56, 170 * (1 - cooldown / COOLDOWN), 10);
+    } else if (mode === 'attract') {
+      pixelText(g, 'ORBIT DEFENDER', W / 2, 118, 8, '#9ce2ff', 0.5);
+      pixelText(g, 'ARCADE IM WELTRAUM', W / 2, 206, 3, '#ffffff', 0.5);
+      pixelText(g, 'IM PANEL SPIELEN WAEHLEN', W / 2, 260, 3, '#93f0b4', 0.5);
+      pixelText(g, 'WASD ODER PFEILE  SPACE SCHIESSEN', W / 2, 300, 3, '#c8d2dc', 0.5);
+      if (high) pixelText(g, `HIGHSCORE ${high}`, W / 2, 350, 3, '#ffe0a0', 0.5);
+    } else {
+      pixelText(g, 'RUN BEENDET', W / 2, 200, 8, '#9ce2ff', 0.5);
+      pixelText(g, `SCORE ${score}  LEVEL ${level()}`, W / 2, 300, 4, '#ffffff', 0.5);
+      pixelText(g, 'IM PANEL SPIELEN WAEHLEN', W / 2, 370, 3, '#93f0b4', 0.5);
     }
-    g.textAlign = 'left';
     screen.tex.needsUpdate = true;
   };
   reset();
+  // Die Vorführung beginnt mitten im Flug statt vor leerem Himmel
+  for (let i = 0; i < 120; i++) step(1 / 30);
   draw();
 
+  const KEYS: Record<string, keyof typeof held> = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down', ' ': 'fire' };
+  const release = () => { for (const k of Object.keys(held) as (keyof typeof held)[]) held[k] = false; };
   const hold = (b: HTMLButtonElement, set: (v: boolean) => void) => {
     const on = (e: Event) => { e.preventDefault(); set(true); };
     const off = () => set(false);
@@ -277,10 +265,10 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   return {
     project,
     root,
-    accent: '#ff9cc6',
+    accent: '#9ce2ff',
     focus: new THREE.Vector3(0, 2.6, -8.5),
     view: new THREE.Vector3(-1.2, 2.2, 1.6),
-    light: light([0, 6.9, -4.6], [0, 0, -6], 0xffe8f2, 90, 0.5),
+    light: light([0, 6.9, -4.6], [0, 0, -6], 0xeaf2ff, 70, 0.5),
     update(dt, _t, active) {
       if (!active && mode === 'play') return; // pausiert, solange man nicht im Raum ist
       step(Math.min(dt, 0.05));
@@ -288,8 +276,9 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
       drawAcc += dt;
       // Im Spiel 30 Bilder pro Sekunde, in der Vorführung und ausserhalb des Raums 15
       if (drawAcc > (mode === 'play' && active ? 1 / 30 : 1 / 15)) { drawAcc = 0; draw(); }
-      if (lever) lever.rotation.z = ((left ? 1 : 0) - (right ? 1 : 0)) * 0.22;
-      out('score', String(score));
+      if (lever) { lever.rotation.z = (+held.left - +held.right) * 0.22; lever.rotation.x = (+held.down - +held.up) * 0.22; }
+      out('score', mode === 'attract' ? '–' : String(score));
+      out('level', mode === 'attract' ? '–' : String(level()));
       out('high', String(high));
       out('lives', mode === 'play' ? String(lives) : '–');
     },
@@ -297,27 +286,22 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
       button(host, 'Spielen', start, 'primary');
       const r = row(host);
       r.classList.add('pad');
-      const l = button(r, '◀ Links', () => {});
-      const f = button(r, 'Feuer', () => {});
-      const rr = button(r, 'Rechts ▶', () => {});
-      hold(l, (v) => (left = v));
-      hold(rr, (v) => (right = v));
-      hold(f, (v) => (fire = v));
+      for (const [label, key] of [['Links', 'left'], ['Hoch', 'up'], ['Runter', 'down'], ['Rechts', 'right'], ['Feuer', 'fire']] as const) hold(button(r, label, () => {}), (v) => (held[key] = v));
       out = readouts(host, [
-        { key: 'score', label: 'Punkte', value: '0' },
+        { key: 'score', label: 'Punkte', value: '–' },
         { key: 'lives', label: 'Leben', value: '–' },
+        { key: 'level', label: 'Level', value: '1' },
         { key: 'high', label: 'Rekord (lokal)', value: String(high) }
       ]);
-      note(host, 'Tastatur: ← → oder A / D drehen, Leertaste feuert. Das Minispiel ist eine Hommage für NEXUS, nicht das C#-Original.');
+      note(host, 'Tastatur: WASD oder Pfeiltasten fliegen, Leertaste schiesst. Regeln, Masse und Farben folgen dem C#-Original; dieser Nachbau läuft im Browser und speichert den Rekord nur hier.');
     },
-    onLeave() { left = right = fire = false; if (mode === 'play') mode = 'attract'; },
+    onLeave() { release(); if (mode === 'play') mode = 'attract'; },
     key(e, down) {
       if (mode !== 'play') return false;
-      const k = e.key.toLowerCase();
-      if (k === 'arrowleft' || k === 'a') { left = down; return true; }
-      if (k === 'arrowright' || k === 'd') { right = down; return true; }
-      if (k === ' ') { fire = down; return true; }
-      return false;
+      const k = KEYS[e.key.toLowerCase()];
+      if (!k) return false;
+      held[k] = down;
+      return true;
     }
   };
 }

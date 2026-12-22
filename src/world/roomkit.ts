@@ -172,7 +172,8 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
 
   // ---------- Wandfluter: warme Lichtkegel an den Wänden, je Raum ein Zeichenaufruf ----------
   let washMat: THREE.MeshBasicMaterial | null = null;
-  const washBase = new THREE.Color(theme.uplight);
+  // Gedämpft: Die Kegel sollen die Wand zeichnen, nicht blenden
+  const washBase = new THREE.Color(theme.uplight).multiplyScalar(0.6);
   if (!dark) {
     const planes: THREE.BufferGeometry[] = [];
     const fixtures: THREE.Matrix4[] = [];
@@ -183,7 +184,7 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
       pg.setAttribute('color', new THREE.BufferAttribute(arr, 3));
     };
     const up = washBase.clone();
-    const coveColor = accent.clone().multiplyScalar(0.9 * theme.cove);
+    const coveColor = accent.clone().multiplyScalar(0.65 * theme.cove);
     const COVE_Y = 7.6 - 0.28;
     /** Farbiges Licht, das von einem Band unter der Decke die Wand herabfällt */
     const cove = (x: number, z: number, ry: number, w: number) => {

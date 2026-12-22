@@ -20,6 +20,7 @@ import { createMaterials } from './world/materials';
 import { buildHall, setDustPixelRatio, type Bay } from './world/hall';
 import { preloadPlants } from './world/greenery';
 import { preloadModels } from './world/models';
+import { preloadGear } from './world/gear';
 import { veilOpacity } from './world/placement';
 import { FinalShader } from './shaders/atmosphere';
 import type { UI } from './ui/ui';
@@ -157,7 +158,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   // Höchstens 6 s warten: Bei schlechter Verbindung wachsen die Pflanzen wie bisher nach, und Räume, die vor den
   // Modellen der Exponate gebaut werden, zeigen deren einfache Formen (siehe world/models.ts).
   ui.setLoading('Modelle werden geladen');
-  await Promise.race([Promise.all([preloadPlants(), preloadModels()]), new Promise<void>((r) => window.setTimeout(r, 6000))]);
+  await Promise.race([Promise.all([preloadPlants(), preloadModels(), preloadGear()]), new Promise<void>((r) => window.setTimeout(r, 6000))]);
 
   ui.setLoading('Halle wird gebaut');
   await nextFrame();

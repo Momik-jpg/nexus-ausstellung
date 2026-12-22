@@ -37,3 +37,9 @@ Schreibzugriff auf einen einzigen Ordner (`BOB_TMP`).
   `datei/gruppe` in NEXUS an, je Material ein Zeichenaufruf. Bewegliche Teile stehen in `SINGLE` in `bauen.mjs`.
 - Die Materialien stehen in `_material.sculta`; `src/world/models.ts` ersetzt sie durch die Materialien der Halle.
 - Lädt die Datei nicht, zeigen die Räume einfache Formen, alle Demos bleiben bedienbar.
+
+## Gegenstände aus UMR
+
+`node modelle/umr.mjs <Pfad zum UMR-Klon>` liest Waffen, Rüstungen und Trophäe aus der Mod und schreibt
+`public/models/umr/gegenstaende.json` samt Texturen. `src/world/gear.ts` lädt sie. Lizenz und Herkunft:
+`public/models/umr/HERKUNFT.txt`. Texturen von Mojang sind nicht enthalten.
