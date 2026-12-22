@@ -1,5 +1,87 @@
 # Veröffentlichungen
 
+## 22. Dezember 2026 · (23) Neue Modelle, echte Projekte in den Räumen, ruhigeres Licht, Raum 12 entfernt
+
+- **Stand:** Branch `claude/project-thread-byow68` (PR 10), noch nicht gemergt. **Live seit dem 22. Dezember 2026, 19:02 Uhr**,
+  freigegeben von Momik.
+- **Deployment:** `https://nexus-b44j5e819-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`, gebaut aus
+  Commit `50e6dba` des früheren Repos. Dieser Branch ergänzt nur Lizenzdateien. Zurück geht es auf `nexus-ovbfjn38c-momik.vercel.app`.
+- **Ohne Freigabelauf deployt:** `npm run deploy:prod` wurde mit Momiks Ja übersprungen, der Lauf auf einer Grafikkarte fehlt.
+- **Raum 12 entfernt:** WILDKAMM ist eingestellt. Die Ausstellung endet nach Raum 11, die Halle ist wieder eine Raumbreite
+  kürzer, der Spiellink kommt nicht mehr vor. `games/wildkamm` und die Website des Spiels sind nicht berührt.
+- **Neue Modelle:** Mikroskop und Glasglocke (01), Platine mit Kupferkühler (02), Roboter mit Ladestationen (03),
+  Spielautomaten, Steuerpult und Planetarium (04), Serverracks und Arbeitsplatz (05), Standuhr mit laufendem Räderwerk (06),
+  Pulte, Stühle und Laptops (07), Hocker (08), Schilde, Schwerter und Amboss (09), Tresortür mit Handrad (10), Baum, Tänzerin,
+  gotischer Bogen und Scheinwerfer (11). Gebaut mit Sculta und Bob, Quellen und Anleitung in `modelle/`.
+- **Echte Projekte:** Orbit Defender (04) spielt nach Regeln, Massen und Farben des C#-Originals. Raum 06 zeigt die Startseite
+  der App Prüfungs-Countdown. Raum 07 (jetzt «Control Room») schaltet das Internet je Schulzimmer wie der Hackathon-Prototyp,
+  mit Zeitplan und Audit-Log. Raum 08 trainiert Entscheidungsbaum und lineare Regression auf den Daten von LB259, geprüft
+  gegen scikit-learn (`tests/tree.test.mts`). Raum 09 zeigt Waffen, Rüstungen und die King-Slime-Trophäe aus UMR.
+- **Licht:** Wandfluter 40 % schwächer, Spots in 04, 06, 07, 08 und 09 gedämpft, dunklere Böden in 04, 06, 07 und 08. Anteil sehr heller Pixel
+  (Helligkeit über 200 von 255) im Raumbild: Raum 07 von 32 auf 6 %, Raum 08 von 6 auf 2 %; die 6 % sind der Wandbildschirm.
+- **2D-Ansicht:** die zehn Raumbilder neu aufgenommen, Alternativtexte angepasst.
+
+### Gemessen
+
+Cloud, Chromium mit Software-Grafik, Stufe Hoch, 1280 × 720, ein Bild je Raum. Eine Bildrate lässt sich so nicht messen.
+
+| Raum | Zeichenaufrufe vorher → nachher | Dreiecke vorher → nachher |
+|---|---|---|
+| Halle | 765 → 821 | 243k → 268k |
+| 01 | 545 → 600 | 103k → 128k |
+| 02 | 395 → 410 | 133k → 191k |
+| 03 | 367 → 301 | 156k → 355k |
+| 04 | 285 → 277 | 91k → 165k |
+| 05 | 356 → 245 | 308k → 396k |
+| 06 | 203 → 269 | 122k → 291k |
+| 07 | 203 → 214 | 131k → 149k |
+| 08 | 249 → 258 | 137k → 166k |
+| 09 | 268 → 306 | 136k → 233k |
+| 10 | 221 → 244 | 122k → 189k |
+| 11 | 193 → 204 | 65k → 145k |
+
+Shaderprogramme unverändert 68. Zusätzlicher Download: eine Datei von 1,4 MB.
+
+### Geprüft
+
+- `npm run build`: Typen, Unit-Tests, Ladebudget (3D-Engine 242,1 von 262 KB gzip, Startseite 7,0 von 7,5 KB).
+- Browser-Tests in der Cloud (Chromium samt Handy- und Ultrabreit-Format, Software-Grafik): 71 von 72 grün, ganze Führung
+  grün. Rot: `befund.spec.ts` «langer Text» (264 ms, Grenze 200 ms). Der Stand davor ist unter gleichen Bedingungen
+  ebenso rot (244 und 282 ms).
+- Neuer Test: Fehlt die Modelldatei, stehen alle elf Räume mit einfachen Formen da und bleiben bedienbar.
+
+### Offen
+
+- Bildrate auf echter Grafikkarte, Freigabelauf (`npm run e2e:release`), Firefox und WebKit mit 3D.
+
+## 10. Dezember 2026 · (22) Raum 12: WILDKAMM als Insel-Diorama
+
+- **Stand:** PR 19 in `main` gemergt (6726452), dazu die Korrektur des Spiellinks. Enthält PR 16 (Eintrag 21).
+- **Neu:** Raum 12 «Island Diorama» zeigt das Spiel WILDKAMM (`games/wildkamm`) als Inselmodell. Konzept in
+  `docs/RAUM-WILDKAMM.md`. Der Knopf im Panel öffnet https://wildkamm.vercel.app/ mit derselben
+  Inselnummer. Die Adresse lieferte am Nachmittag kurz den NEXUS-Katalog (PR 23 blendete den Knopf aus); nach der
+  Korrektur des Vercel-Projekts liefert sie WILDKAMM, geprüft von Andrins PC aus.
+  Die Projektansicht verlinkt das Spiel.
+- **Halle:** eine Raumbreite länger (Ende bei z = −89 statt −82). Die Führung geht durch zwölf Räume und heisst jetzt
+  «Führung, rund 3 Minuten».
+- **2D-Ansicht:** Bild `images/room_wildkamm.webp` (29 KB), aufgenommen in der Cloud mit Software-Grafik, Stufe Hoch.
+
+### Geprüft
+
+- `npm run build`: Typen, Unit-Tests, Ladebudget (3D-Engine 242,6 von 262 KB gzip). Die Startseite liegt mit 7,49 von
+  7,5 KB gzip an der Grenze: Ein dreizehntes Projekt geht nur mit höherem Budget oder kleinerem HTML.
+- Browser-Tests Chromium in der Cloud (SwiftShader, keine Grafikkarte): 56 von 57 grün, ganze Führung grün.
+  Rot: `befund.spec.ts` «langer Text: Tippen blockiert die Seite nicht» (222 bis 317 ms, Grenze 200 ms), schon auf
+  `main` (c4ccf6f) in der Cloud rot. Vermutlich die Software-Grafik; auf einer Grafikkarte nicht nachgeprüft.
+- GitHub-Pipeline auf PR 19: alle Prüfungen grün.
+- Der Vercel-Status «wildkamm» ist auf diesem Branch rot, weil das Projekt `games/wildkamm` baut und der Ordner erst
+  mit PR 17 kommt. Kein Fehler von NEXUS.
+
+### Offen
+
+- Freigabelauf mit Grafikkarte (`npm run e2e:release`), Firefox und WebKit mit 3D.
+- Bildrate des neuen Raums auf echter Hardware nicht gemessen.
+
 ## 9. Dezember 2026 · (21) Schatten-Shader beim Gehen
 
 - **Stand:** Branch `claude/project-thread-jd3mzb` (PR 16), **nicht gemergt, nicht deployt**.

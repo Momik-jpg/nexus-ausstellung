@@ -1,0 +1,26 @@
+# Signal Field und Learning Table: Schulpult, Stuhl, Laptop, Access Point, Hocker, Ateliertisch. Vorne (Schüler) = -y.
+pult_platte = eiche(box(1.5, 0.66, 0.03, z0=0.72) | bevel(vertical, 0.05, segs=4) | bevel(top_rim, 0.006, segs=2))
+_bein = tube([(0.60, -0.30, 0.018), (0.60, 0.30, 0.018)], r=0.018) | add(tube([(0.60, 0.02, 0.018), (0.60, 0.05, 0.71)], r=0.022)) | add(tube([(0.60, -0.26, 0.70), (0.60, 0.26, 0.70)], r=0.014))
+pult_gestell = schwarz(_bein | mirror(x) | add(tube([(-0.60, 0.1, 0.66), (0.60, 0.1, 0.66)], r=0.014)))
+# Stuhl, Sitzhöhe 0.45, Lehne bei y = -0.21 (hinter dem Schüler)
+_sitz = box(0.40, 0.39, 0.016, z0=0.445) | bevel(vertical, 0.07, segs=5) | bevel(top_rim, 0.005)
+stuhl_schale = eiche(_sitz | add(box(0.38, 0.016, 0.20) | bevel(between(front, left), 0.004) | rot(-8, 0, 0) | move(0, -0.225, 0.76)))
+_sb = tube([(0.17, 0.17, 0.0), (0.165, 0.15, 0.43), (0.165, -0.15, 0.43), (0.175, -0.22, 0.0)], r=0.011) | add(tube([(0.165, -0.12, 0.43), (0.165, -0.20, 0.47), (0.165, -0.235, 0.84)], r=0.011))
+stuhl_gestell = stahl(_sb | mirror(x))
+# Laptop: Tastatur zum Schüler, Bildschirmfläche setzt NEXUS ein. Unterkante z = 0
+laptop_boden = stahl(box(0.36, 0.25, 0.013, z0=0) | bevel(vertical, 0.018, segs=3) | bevel(top_rim, 0.003))
+laptop_tasten = kunststoff(box(0.30, 0.105, 0.003, z0=0.012, at=(0, 0.035, 0)))
+laptop_feld = kunststoff(box(0.11, 0.07, 0.002, z0=0.012, at=(0, -0.075, 0)))
+laptop_deckel = stahl(box(0.36, 0.008, 0.235, z0=0) | bevel(horizontal, 0.003) | rot(-14, 0, 0) | move(0, 0.125, 0.012))
+laptop_rand = kunststoff(box(0.348, 0.002, 0.222, z0=0.006, at=(0, -0.0048, 0)) | rot(-14, 0, 0) | move(0, 0.125, 0.012))
+# Access Point auf Stativ, 2.2 m
+ap_fuss = schwarz(cyl(0.21, 0.025, segs=44, z0=0) | bevel(top_rim, 0.008, segs=2))
+ap_stab = stahl(cyl(0.017, 2.1, segs=18, z0=0.02) | add(cyl(0.024, 0.5, segs=18, z0=0.02)))
+ap_haus = hell(revolve([(0, 2.13), (0.12, 2.135), (0.185, 2.165), (0.19, 2.185), (0.17, 2.205), (0.08, 2.222), (0, 2.225)], segs=56))
+_ant = tube([(0.13, 0, 2.19), (0.155, 0, 2.23), (0.165, 0, 2.44)], r=0.011)
+ap_antenne = kunststoff(_ant | radial(4, axis=z))
+# Hocker
+hocker_sitz = eiche(cyl(0.175, 0.035, segs=44, z0=0.47) | bevel(top_rim, 0.012, segs=3))
+_hb = tube([(0.20, 0, 0.0), (0.10, 0, 0.47)], r=0.0125)
+hocker_bein = schwarz(_hb | radial(4, axis=z) | rot(0, 0, 45))
+hocker_ring = stahl(torus(0.158, 0.008, segs=48, rings=8, at=(0, 0, 0.19)))

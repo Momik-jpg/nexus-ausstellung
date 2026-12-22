@@ -1,0 +1,9 @@
+Modelle, Texturen und Animationen in diesem Ordner stammen aus dem Minecraft-Mod-Projekt UMR
+https://github.com/Momik-jpg/UMR
+Copyright (c) 2026 Andrin Maag (Momik, Momik-jpg), Aleksandar Nikolic (AleksZyro) und Mitwirkende
+
+Lizenz: LICENSE.txt (Software License 2.0); für ältere Teile LICENSES/UMR-GPL-3.0-legacy.txt.
+Die Lizenz des Repositorys NEXUS gilt für diesen Ordner nicht.
+
+gegenstaende.json und gegenstaende/*.png: erzeugt mit «node modelle/umr.mjs» aus Commit ce2273d551f72cef39ce75b43f10b29ab63d7e95 (2026-12-17).
+Texturen unverändert; aus den Modellen wurden nur Drehungen und Knochen ausgerechnet.

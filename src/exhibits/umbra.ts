@@ -3,14 +3,19 @@ import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { damp, emissive, light, mesh, box } from './kit';
 import { note, segmented, slider } from '../ui/controls';
+import { model } from '../world/models';
 
 // Schattentheater: eine Lichtquelle folgt dem Zeiger und wirft Echtzeitschatten von Scherenschnitten.
 
-const FIGURES: { name: string; pts: [number, number][]; x: number; z: number; s: number }[] = [
-  { name: 'Baum', x: -2.6, z: -7.4, s: 1.0, pts: [[0, 0], [0.08, 0], [0.08, 0.9], [0.45, 1.2], [0.4, 1.35], [0.1, 1.15], [0.35, 1.6], [0.25, 1.7], [0.06, 1.4], [0.06, 2.1], [-0.04, 2.1], [-0.04, 1.5], [-0.3, 1.8], [-0.38, 1.7], [-0.06, 1.3], [-0.06, 1.0], [-0.42, 1.25], [-0.46, 1.12], [0, 0.85]] },
-  { name: 'Figur', x: 0.2, z: -6.6, s: 1.0, pts: [[-0.18, 0], [-0.08, 0], [-0.04, 0.6], [0.04, 0.6], [0.08, 0], [0.18, 0], [0.12, 0.75], [0.14, 1.15], [0.42, 1.55], [0.36, 1.6], [0.1, 1.3], [0.08, 1.4], [0.14, 1.48], [0.12, 1.66], [0, 1.72], [-0.12, 1.66], [-0.14, 1.48], [-0.08, 1.4], [-0.12, 1.25], [-0.3, 0.95], [-0.24, 0.92], [-0.12, 1.1], [-0.12, 0.75]] },
-  { name: 'Bogen', x: 2.8, z: -7.8, s: 1.2, pts: [[-0.6, 0], [-0.45, 0], [-0.45, 0.9], [-0.3, 1.15], [0, 1.25], [0.3, 1.15], [0.45, 0.9], [0.45, 0], [0.6, 0], [0.6, 1.0], [0.4, 1.32], [0, 1.45], [-0.4, 1.32], [-0.6, 1.0]] }
+// `model` ist die räumliche Figur (modelle/theater.pipe); ohne sie steht hier ein flacher Umriss aus `pts`.
+const FIGURES: { name: string; model: string; w: number; pts: [number, number][]; x: number; z: number; s: number }[] = [
+  { name: 'Baum', model: 'theater/baum', w: 1.1, x: -2.6, z: -7.4, s: 1.0, pts: [[0, 0], [0.08, 0], [0.08, 0.9], [0.45, 1.2], [0.4, 1.35], [0.1, 1.15], [0.35, 1.6], [0.25, 1.7], [0.06, 1.4], [0.06, 2.1], [-0.04, 2.1], [-0.04, 1.5], [-0.3, 1.8], [-0.38, 1.7], [-0.06, 1.3], [-0.06, 1.0], [-0.42, 1.25], [-0.46, 1.12], [0, 0.85]] },
+  { name: 'Figur', model: 'theater/figur', w: 1, x: 0.2, z: -6.6, s: 1.0, pts: [[-0.18, 0], [-0.08, 0], [-0.04, 0.6], [0.04, 0.6], [0.08, 0], [0.18, 0], [0.12, 0.75], [0.14, 1.15], [0.42, 1.55], [0.36, 1.6], [0.1, 1.3], [0.08, 1.4], [0.14, 1.48], [0.12, 1.66], [0, 1.72], [-0.12, 1.66], [-0.14, 1.48], [-0.08, 1.4], [-0.12, 1.25], [-0.3, 0.95], [-0.24, 0.92], [-0.12, 1.1], [-0.12, 0.75]] },
+  { name: 'Bogen', model: 'theater/bogen', w: 2, x: 2.8, z: -7.8, s: 1.2, pts: [[-0.6, 0], [-0.45, 0], [-0.45, 0.9], [-0.3, 1.15], [0, 1.25], [0.3, 1.15], [0.45, 0.9], [0.45, 0], [0.6, 0], [0.6, 1.0], [0.4, 1.32], [0, 1.45], [-0.4, 1.32], [-0.6, 1.0]] }
 ];
+
+/** Höhe der Drehteller, auf denen die Figuren stehen */
+const STAND = 0.62;
 
 export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
   const { mats } = env;
@@ -26,18 +31,23 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
   // Scherenschnitte auf Stäben
   const figureMat = new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.8 });
   const figures = FIGURES.map((f) => {
-    const shape = new THREE.Shape(f.pts.map(([x, y]) => new THREE.Vector2(x * f.s, y * f.s)));
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.02, bevelEnabled: false });
-    const m = mesh(geo, figureMat);
-    m.position.set(f.x, 0.9, f.z);
+    let m: THREE.Object3D | null = model(f.model, mats, { paper: figureMat });
+    if (m) m.scale.setScalar(0.88);
+    else {
+      const shape = new THREE.Shape(f.pts.map(([x, y]) => new THREE.Vector2(x * f.s, y * f.s)));
+      m = mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.02, bevelEnabled: false }), figureMat);
+    }
+    m.position.set(f.x, STAND + 0.02, f.z);
     root.add(m);
-    const rod = mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.9, 6), mats.metal);
-    rod.position.set(f.x, 0.45, f.z + 0.01);
-    root.add(rod);
-    const foot = mesh(box(0.3, 0.03, 0.3), mats.blackMetal);
+    const plate = mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.035, 48), mats.blackMetal);
+    plate.position.set(f.x, STAND, f.z);
+    plate.scale.x = f.w;
+    const rod = mesh(new THREE.CylinderGeometry(0.02, 0.02, STAND, 12), mats.metal);
+    rod.position.set(f.x, STAND / 2, f.z);
+    const foot = mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.03, 40), mats.blackMetal);
     foot.position.set(f.x, 0.015, f.z);
-    root.add(foot);
-    return { mesh: m, rod, foot, name: f.name };
+    root.add(plate, rod, foot);
+    return { mesh: m };
   });
 
   // Lichtquelle
@@ -46,7 +56,8 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
   const spot = env.stage.spot;
   env.stage.claim(spot, root);
   spot.color.set(0xffd9a8);
-  const spotLocal = new THREE.Vector3(0, 1.6, -3.0);
+  // Anfangs rechts unten: So verdeckt der Scheinwerfer beim Betreten keine Figur
+  const spotLocal = new THREE.Vector3(1.5, 1.05, -3.0);
   const aimLocal = new THREE.Vector3(0, 1.8, -10.4);
   const aimWorld = new THREE.Vector3();
   const lamp = new THREE.Group();
@@ -55,10 +66,18 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
   const lens = new THREE.Mesh(new THREE.CircleGeometry(0.085, 24), emissive(0xffd9a8, 6));
   lens.position.z = -0.131;
   lens.rotation.y = Math.PI;
-  lamp.add(body, lens);
+  const housing = model('theater/scheinwerfer', mats);
+  if (housing) {
+    housing.rotation.y = Math.PI;
+    // Das Licht sitzt mitten im Gehäuse: Es darf sich nicht selbst abschatten
+    housing.traverse((o) => { o.castShadow = false; });
+    lens.scale.setScalar(1.2);
+    lens.position.z = -0.12;
+    lamp.add(housing, lens);
+  } else lamp.add(body, lens);
   root.add(lamp);
 
-  const target = new THREE.Vector3(0, 1.6, -3.0);
+  const target = spotLocal.clone();
   let flicker = false, power = 1, active = false;
   let lightLevel = 0;
 
