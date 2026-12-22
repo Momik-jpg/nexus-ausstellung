@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { light, mesh, box } from './kit';
+import { canvasScreen, light, mesh, box } from './kit';
 import { el, group, note, readouts } from '../ui/controls';
+import { model, place } from '../world/models';
 
 interface Service { id: string; name: string; units: number; color: THREE.Color; on: boolean; }
 
@@ -37,10 +38,22 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
   const units = new THREE.InstancedMesh(unitGeo, mats.metal, RACKS * UNITS);
   const ledGeo = box(0.03, 0.018, 0.01);
   const leds = new THREE.InstancedMesh(ledGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), RACKS * UNITS * 2);
+  const fibre = new THREE.MeshStandardMaterial({ color: 0x6fb6ff, emissive: 0x1d5fb0, emissiveIntensity: 0.8, roughness: 0.4 });
   const m = new THREE.Matrix4();
   const off = new THREE.Color(0.06, 0.06, 0.07);
   const rackX = [-2.2, 0, 2.2];
+  // Offene Gestelle mit Lochschienen, Lüftern und Kabelsträngen; die Einschübe sind Platten- und Rechnereinschübe
+  const racks = model('server/rack', mats, { accent: fibre }, rackX.map((x) => new THREE.Matrix4().makeTranslation(x, 0.04, -7.2)));
+  const isDisk = (u: number, r: number) => (u * 5 + r * 3) % 7 < 4;
+  if (racks) {
+    root.add(racks);
+    const at: THREE.Matrix4[][] = [[], []];
+    rackX.forEach((x, r) => { for (let u = 0; u < UNITS; u++) at[isDisk(u, r) ? 0 : 1].push(new THREE.Matrix4().makeTranslation(x, 0.25 + u * 0.135, -6.68)); });
+    ['server/platten', 'server/rechner'].forEach((name, i) => { const g = model(name, mats, { accent: fibre }, at[i]); if (g) root.add(g); });
+    units.visible = false;
+  }
   rackX.forEach((x, r) => {
+    if (!racks) {
     const cab = mesh(box(0.72, 2.2, 1.1), mats.blackMetal);
     cab.position.set(x, 1.14, -7.2);
     root.add(cab);
@@ -50,6 +63,7 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
     const handle = mesh(box(0.02, 0.4, 0.03), mats.metal);
     handle.position.set(x + 0.28, 1.2, -6.6);
     root.add(handle);
+    }
     for (let u = 0; u < UNITS; u++) {
       const y = 0.25 + u * 0.135;
       m.makeTranslation(x, y, -6.68);
@@ -65,6 +79,9 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
   root.add(units, leds);
 
   // Kabeltrasse über den Racks
+  if (place(root, 'server/trasse', mats, { accent: fibre }, 0, 3.0, -7.2)) {
+    root.add(model('server/abgang', mats, { accent: fibre }, rackX.map((x) => new THREE.Matrix4().makeTranslation(x, 3.0, -7.2)))!);
+  } else {
   for (const s of [-1, 1]) {
     const rail = mesh(box(6.4, 0.04, 0.04), mats.metal);
     rail.position.set(0, 3.0, -7.2 + s * 0.25);
@@ -80,13 +97,22 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
     drop.position.set(x, 2.62, -7.2);
     root.add(drop);
   }
-  // Konsole
+  }
+  // Arbeitsplatz: Der Bildschirm zeigt dieselbe Belegung wie die Racks
+  const status = canvasScreen(512, 234);
+  const desk = place(root, 'server/platz', mats, {}, 3.7, 0.04, -4.2, -0.35);
+  if (desk) {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.4), new THREE.MeshBasicMaterial({ map: status.tex, toneMapped: false }));
+    face.position.set(0, 1.12, -0.151);
+    desk.add(face);
+  } else {
   const console_ = mesh(box(1.6, 0.05, 0.6), mats.concreteDark);
   console_.position.set(3.8, 0.95, -4.2);
   root.add(console_);
   const leg = mesh(box(0.06, 0.92, 0.5), mats.metal);
   leg.position.set(3.8, 0.46, -4.2);
   root.add(leg);
+  }
 
   const services: Service[] = [
     { id: 'asa', name: 'Gameserver (ASA)', units: 4, color: new THREE.Color(0.55, 1, 0.75), on: true },
@@ -115,7 +141,23 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
       if (!placed) unplaced.push(s.name);
     }
   };
+  const drawStatus = () => {
+    const g = status.ctx;
+    g.fillStyle = '#0c1118'; g.fillRect(0, 0, 512, 234);
+    g.font = '500 17px "IBM Plex Mono"';
+    for (let r = 0; r < RACKS; r++) {
+      const x = 24 + r * 160;
+      g.fillStyle = '#9fc4ff'; g.fillText(`RACK ${r + 1}`, x, 32);
+      for (let u = 0; u < UNITS; u++) {
+        const s = slots[r * UNITS + u];
+        g.fillStyle = s ? `#${s.color.getHexString()}` : '#1c2530';
+        g.fillRect(x, 212 - u * 12.4, 140, 9);
+      }
+    }
+    status.tex.needsUpdate = true;
+  };
   allocate();
+  drawStatus();
 
   let out: (k: string, v: string) => void = () => {};
   let acc = 0, clock = 0;
@@ -158,7 +200,7 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
         const box = el('input');
         box.type = 'checkbox';
         box.checked = s.on;
-        box.addEventListener('change', () => { s.on = box.checked; allocate(); });
+        box.addEventListener('change', () => { s.on = box.checked; allocate(); drawStatus(); });
         const sw = el('span', 'swatch');
         sw.style.background = `#${s.color.getHexString()}`;
         lab.append(box, sw, el('span', '', `${s.name} · ${s.units} Einschübe`));

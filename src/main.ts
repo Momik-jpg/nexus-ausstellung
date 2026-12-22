@@ -1,5 +1,12 @@
 // Einstieg. Klein gehalten: Die 2D-Übersicht steht schon als HTML in der Seite,
 // die 3D-Ausstellung (Three.js) wird erst geladen, wenn sie gebraucht wird.
+// Schriften selbst gehostet: keine Anfrage an Google, die IP der Besucher bleibt hier.
+import '@fontsource/ibm-plex-sans/latin-300.css';
+import '@fontsource/ibm-plex-sans/latin-400.css';
+import '@fontsource/ibm-plex-sans/latin-500.css';
+import '@fontsource/ibm-plex-sans/latin-600.css';
+import '@fontsource/ibm-plex-mono/latin-400.css';
+import '@fontsource/ibm-plex-mono/latin-500.css';
 import './styles.css';
 import { PROJECTS } from './data/projects';
 import { TIERS, type QualityMode } from './core/quality';

@@ -1,0 +1,48 @@
+# Serverraum: Rack, zwei Einschübe, Kabeltrasse, Arbeitsplatz. Vorne = -y (in NEXUS +z). Masse in Metern.
+_post = box(0.05, 0.05, 2.12, z0=0.04) | bevel(vertical, 0.006)
+rack_rahmen = schwarz(box(0.72, 1.10, 0.05, z0=0.04) | bevel(vertical, 0.012, segs=2)
+  | add(box(0.72, 1.10, 0.05, z0=2.15) | bevel(vertical, 0.012, segs=2))
+  | add(_post, at=[(x, y, 0) for x in (-0.33, 0.33) for y in (-0.52, 0.52)]))
+_schlitz = box(0.1, 0.62, 0.012)
+rack_wand = kunststoff(box(0.012, 0.98, 2.08, z0=0.08) | cut(_schlitz, at=[(0, 0, 0.35 + i * 0.05) for i in range(8)] + [(0, 0, 1.6 + i * 0.05) for i in range(8)]) | move(-0.349, 0, 0) | mirror(x))
+rack_rueck = kunststoff(box(0.62, 0.012, 2.08, at=(0, 0.53, 1.12)))
+_loch = box(0.011, 0.02, 0.011)
+rack_schiene = stahl(box(0.022, 0.004, 1.96, at=(-0.283, -0.475, 1.13)) | cut(_loch, at=[(-0.283, -0.475, 0.22 + i * 0.0675) for i in range(28)]) | mirror(x))
+_luefter = pipe(0.105, 0.098, 0.014, segs=28) | add(pipe(0.07, 0.064, 0.012, segs=24)) | add(cyl(0.03, 0.012, segs=16)) | add(box(0.2, 0.008, 0.01)) | add(box(0.008, 0.2, 0.01))
+rack_luefter = stahl(union([_luefter | move(x, y, 2.206) for x in (-0.16, 0.16) for y in (-0.25, 0.25)]))
+rack_fuss = schwarz(cyl(0.03, 0.045, segs=16, z0=0, at=[(x, y, 0) for x in (-0.3, 0.3) for y in (-0.48, 0.48)]))
+_seil = tube([(-0.255, -0.44, 0.3), (-0.262, -0.47, 0.8), (-0.258, -0.45, 1.3), (-0.262, -0.46, 1.9)], r=0.011)
+rack_kabel = akzent(_seil)
+
+# Einschub mit Festplatten (Mitte = Ursprung, 0.52 x 0.125)
+_blende = box(0.53, 0.03, 0.122) | bevel(all, 0.004)
+_bucht = box(0.082, 0.02, 0.05)
+_platz = [(0.0 - 0.055 + i * 0.09, -0.012, z) for i in range(4) for z in (-0.028, 0.028)]
+platten_blende = kunststoff(_blende | cut(_bucht, at=_platz))
+_wagen = box(0.077, 0.014, 0.045) | bevel(all, 0.003) | cut(box(0.03, 0.02, 0.022, at=(-0.016, -0.004, 0)))
+platten_wagen = stahl(_wagen | move(-0.055, -0.012, -0.028) | array(4, (0.09, 0, 0)) | add(_wagen | move(-0.055, -0.012, 0.028) | array(4, (0.09, 0, 0))))
+_griff = tube([(0, 0, -0.035), (0, -0.03, -0.035), (0, -0.03, 0.035), (0, 0, 0.035)], r=0.0045)
+platten_griff = stahl(_griff | move(0.247, -0.012, 0) | mirror(x))
+# Einschub mit Lüftungsgitter
+_wabe = cyl(0.0085, 0.06, segs=6, axis=y)
+rechner_blende = kunststoff(_blende | cut(_wabe, at=[(-0.06 + i * 0.021 + (j % 2) * 0.0105, 0, -0.036 + j * 0.018) for i in range(13) for j in range(5)]))
+rechner_griff = stahl(_griff | move(0.247, -0.012, 0) | mirror(x))
+rechner_leiste = akzent(box(0.012, 0.006, 0.09, at=(-0.09, -0.016, 0)))
+
+# Kabeltrasse, 6.4 m lang, Mitte = Ursprung
+trasse_holm = stahl(box(6.4, 0.012, 0.07, at=(0, -0.25, 0)) | mirror(y) | add(box(0.03, 0.5, 0.012), at=[(-3.1 + i * 0.31, 0, -0.024) for i in range(21)]))
+trasse_kabel = schwarz(union([tube([(-3.2, y, 0.012 + r), (-1.6, y + 0.03 * s, 0.012 + r), (0, y - 0.03 * s, 0.012 + r), (1.6, y + 0.02 * s, 0.012 + r), (3.2, y, 0.012 + r)], r=r) for (y, r, s) in [(-0.17, 0.022, 1), (-0.09, 0.016, -1), (0.12, 0.024, 1)]]))
+trasse_faser = akzent(union([tube([(-3.2, y, 0.022), (-1.2, y + 0.02 * s, 0.022), (0.8, y - 0.03 * s, 0.022), (3.2, y, 0.022)], r=0.009) for (y, s) in [(-0.02, 1), (0.02, -1), (0.055, 1)]]))
+_bogen = bezier([(0, 0.0, 0.03), (0, 0.0, -0.25), (0.02, 0.05, -0.3), (0.02, 0.05, -0.72)], segs=14)
+abgang_kabel = schwarz(tube(_bogen, r=0.02) | add(tube([(p[0] + 0.05, p[1] - 0.03, p[2]) for p in _bogen], r=0.014)))
+abgang_faser = akzent(tube([(p[0] - 0.045, p[1] - 0.02, p[2]) for p in _bogen], r=0.009))
+
+# Arbeitsplatz: Platte 1.6 x 0.7, Bildschirm, Tastatur
+platz_platte = eiche(box(1.6, 0.7, 0.04, z0=0.72) | bevel(vertical, 0.03, segs=4) | bevel(top_rim, 0.006, segs=2))
+_bein = tube([(-0.68, -0.28, 0.0), (-0.62, -0.22, 0.72), (-0.62, 0.22, 0.72), (-0.68, 0.28, 0.0)], r=0.018)
+platz_gestell = schwarz(_bein | mirror(x) | add(box(1.24, 0.03, 0.05, at=(0, 0.2, 0.69))) | add(box(0.34, 0.2, 0.012, z0=0.76, at=(0, 0.16, 0)) | bevel(vertical, 0.05, segs=5)) | add(box(0.05, 0.03, 0.24, z0=0.76, at=(0, 0.22, 0)) | bevel(vertical, 0.008)))
+platz_schirm = kunststoff(box(0.92, 0.035, 0.42, at=(0, 0.17, 1.12)) | bevel(horizontal, 0.012, segs=2))
+_taste = box(0.025, 0.025, 0.012) | bevel(top_rim, 0.004)
+platz_tastatur = kunststoff(box(0.46, 0.16, 0.014, z0=0.762, at=(0, -0.13, 0)) | bevel(vertical, 0.014, segs=3))
+platz_tasten = hell(union([_taste | move(-0.203 + i * 0.029, -0.187 + j * 0.029, 0.78) for i in range(15) for j in range(5)]))
+platz_maus = hell(sphere(0.034, segs=20, rings=12) | scale(0.95, 1.6, 0.7) | move(0.33, -0.13, 0.775))

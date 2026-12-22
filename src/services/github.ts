@@ -109,11 +109,27 @@ async function fetchWithinBudget(repo: string, key: string, timeoutMs: number): 
   }
 }
 
+const str = (v: unknown): v is string => typeof v === 'string';
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const strOrNull = (v: unknown) => v === null || str(v);
+
+/** Ein beschädigter oder veralteter Cache-Eintrag darf die Ansicht nicht zum Absturz bringen. */
+function isRepoInfo(v: unknown): v is RepoInfo {
+  if (!v || typeof v !== 'object') return false;
+  const r = v as Record<string, unknown>;
+  return str(r.fullName) && str(r.url) && strOrNull(r.description) && num(r.stars) && num(r.forks)
+    && num(r.openIssues) && strOrNull(r.language) && str(r.pushedAt) && str(r.defaultBranch) && num(r.fetchedAt)
+    && Array.isArray(r.commits)
+    && r.commits.every((c) => !!c && typeof c === 'object'
+      && str((c as Record<string, unknown>).sha) && str((c as Record<string, unknown>).message)
+      && str((c as Record<string, unknown>).date) && str((c as Record<string, unknown>).url));
+}
+
 /** Letzter gespeicherter Stand, egal wie alt. Für den Fall, dass die API gerade nicht antwortet. */
 export function readCached(repo: string): RepoInfo | null {
   try {
-    const c = JSON.parse(localStorage.getItem(`nexus.gh.${repo}`) || 'null') as RepoInfo | null;
-    return c ? { ...c, fromCache: true } : null;
+    const c: unknown = JSON.parse(localStorage.getItem(`nexus.gh.${repo}`) || 'null');
+    return isRepoInfo(c) ? { ...c, fromCache: true } : null;
   } catch {
     return null;
   }

@@ -19,6 +19,8 @@ import { Ambience } from './core/audio';
 import { createMaterials } from './world/materials';
 import { buildHall, setDustPixelRatio, type Bay } from './world/hall';
 import { preloadPlants } from './world/greenery';
+import { preloadModels } from './world/models';
+import { preloadGear } from './world/gear';
 import { veilOpacity } from './world/placement';
 import { FinalShader } from './shaders/atmosphere';
 import type { UI } from './ui/ui';
@@ -153,9 +155,10 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
   // Pflanzenmodelle vor dem Bau laden. Kamen sie erst später an, entstanden ihre beiden Shader mitten im Gehen, und
   // der Grafikprozess stand dafür je rund 1,4 s (im Browser-Trace als ein einzelner langer WebGL-Befehl sichtbar).
-  // Höchstens 6 s warten: Bei schlechter Verbindung wachsen die Pflanzen wie bisher nach.
-  ui.setLoading('Pflanzen werden geladen');
-  await Promise.race([preloadPlants(), new Promise<void>((r) => window.setTimeout(r, 6000))]);
+  // Höchstens 6 s warten: Bei schlechter Verbindung wachsen die Pflanzen wie bisher nach, und Räume, die vor den
+  // Modellen der Exponate gebaut werden, zeigen deren einfache Formen (siehe world/models.ts).
+  ui.setLoading('Modelle werden geladen');
+  await Promise.race([Promise.all([preloadPlants(), preloadModels(), preloadGear()]), new Promise<void>((r) => window.setTimeout(r, 6000))]);
 
   ui.setLoading('Halle wird gebaut');
   await nextFrame();
@@ -307,6 +310,41 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     }
   };
 
+  /**
+   * Schatten-Shader vorab übersetzen. compileAsync erfasst nur die Materialien der Szene, nicht die Tiefenmaterialien,
+   * mit denen three.js die Schattenkarten zeichnet. Diese entstehen erst, wenn ein Schattenwerfer zum ersten Mal in
+   * eine Schattenkamera gerät, und zwar blockierend mitten im Bild. Gemessen (WebGL-Mitschnitt beim Gang durch die
+   * Halle, Stufe Hoch): nach dem Laden entstand genau ein Programm, eine Tiefenvariante für instanzierte Teile mit
+   * eigener Farbe je Instanz. Deshalb einmal die ganze Szene in ein 1 × 1-Ziel zeichnen, mit `object` ohne
+   * Sichtbarkeitsprüfung: Dabei entstehen alle Schattenvarianten seiner Teile (und die Schattenkarte des Raumspots).
+   */
+  const warmTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 });
+  const warmShadows = (object: THREE.Object3D) => {
+    if (!renderer.shadowMap.enabled) return;
+    const restore: (() => void)[] = [];
+    // Vorfahren müssen sichtbar sein (ein Raum ist während des Aufbaus ausgeblendet)
+    for (let o: THREE.Object3D | null = object; o; o = o.parent) {
+      if (!o.visible) { const x = o; x.visible = true; restore.push(() => { x.visible = false; }); }
+    }
+    object.traverse((o) => {
+      if (!o.visible) { o.visible = true; restore.push(() => { o.visible = false; }); }
+      if (o.frustumCulled) { o.frustumCulled = false; restore.push(() => { o.frustumCulled = true; }); }
+    });
+    renderer.shadowMap.needsUpdate = true;
+    if (stageSpot.castShadow) stageSpot.shadow.needsUpdate = true;
+    hall.suspendMirror(true);
+    try {
+      renderer.setRenderTarget(warmTarget);
+      renderer.render(scene, camera);
+    } finally {
+      renderer.setRenderTarget(null);
+      hall.suspendMirror(false);
+      for (const undo of restore) undo();
+      // Die Schattenkarten enthalten jetzt Teile ausserhalb des Blickfelds: im nächsten Bild neu rechnen
+      shadowDirty = true;
+    }
+  };
+
   // Texturen eines neuen Raums vorab hochladen, höchstens eine je Bild. Sonst lädt der Treiber jede Textur in dem
   // Bild hoch, in dem sie zum ersten Mal sichtbar wird (gemessen auf Hoch: 15 Uploads, zusammen rund 1 s beim Gehen).
   const textureQueue: THREE.Texture[] = [];
@@ -379,7 +417,9 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     building.add(i);
     aoDirty = true;
     queueTextures(bay.group);
-    precompile(bay.group, scene).catch(() => undefined).finally(() => building.delete(i));
+    precompile(bay.group, scene).catch(() => undefined)
+      .then(() => { try { warmShadows(bay.group); } catch { /* nur Vorbereitung */ } })
+      .finally(() => building.delete(i));
     return ex;
   };
   const loadedRooms = () => hall.bays.filter((b) => b.exhibit).length;
@@ -392,6 +432,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   ui.setLoading('Shader werden vorbereitet');
   await nextFrame();
   try { await precompile(scene); } catch { renderer.compile(scene, camera); }
+  // Auch die Halle selbst (Pflanzen, Bänke): ihre Schattenwerfer liegen anfangs grösstenteils ausserhalb der Sonnenkamera
+  warmShadows(scene);
 
   // Die übrigen Räume schon jetzt bauen und übersetzen, den nächsten zuerst. Das Übersetzen der Shader belegt die
   // Grafikkarte; läuft es später im Hintergrund, friert das Bild beim Gehen für Sekunden ein, obwohl das Skript nur

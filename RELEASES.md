@@ -1,5 +1,141 @@
 # Veröffentlichungen
 
+## 22. Dezember 2026 · (23) Neue Modelle, echte Projekte in den Räumen, ruhigeres Licht, Raum 12 entfernt
+
+- **Stand:** Branch `claude/project-thread-byow68` (PR 10), noch nicht gemergt. **Live seit dem 22. Dezember 2026, 19:02 Uhr**,
+  freigegeben von Momik.
+- **Deployment:** `https://nexus-b44j5e819-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`, gebaut aus
+  Commit `50e6dba` des früheren Repos. Dieser Branch ergänzt nur Lizenzdateien. Zurück geht es auf `nexus-ovbfjn38c-momik.vercel.app`.
+- **Ohne Freigabelauf deployt:** `npm run deploy:prod` wurde mit Momiks Ja übersprungen, der Lauf auf einer Grafikkarte fehlt.
+- **Raum 12 entfernt:** WILDKAMM ist eingestellt. Die Ausstellung endet nach Raum 11, die Halle ist wieder eine Raumbreite
+  kürzer, der Spiellink kommt nicht mehr vor. `games/wildkamm` und die Website des Spiels sind nicht berührt.
+- **Neue Modelle:** Mikroskop und Glasglocke (01), Platine mit Kupferkühler (02), Roboter mit Ladestationen (03),
+  Spielautomaten, Steuerpult und Planetarium (04), Serverracks und Arbeitsplatz (05), Standuhr mit laufendem Räderwerk (06),
+  Pulte, Stühle und Laptops (07), Hocker (08), Schilde, Schwerter und Amboss (09), Tresortür mit Handrad (10), Baum, Tänzerin,
+  gotischer Bogen und Scheinwerfer (11). Gebaut mit Sculta und Bob, Quellen und Anleitung in `modelle/`.
+- **Echte Projekte:** Orbit Defender (04) spielt nach Regeln, Massen und Farben des C#-Originals. Raum 06 zeigt die Startseite
+  der App Prüfungs-Countdown. Raum 07 (jetzt «Control Room») schaltet das Internet je Schulzimmer wie der Hackathon-Prototyp,
+  mit Zeitplan und Audit-Log. Raum 08 trainiert Entscheidungsbaum und lineare Regression auf den Daten von LB259, geprüft
+  gegen scikit-learn (`tests/tree.test.mts`). Raum 09 zeigt Waffen, Rüstungen und die King-Slime-Trophäe aus UMR.
+- **Licht:** Wandfluter 40 % schwächer, Spots in 04, 06, 07, 08 und 09 gedämpft, dunklere Böden in 04, 06, 07 und 08. Anteil sehr heller Pixel
+  (Helligkeit über 200 von 255) im Raumbild: Raum 07 von 32 auf 6 %, Raum 08 von 6 auf 2 %; die 6 % sind der Wandbildschirm.
+- **2D-Ansicht:** die zehn Raumbilder neu aufgenommen, Alternativtexte angepasst.
+
+### Gemessen
+
+Cloud, Chromium mit Software-Grafik, Stufe Hoch, 1280 × 720, ein Bild je Raum. Eine Bildrate lässt sich so nicht messen.
+
+| Raum | Zeichenaufrufe vorher → nachher | Dreiecke vorher → nachher |
+|---|---|---|
+| Halle | 765 → 821 | 243k → 268k |
+| 01 | 545 → 600 | 103k → 128k |
+| 02 | 395 → 410 | 133k → 191k |
+| 03 | 367 → 301 | 156k → 355k |
+| 04 | 285 → 277 | 91k → 165k |
+| 05 | 356 → 245 | 308k → 396k |
+| 06 | 203 → 269 | 122k → 291k |
+| 07 | 203 → 214 | 131k → 149k |
+| 08 | 249 → 258 | 137k → 166k |
+| 09 | 268 → 306 | 136k → 233k |
+| 10 | 221 → 244 | 122k → 189k |
+| 11 | 193 → 204 | 65k → 145k |
+
+Shaderprogramme unverändert 68. Zusätzlicher Download: eine Datei von 1,4 MB.
+
+### Geprüft
+
+- `npm run build`: Typen, Unit-Tests, Ladebudget (3D-Engine 242,1 von 262 KB gzip, Startseite 7,0 von 7,5 KB).
+- Browser-Tests in der Cloud (Chromium samt Handy- und Ultrabreit-Format, Software-Grafik): 71 von 72 grün, ganze Führung
+  grün. Rot: `befund.spec.ts` «langer Text» (264 ms, Grenze 200 ms). Der Stand davor ist unter gleichen Bedingungen
+  ebenso rot (244 und 282 ms).
+- Neuer Test: Fehlt die Modelldatei, stehen alle elf Räume mit einfachen Formen da und bleiben bedienbar.
+
+### Offen
+
+- Bildrate auf echter Grafikkarte, Freigabelauf (`npm run e2e:release`), Firefox und WebKit mit 3D.
+
+## 10. Dezember 2026 · (22) Raum 12: WILDKAMM als Insel-Diorama
+
+- **Stand:** `main` 76facef (PR 19, 23, 24; enthält PR 16 aus Eintrag 21). **Live seit 10. Dezember 2026, 23:21 Uhr**,
+  freigegeben von Andrin (Entscheid im Projekt-Thread). Kein Tag.
+- **Deployment:** `https://nexus-ovbfjn38c-momik.vercel.app`, Produktion unter `https://nexus-sigma-beige.vercel.app`,
+  über `npm run deploy:prod` (Freigabeprüfung bestanden: Pipeline https://github.com/Momik-jpg/nexus/actions/runs/48606138961).
+- **Rückweg:** `npx vercel@latest rollback nexus-nypcpod5k-momik.vercel.app --scope momik` (`v2026.12.05.1`). Nicht ausgeführt.
+- **Freigabelauf** auf Andrins PC (Windows, Node 24.11.1), Ordner `NEXUS-release`: 185 Tests bestanden, 3 mit bekanntem
+  Grund übersprungen, 0 gescheitert (22:09 UTC). Ein erster Lauf auf 6726452 hatte zwei Firefox-Tests mit axe über dem
+  Zeitlimit von 90 s (`keyboard.spec.ts:83`, `lite.spec.ts:88`); im Lauf auf 76facef bestanden beide. Ursache nicht geklärt.
+- Nach dem Deployment geprüft: Startseite 200, zwölf Projekte in der Projektansicht, `images/room_wildkamm.webp` 200.
+- **Neu:** Raum 12 «Island Diorama» zeigt das Spiel WILDKAMM (`games/wildkamm`) als Inselmodell. Konzept in
+  `docs/RAUM-WILDKAMM.md`. Der Knopf im Panel öffnet https://wildkamm.vercel.app/ mit derselben
+  Inselnummer. Die Adresse lieferte am Nachmittag kurz den NEXUS-Katalog (PR 23 blendete den Knopf aus); nach der
+  Korrektur des Vercel-Projekts liefert sie WILDKAMM, geprüft von Andrins PC aus.
+  Die Projektansicht verlinkt das Spiel.
+- **Halle:** eine Raumbreite länger (Ende bei z = −89 statt −82). Die Führung geht durch zwölf Räume und heisst jetzt
+  «Führung, rund 3 Minuten».
+- **2D-Ansicht:** Bild `images/room_wildkamm.webp` (29 KB), aufgenommen in der Cloud mit Software-Grafik, Stufe Hoch.
+
+### Geprüft
+
+- `npm run build`: Typen, Unit-Tests, Ladebudget (3D-Engine 242,6 von 262 KB gzip). Die Startseite liegt mit 7,49 von
+  7,5 KB gzip an der Grenze: Ein dreizehntes Projekt geht nur mit höherem Budget oder kleinerem HTML.
+- Browser-Tests Chromium in der Cloud (SwiftShader, keine Grafikkarte): 56 von 57 grün, ganze Führung grün.
+  Rot: `befund.spec.ts` «langer Text: Tippen blockiert die Seite nicht» (222 bis 317 ms, Grenze 200 ms), schon auf
+  `main` (c4ccf6f) in der Cloud rot. Vermutlich die Software-Grafik; auf einer Grafikkarte nicht nachgeprüft.
+- GitHub-Pipeline auf PR 19: alle Prüfungen grün.
+- Der Vercel-Status «wildkamm» ist auf diesem Branch rot, weil das Projekt `games/wildkamm` baut und der Ordner erst
+  mit PR 17 kommt. Kein Fehler von NEXUS.
+
+### Offen
+
+- Bildrate des neuen Raums auf echter Hardware nicht gemessen.
+
+## 9. Dezember 2026 · (21) Schatten-Shader beim Gehen
+
+- **Stand:** Branch `claude/project-thread-jd3mzb` (PR 16), gemergt; live mit Eintrag 22.
+
+### Zugeordnet und geändert
+
+- **Schatten-Shader entstand mitten im Gehen** (offen seit Eintrag 16). `compileAsync` übersetzt nur die Materialien der
+  Szene, nicht die Tiefenmaterialien der Schattenkarten. Die Tiefenvariante für instanzierte Teile mit Farbe je Instanz
+  (die Eichenlamellen im Gang) entstand erst, als die Lamellen in die Sonnenkamera kamen: blockierend 133 ms (Hoch) und
+  91 ms (Ultra) in einem einzigen Grafikaufruf. Jetzt zeichnet die Engine nach dem Vorab-Übersetzen einmal die Szene in
+  ein 1 × 1-Ziel, mit der Halle bzw. dem neuen Raum ohne Sichtbarkeitsprüfung (`warmShadows` in `src/engine.ts`).
+  Dabei entstehen alle Schattenvarianten. Danach entsteht beim Gang durch die Halle kein Shader mehr.
+
+### Gemessen
+
+Produktionsbuild, Chromium mit Fenster, Intel Iris Xe, 1440 × 900, Gang durch die ganze Halle (26 s) sofort nach dem
+Laden, WebGL-Aufrufe mitgeschnitten (Messskript ausserhalb des Repositorys).
+
+| Stufe | Stand | Bilder | Längstes Bild | über 100 ms | über 50 ms | Shader nach dem Laden |
+|---|---|---|---|---|---|---|
+| Hoch | main (1 Lauf) | 1'501 | 197 ms | 3 | 172 | 1 |
+| Hoch | neu (2 Läufe) | 1'924 / 2'309 | 79 / 66 ms | 0 / 0 | 19 / 1 | 0 / 0 |
+| Ultra | main (1 Lauf) | 1'562 | 133 ms | 2 | 63 | 1 |
+| Ultra | neu (2 Läufe) | 1'963 / 1'978 | 66 / 79 ms | 0 / 0 | 54 / 48 | 0 / 0 |
+
+Die Ultra-Läufe «neu» enthielten zusätzlich eine Änderung an der Bodenspiegelung (jedes Bild neu spiegeln, solange die
+Kamera sich bewegt). Sie ist wieder entfernt, weil sie das Flackern nicht messbar verringerte; ohne sie rechnet Ultra
+beim Gehen weniger, die Werte sollten also nicht schlechter werden. Nachgemessen ist das nicht.
+
+### Flackern auf Ultra (gemeldet: Holzlamellen an der Seite, Deckenleuchten)
+
+- Messung: Bildfolge per Screencast (rund 40 Bilder je Sekunde, 720 × 450) über 3 s, gezählt werden Pixel, die
+  hell-dunkel-hell springen. Bei ruhender Maus: praktisch keine (1 je Million Pixel). Beim langsamen Mitschwenken mit
+  der Maus: 500 bis 800 je Million, auf Hoch ähnlich (557).
+- Einzeln abgeschaltet (Dev-Server, Ultra, je ein Lauf): Spiegelung 687, Bloom 700, Umgebungsverdeckung 736, alles an
+  790 und 666. Kein einzelner Effekt ist die Ursache; die Streuung zwischen zwei gleichen Läufen ist so gross wie die
+  Unterschiede.
+- Nicht behoben. Vermutlich Kantenflimmern feiner, heller Teile in Bewegung; das ist nicht bewiesen.
+
+### Offen
+
+- Der automatische Auflösungswechsel legt alle Renderziele neu an. In einem Ultra-Lauf auf `main` fiel das mit einem
+  Bild von 120 ms zusammen; in den vier Läufen mit dem neuen Stand gab es Wechsel, aber kein Bild über 80 ms.
+- Canvas-Bildschirme (Orbit 960 × 540, Countdown 720 × 1600) kosten beim Hochladen je 10 bis 15 ms; kein Hänger,
+  aber ein Teil der Bilder über 50 ms.
+- Keine Messung auf der RX 7800 XT.
+
 ## 6. Dezember 2026 · (20) Ascension, Etappe 2: atomarer Speicher, Browser-Tests, Pipeline, Exponat-Hülle, Raumkonzepte
 
 - **Stand:** Branch `ascension-1`, **nicht gemergt, nicht deployt**. Live bleibt `v2026.12.05.1`.
