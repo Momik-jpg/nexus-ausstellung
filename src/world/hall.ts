@@ -834,10 +834,11 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     const sill = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.012, 0.05), sillMat);
     highlights.push({ sign: signMat, sill: sillMat, base: sillColor, level: 0 });
     // Bodenmarke im Gang vor dem Raum (der farbige Schein auf dem Boden steckt im vorberechneten Licht)
-    const mark = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.31), new THREE.MeshBasicMaterial({ map: floorMark(p, themeHex, theme.mood), transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    const mark = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 1.09), new THREE.MeshBasicMaterial({ map: floorMark(p, themeHex, theme.mood), transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     // Flach auf dem Boden und in Laufrichtung lesbar (vom Eingang her kommend)
     mark.rotation.set(-Math.PI / 2, 0, side === -1 ? -Math.PI / 2 : Math.PI / 2);
-    mark.position.set(0, 0.007, 2.2);
+    // Endet 15 cm vor dem Läufer (x = ±0,95): Vorher lag die Marke 25 cm weit auf seiner Bordüre
+    mark.position.set(0, 0.007, 2.15);
     mark.renderOrder = 4;
     bay.add(mark);
     sill.position.set(0, 0.02, -0.1);

@@ -65,9 +65,12 @@ export function pendel(r, x, y, z, art, farbe, ton, staerke, n = 24) {
     r.teil('glimm', ton, kugel(0.055, 14), x, y - 0.03, z);
     r.strahler([x, y - 0.06, z], [x, 0, z], ton, staerke, 1.15, 0.7);
   } else if (art === 'teller') {
-    r.teil('glanz', farbe, drehteil([[0.42, -0.02], [0.425, 0], [0.3, 0.05], [0.07, 0.09], [0.05, 0.2], [0, 0.2]], n), x, y, z);
-    r.teil('glimm', ton, drehteil([[0, -0.012], [0.4, -0.012]], n), x, y, z, [Math.PI, 0, 0]);
-    r.strahler([x, y - 0.03, z], [x, 0, z], ton, staerke, 1.25, 0.8);
+    r.teil('glanz', farbe, drehteil([[0.41, -0.13], [0.425, -0.125], [0.42, -0.105], [0.36, -0.04], [0.24, 0.035], [0.12, 0.08], [0.07, 0.1], [0.06, 0.21], [0.03, 0.235], [0, 0.235]], n), x, y, z);
+    // Weisse Innenseite und Leuchtmittel: Von unten sah man sonst durch den Schirm hindurch
+    r.teil('matt', WEISS, drehteil([[0.05, 0.085], [0.12, 0.066], [0.235, 0.022], [0.35, -0.05], [0.41, -0.13]], n), x, y, z);
+    r.teil('metall', MESSING, zylinder(0.032, 0.07, 14), x, y + 0.045, z);
+    r.teil('glimm', ton, kugel(0.062, 16), x, y - 0.035, z);
+    r.strahler([x, y - 0.14, z], [x, 0, z], ton, staerke, 1.25, 0.8);
   } else if (art === 'kugel') {
     r.teil('metall', farbe, drehteil([[0.045, 0.14], [0.05, 0.2], [0, 0.22]], 14), x, y, z);
     r.teil('glimm', ton, kugel(0.16, 20), x, y, z);
@@ -127,6 +130,8 @@ export function gefaess(r, x, y, z, radius, h, inhalt, deckel = SCHWARZ) {
 export function kassetten(r, l, y0, y1, n, [stoff, ton], feld = null) {
   const w = l / n, s = 0.09;
   r.teil(stoff, ton, quader(l, 0.05, 0.05, 0.01), 0, y1 + 0.02, 0.025);
+  // Rückplatte: In den Fugen um die Felder schien sonst die Wandfarbe durch
+  if (feld) r.teil(stoff, ton, quader(l, y1 - y0, 0.006, 0), 0, (y0 + y1) / 2, 0.003);
   for (const y of [y0 + s / 2, y1 - s / 2]) r.teil(stoff, ton, quader(l, s, 0.03, 0.005), 0, y, 0.015);
   for (let i = 0; i <= n; i++) r.teil(stoff, ton, quader(s, y1 - y0 - 2 * s, 0.03, 0.005), Math.max(-l / 2 + s / 2, Math.min(l / 2 - s / 2, -l / 2 + i * w)), (y0 + y1) / 2, 0.015);
   if (feld) for (let i = 0; i < n; i++) r.teil(feld[0], feld[1], quader(w - s - 0.1, y1 - y0 - 2 * s - 0.1, 0.022, 0.014), -l / 2 + (i + 0.5) * w, (y0 + y1) / 2, 0.011);

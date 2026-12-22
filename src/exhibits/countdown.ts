@@ -57,11 +57,12 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
   const clock = createClock(mats);
   if (clock) { clock.root.position.set(-3.5, 0, -8.3); clock.root.rotation.y = 0.3; root.add(clock.root); }
 
-  // Kalenderrelief an der Rückwand, rechts neben Raumnummer und Handy: 7 × 6 Steine
-  const tileGeo = box(0.5, 0.5, 0.12);
+  // Kalenderrelief an der Rückwand, rechts neben Raumnummer und Handy: 7 × 6 Tafeln mit Tageszahl.
+  // Auch die sechste Woche endet über der Holzverkleidung (Oberkante 1,55 m)
+  const tileGeo = box(0.5, 0.36, 0.1);
   const tiles = new THREE.InstancedMesh(tileGeo, mats.concreteDark, 42);
   const inlayMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.92, 0.75).multiplyScalar(1.3) });
-  const inlays = new THREE.InstancedMesh(box(0.36, 0.04, 0.01), inlayMat, 42);
+  const inlays = new THREE.InstancedMesh(box(0.36, 0.025, 0.01), inlayMat, 42);
   tiles.castShadow = true; tiles.receiveShadow = true;
   root.add(tiles, inlays);
   const m4 = new THREE.Matrix4();
@@ -70,20 +71,35 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
   const calPlane = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.5), new THREE.MeshBasicMaterial({ map: calLabel.tex, transparent: true }));
   calPlane.position.set(CAL_X + 1.75, 4.45, -10.97);
   root.add(calPlane);
+  // Tageszahlen: eine Fläche dicht vor den Tafeln
+  const DAY_W = 0.56, DAY_H = 0.41, CAL_Y = 3.95;
+  const dayNumbers = canvasScreen(1120, 704);
+  const dayPlane = new THREE.Mesh(new THREE.PlaneGeometry(7 * DAY_W, 6 * DAY_H), new THREE.MeshBasicMaterial({ map: dayNumbers.tex, transparent: true, depthWrite: false }));
+  dayPlane.position.set(CAL_X + 3 * DAY_W, CAL_Y - 2.5 * DAY_H, -10.88);
+  root.add(dayPlane);
 
   const layoutCalendar = (ref: Date) => {
     const y = ref.getFullYear(), mo = ref.getMonth();
     const first = (new Date(y, mo, 1).getDay() + 6) % 7; // Montag zuerst
     const days = new Date(y, mo + 1, 0).getDate();
+    const dg = dayNumbers.ctx, cw = 1120 / 7, ch = 704 / 6, today = new Date();
+    dg.clearRect(0, 0, 1120, 704);
+    dg.font = '500 52px "IBM Plex Mono"';
+    dg.textAlign = 'center';
     for (let i = 0; i < 42; i++) {
       const day = i - first + 1;
-      const cx = CAL_X + (i % 7) * 0.56, cy = 3.9 - Math.floor(i / 7) * 0.56;
+      const cx = CAL_X + (i % 7) * DAY_W, cy = CAL_Y - Math.floor(i / 7) * DAY_H;
       if (day < 1 || day > days) { tiles.setMatrixAt(i, hidden); inlays.setMatrixAt(i, hidden); continue; }
       const has = exams.some((e) => { const d = new Date(e.at); return d.getFullYear() === y && d.getMonth() === mo && d.getDate() === day; });
-      m4.makeTranslation(cx, cy, -10.93 + (has ? 0.1 : 0));
+      m4.makeTranslation(cx, cy, -10.94);
       tiles.setMatrixAt(i, m4);
-      if (has) { m4.makeTranslation(cx, cy - 0.17, -10.80); inlays.setMatrixAt(i, m4); } else inlays.setMatrixAt(i, hidden);
+      const isToday = today.getFullYear() === y && today.getMonth() === mo && today.getDate() === day;
+      dg.fillStyle = has ? '#ffdf9e' : isToday ? '#ffffff' : 'rgba(238,226,200,0.72)';
+      dg.fillText(String(day), (i % 7 + 0.5) * cw, (Math.floor(i / 7) + 0.5) * ch + 16);
+      if (isToday) { dg.strokeStyle = 'rgba(255,255,255,0.85)'; dg.lineWidth = 3; dg.strokeRect((i % 7 + 0.5) * cw - 58, (Math.floor(i / 7) + 0.5) * ch - 38, 116, 76); }
+      if (has) { m4.makeTranslation(cx, cy - 0.14, -10.885); inlays.setMatrixAt(i, m4); } else inlays.setMatrixAt(i, hidden);
     }
+    dayNumbers.tex.needsUpdate = true;
     tiles.instanceMatrix.needsUpdate = true;
     inlays.instanceMatrix.needsUpdate = true;
     const g = calLabel.ctx;

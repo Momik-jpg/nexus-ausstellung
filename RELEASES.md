@@ -27,6 +27,17 @@
   Bei «Bewegung reduzieren» steht die Flamme still. Die Wahl bleibt beim erneuten Betreten erhalten.
 - Vor den elf leeren Messingmuscheln an der Leinwand brennen Teelichter.
 
+### Gemeldete und ähnliche Stellen
+
+- Bodenmarken lagen 25 cm weit auf der Bordüre des Läufers. Sie enden jetzt 15 cm davor (alle elf Räume).
+- Raum 06: Die unterste Kalenderreihe hing über der Holzverkleidung. Die Tafeln sind niedriger, enden immer darüber und
+  zeigen die Tageszahlen; heute ist umrandet. In den Fugen der Verkleidung schien die Wandfarbe durch.
+- Raum 10: Von unten sah man durch den Schirm der Hängelampen. Jetzt mit tieferem Schirm, weisser Innenseite und Birne.
+- Lampen, Neonröhren und Leuchten der Räume waren auf Hoch und Ultra grau: Ihnen fehlten die Normalen, die
+  Umgebungsverdeckung hielt sie für ganz verdeckt.
+- Raum 04: Die Beschriftung lief in die Neonröhren. Raum 09: Eine Laterne hing vor der Raumnummer.
+- Räume 04, 06, 09 und 10 neu gerechnet, Fernbilder neu gezeichnet.
+
 ## 22. Dezember 2026 · (25) Räume, Pflanzen und Beleuchtung neu gebaut
 
 - **Stand:** PR 11, **Live seit dem 22. Dezember 2026, 21:04 Uhr** (`nexus-cy2nft5sf-momik`). Rollback: `nexus-b44j5e819-momik`.
