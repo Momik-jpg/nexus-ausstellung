@@ -116,7 +116,9 @@ export const FinalShader = {
     tDiffuse: { value: null as THREE.Texture | null },
     uTime: { value: 0 },
     uGrain: { value: 0.05 },
-    uVignette: { value: 0.9 }
+    uVignette: { value: 0.9 },
+    /** Kantenglättung auf dem fertigen Bild: 1 = an */
+    uSmooth: { value: 1 }
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -127,12 +129,47 @@ export const FinalShader = {
     uniform float uTime;
     uniform float uGrain;
     uniform float uVignette;
+    uniform float uSmooth;
     varying vec2 vUv;
+    float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+    float lumaAt(vec2 p) { return luma(texture2D(tDiffuse, p).rgb); }
+    // Nachglättung nach dem FXAA-Verfahren (Kante suchen, ihr folgen, quer dazu verschieben). MSAA mittelt vor der
+    // Helligkeitsanpassung: An Lampen und hellen Rändern bleiben Treppen stehen, erst im fertigen Bild sind sie fassbar.
+    // Flächen und Schrift ohne harte Treppe bleiben unberührt, es wird nur entlang der Kante gemischt.
+    vec3 smoothed(vec2 uv) {
+      vec3 mid = texture2D(tDiffuse, uv).rgb;
+      if (uSmooth < 0.5) return mid;
+      vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0));
+      float m = luma(mid);
+      float n = lumaAt(uv + vec2(0.0, px.y)), s = lumaAt(uv - vec2(0.0, px.y)), e = lumaAt(uv + vec2(px.x, 0.0)), w = lumaAt(uv - vec2(px.x, 0.0));
+      float hi = max(m, max(max(n, s), max(e, w))), lo = min(m, min(min(n, s), min(e, w))), range = hi - lo;
+      if (range < max(0.05, hi * 0.125)) return mid;
+      float ne = lumaAt(uv + px), sw = lumaAt(uv - px), nw = lumaAt(uv + vec2(-px.x, px.y)), se = lumaAt(uv + vec2(px.x, -px.y));
+      float edgeH = abs(nw + sw - 2.0 * w) + 2.0 * abs(n + s - 2.0 * m) + abs(ne + se - 2.0 * e);
+      float edgeV = abs(nw + ne - 2.0 * n) + 2.0 * abs(w + e - 2.0 * m) + abs(sw + se - 2.0 * s);
+      bool flat_ = edgeH >= edgeV;
+      float a = flat_ ? s : w, b = flat_ ? n : e, ga = abs(a - m), gb = abs(b - m);
+      float side = ga >= gb ? -1.0 : 1.0, grad = 0.25 * max(ga, gb), local = 0.5 * ((ga >= gb ? a : b) + m);
+      vec2 across = flat_ ? vec2(0.0, px.y) : vec2(px.x, 0.0), along = flat_ ? vec2(px.x, 0.0) : vec2(0.0, px.y);
+      vec2 p = uv + across * side * 0.5;
+      float d1 = 0.0, d2 = 0.0, l1 = 0.0, l2 = 0.0; bool r1 = false, r2 = false;
+      for (int i = 1; i <= 10; i++) {
+        float f = i < 6 ? 1.0 : i < 9 ? 2.0 : 4.0;
+        if (!r1) { d1 += f; l1 = lumaAt(p - along * d1) - local; r1 = abs(l1) >= grad; }
+        if (!r2) { d2 += f; l2 = lumaAt(p + along * d2) - local; r2 = abs(l2) >= grad; }
+        if (r1 && r2) break;
+      }
+      float shift = (d1 < d2 ? l1 : l2) < 0.0 != m < local ? 0.5 - min(d1, d2) / (d1 + d2) : 0.0;
+      // Einzelne Punkte und haarfeine Linien: höchstens leicht mischen, damit Schrift scharf bleibt
+      float avg = (2.0 * (n + s + e + w) + ne + nw + se + sw) / 12.0;
+      float q = smoothstep(0.0, 1.0, clamp(abs(avg - m) / range, 0.0, 1.0));
+      return texture2D(tDiffuse, uv + across * side * max(shift, q * q * 0.35)).rgb;
+    }
     float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
       vec2 c = vUv - 0.5;
       float r2 = dot(c, c);
-      vec4 col = vec4(texture2D(tDiffuse, vUv).rgb, 1.0);
+      vec4 col = vec4(smoothed(vUv), 1.0);
       float vig = smoothstep(0.85, 0.15, r2 * uVignette * 2.2);
       col.rgb *= mix(0.5, 1.0, vig);
       // leichte S-Kurve für mehr Tiefe in den Schatten
