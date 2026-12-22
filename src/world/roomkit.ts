@@ -1,7 +1,6 @@
-// Ausstattung, die jeder Raum bekommt: Bodenbelag, Wandfluter, Sitzbank und zwei bedienbare Details
-// (Infotafel zum Blättern, Lichtschalter). Texte der Infotafel stammen ausschliesslich aus dem Projektkatalog.
+// Ausstattung, die jeder Raum bekommt: Einrichtung mit vorberechnetem Licht (interior.ts), Sitzbank und zwei
+// bedienbare Details (Infotafel zum Blättern, Lichtschalter). Texte der Infotafel stammen ausschliesslich aus dem Projektkatalog.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STATUS_LABEL, type Project } from '../data/projects';
 import type { Exhibit } from '../exhibits/types';
 import { box, canvasScreen, contactShadow, mesh } from '../exhibits/kit';
@@ -10,8 +9,7 @@ import type { Materials } from './materials';
 
 import { themeFor } from './themes';
 import { freeSpots } from './placement';
-import { scanMaterial } from './scans';
-import { buildPlanters } from './greenery';
+import { buildInterior, interiorNow, loadInterior, type Interior, type InteriorData } from './interior';
 import { place as placeModel } from './models';
 
 export const LIGHT_LEVELS = [
@@ -23,6 +21,8 @@ export const LIGHT_LEVELS = [
 export interface RoomDetails {
   /** Faktor für das Hauptlicht des Raums */
   readonly light: number;
+  /** Von Möbeln belegte Stellen in Raumkoordinaten (x, z), für das freie Gehen; leer, solange der Raum lädt */
+  readonly occupied: [number, number][];
   /** Alle Bauteile der Ausstattung, zum gemeinsamen Ein- und Ausblenden */
   readonly group: THREE.Group;
   /** Trifft der Strahl ein bedienbares Detail? Setzt zugleich die Hervorhebung. */
@@ -32,64 +32,6 @@ export interface RoomDetails {
   update(dt: number): void;
   /** Dieselben Funktionen als Schaltflächen im Panel (Tastatur, Screenreader, Touch) */
   buildControls(host: HTMLElement): void;
-}
-
-// ---------- Prozedurale Beläge (keine Scans) ----------
-function rng(seed: number) { let a = seed; return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; }
-
-let carpetTex: THREE.CanvasTexture | null = null;
-function carpet(anisotropy: number): THREE.CanvasTexture {
-  if (carpetTex) return carpetTex;
-  const S = 256;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d')!;
-  const img = g.createImageData(S, S);
-  const r = rng(21);
-  for (let i = 0; i < S * S; i++) {
-    // Schlingenflor: feines Korn mit leichter Streifung
-    const v = 200 + (r() - 0.5) * 70 + ((i % S) % 4 === 0 ? -14 : 0);
-    img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v;
-    img.data[i * 4 + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  carpetTex = new THREE.CanvasTexture(c);
-  carpetTex.colorSpace = THREE.SRGBColorSpace;
-  carpetTex.wrapS = carpetTex.wrapT = THREE.RepeatWrapping;
-  carpetTex.anisotropy = anisotropy;
-  return carpetTex;
-}
-
-let arcadeTex: THREE.CanvasTexture | null = null;
-/** Spielhallen-Teppich: dunkler Grund mit kleinen bunten Formen */
-function arcade(anisotropy: number): THREE.CanvasTexture {
-  if (arcadeTex) return arcadeTex;
-  const S = 512;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d')!;
-  const r = rng(54);
-  g.fillStyle = '#1d1830';
-  g.fillRect(0, 0, S, S);
-  const colors = ['#c96bff', '#4fd6ff', '#ff5fa2', '#ffd24f', '#6bffb0'];
-  for (let k = 0; k < 70; k++) {
-    const x = 20 + r() * (S - 40), y = 20 + r() * (S - 40), a = r() * Math.PI;
-    g.save();
-    g.translate(x, y); g.rotate(a);
-    g.strokeStyle = g.fillStyle = colors[Math.floor(r() * colors.length)];
-    g.globalAlpha = 0.75;
-    g.lineWidth = 3;
-    const kind = Math.floor(r() * 3);
-    if (kind === 0) { g.beginPath(); g.moveTo(-9, 0); g.lineTo(9, 0); g.stroke(); }
-    else if (kind === 1) { g.beginPath(); g.moveTo(0, -7); g.lineTo(7, 6); g.lineTo(-7, 6); g.closePath(); g.stroke(); }
-    else { g.beginPath(); g.arc(0, 0, 3.5, 0, Math.PI * 2); g.fill(); }
-    g.restore();
-  }
-  arcadeTex = new THREE.CanvasTexture(c);
-  arcadeTex.colorSpace = THREE.SRGBColorSpace;
-  arcadeTex.wrapS = arcadeTex.wrapT = THREE.RepeatWrapping;
-  arcadeTex.anisotropy = anisotropy;
-  return arcadeTex;
 }
 
 function wrapText(g: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, lineH: number, maxLines: number): number {
@@ -115,8 +57,9 @@ const ROOM_D = 11, ROOM_HALF = 6;
  * Standort der Infotafel: links der Blickachse beim Betreten, im Bild und frei von Exponaten.
  * Geprüft wird gegen die Hüllquader aller Bauteile des Exponats (Raumkoordinaten).
  */
-function steleSpot(ex: Exhibit): { x: number; z: number } {
-  const free = freeSpots(ex);
+function steleSpot(ex: Exhibit, inside: Interior | null): { x: number; z: number } {
+  const clear = freeSpots(ex);
+  const free = (x: number, z: number, r: number) => clear(x, z, r) && (!inside || inside.free(x, z, r * 0.7));
   const dir = new THREE.Vector2(ex.focus.x - ex.view.x, ex.focus.z - ex.view.z);
   const len = dir.length() || 1;
   dir.divideScalar(len);
@@ -135,133 +78,47 @@ function steleSpot(ex: Exhibit): { x: number; z: number } {
 
 /**
  * Stattet einen Raum aus. `host` ist die Raumgruppe (Öffnung bei z = 0, Raum bei z < 0).
- * @param wash Verlaufstextur der Wandfluter
+ * @param engraving Raumnummer an der Rückwand; bekommt die Farbe, die zur neuen Wand passt
+ * @param prepare Shader und Texturen eines nachgeladenen Teils vorbereiten
  */
-export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Materials, wash: THREE.Texture, anisotropy: number, toast: (m: string) => void): RoomDetails {
+export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Materials, engraving: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>, anisotropy: number, toast: (m: string) => void, prepare: (o: THREE.Object3D) => Promise<void>): RoomDetails {
   const g = new THREE.Group();
   g.name = 'room-details';
   host.add(g);
-  const theme = themeFor(p.id);
   // Leitfarbe des Raums: dieselbe wie an Schwelle, Bodenmarke und Schild im Gang
-  const accent = new THREE.Color(theme.color);
-  const dark = !!(p.darkRoom || ex.dark);
+  const accent = new THREE.Color(themeFor(p.id).color);
+  let inside: Interior | null = null;
 
-  // ---------- Bodenbelag ----------
-  const finish = theme.finish;
-  if (finish !== 'none') {
-    // Der Belag reicht von Wand zu Wand und bis an die Türschwelle
-    const W = ROOM_HALF * 2 - 0.04, D = ROOM_D - 0.66;
-    const geo = new THREE.PlaneGeometry(W, D);
-    const tile = { wood: 2.4, carpet: 0.5, stone: 2.6, arcade: 2.2, none: 1 }[finish];
-    const uv = geo.attributes.uv as THREE.BufferAttribute;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (W / tile), uv.getY(i) * (D / tile));
-    // Holz und Stein sind Scans (Poly Haven, CC0), die Teppiche sind gezeichnet
-    const mat = finish === 'wood' ? scanMaterial('wood', { color: theme.floor, normal: 0.7, env: 0.7 })
-      : finish === 'stone' ? scanMaterial('slate', { color: theme.floor, normal: 1.2, env: 0.9 })
-      : new THREE.MeshStandardMaterial(
-      finish === 'arcade' ? { map: arcade(anisotropy), color: theme.floor, roughness: 1, metalness: 0, envMapIntensity: 0.3 }
-      : { map: carpet(anisotropy), color: theme.floor, roughness: 1, metalness: 0, envMapIntensity: 0.3 });
-    // Liegt 2 mm über dem Estrich; der Versatz verhindert Flimmern in der Tiefe
-    mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -1;
-    const inlay = new THREE.Mesh(geo, mat);
-    inlay.rotation.x = -Math.PI / 2;
-    inlay.position.set(0, 0.002, -0.63 - D / 2);
-    inlay.receiveShadow = true;
-    g.add(inlay);
-  }
-
-  // ---------- Wandfluter: warme Lichtkegel an den Wänden, je Raum ein Zeichenaufruf ----------
-  let washMat: THREE.MeshBasicMaterial | null = null;
-  // Gedämpft: Die Kegel sollen die Wand zeichnen, nicht blenden
-  const washBase = new THREE.Color(theme.uplight).multiplyScalar(0.6);
-  if (!dark) {
-    const planes: THREE.BufferGeometry[] = [];
-    const fixtures: THREE.Matrix4[] = [];
-    // Farbe je Lichtkegel als Eckpunktfarbe: Bodenstrahler und farbiges Deckenlicht bleiben ein Zeichenaufruf
-    const tint = (pg: THREE.BufferGeometry, c: THREE.Color) => {
-      const n = pg.attributes.position.count, arr = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) c.toArray(arr, i * 3);
-      pg.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-    };
-    const up = washBase.clone();
-    const coveColor = accent.clone().multiplyScalar(0.65 * theme.cove);
-    const COVE_Y = 7.6 - 0.28;
-    /** Farbiges Licht, das von einem Band unter der Decke die Wand herabfällt */
-    const cove = (x: number, z: number, ry: number, w: number) => {
-      const pg = new THREE.PlaneGeometry(w, 3.6);
-      const uv = pg.attributes.uv as THREE.BufferAttribute;
-      for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
-      pg.applyMatrix4(new THREE.Matrix4().makeRotationY(ry).setPosition(x, COVE_Y - 1.8, z));
-      tint(pg, coveColor);
-      planes.push(pg);
-    };
-    const place = (x: number, z: number, ry: number, w: number) => {
-      const pg = new THREE.PlaneGeometry(w, 4.8);
-      pg.applyMatrix4(new THREE.Matrix4().makeRotationY(ry).setPosition(x, 2.4, z));
-      tint(pg, up);
-      planes.push(pg);
-      const out = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry));
-      fixtures.push(new THREE.Matrix4().makeRotationY(ry).setPosition(x + out.x * 0.1, 0.03, z + out.z * 0.1));
-    };
-    for (const z of [-3.1, -6.1, -9.1]) { place(-ROOM_HALF + 0.02, z, Math.PI / 2, 2.6); place(ROOM_HALF - 0.02, z, -Math.PI / 2, 2.6); }
-    for (const x of [-4.2, -1.4, 1.4, 4.2]) place(x, -ROOM_D + 0.03, 0, 2.4);
-    if (theme.cove > 0) {
-      for (const z of [-3.3, -8.3]) { cove(-ROOM_HALF + 0.03, z, Math.PI / 2, 6.4); cove(ROOM_HALF - 0.03, z, -Math.PI / 2, 6.4); }
-      for (const x of [-3.2, 3.2]) cove(x, -ROOM_D + 0.04, 0, 7.6);
-      // Das Lichtband selbst: schmale leuchtende Leiste rund um drei Wände
-      const strip = new THREE.MeshBasicMaterial({ color: accent.clone().multiplyScalar(1.5 * theme.cove) });
-      const bars = [new THREE.BoxGeometry(0.03, 0.035, ROOM_D - 0.9), new THREE.BoxGeometry(0.03, 0.035, ROOM_D - 0.9), new THREE.BoxGeometry(ROOM_HALF * 2 - 0.1, 0.035, 0.03)];
-      bars[0].translate(-ROOM_HALF + 0.04, COVE_Y, -ROOM_D / 2 - 0.4);
-      bars[1].translate(ROOM_HALF - 0.04, COVE_Y, -ROOM_D / 2 - 0.4);
-      bars[2].translate(0, COVE_Y, -ROOM_D + 0.04);
-      g.add(new THREE.Mesh(mergeGeometries(bars), strip));
+  /** Einrichtung einhängen, sobald sie geladen ist; ohne Datei bleiben die einfachen Wände */
+  const furnish = (d: InteriorData | null) => {
+    if (d) {
+      inside = buildInterior(d, mats);
+      inside.setLevel(washLevel);
+      g.add(inside.group);
+      engraving.material.color.set(inside.digit);
+      const [dx, dy, size] = inside.digitAt;
+      engraving.position.set(engraving.position.x + dx, engraving.position.y + dy, -ROOM_D + 0.034);
+      engraving.scale.setScalar(size);
     }
-    washMat = new THREE.MeshBasicMaterial({ map: wash, vertexColors: true, color: new THREE.Color().setScalar(0.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-    const washMesh = new THREE.Mesh(mergeGeometries(planes), washMat);
-    washMesh.renderOrder = 3;
-    g.add(washMesh);
-    const bodies = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.06, 0.12), mats.blackMetal, fixtures.length);
-    const lenses = new THREE.InstancedMesh(new THREE.BoxGeometry(0.28, 0.006, 0.05), new THREE.MeshBasicMaterial({ color: washBase.clone().multiplyScalar(2.2) }), fixtures.length);
-    fixtures.forEach((m, i) => { bodies.setMatrixAt(i, m); lenses.setMatrixAt(i, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.031, 0))); });
-    g.add(bodies, lenses);
-  }
-
-  // ---------- Sitzbank ----------
-  if (!dark) {
-    const bench = new THREE.Group();
-    if (placeModel(bench, 'raum/bank', mats, {}, 0, 0, 0)) bench.add(contactShadow(0.9, 2.2, 0.5));
-    else {
-    const seatMat = scanMaterial('oak', { roughness: 0.8, normal: 0.6 });
-    const seat = mesh(box(0.42, 0.06, 1.7), seatMat);
-    seat.position.y = 0.45;
-    bench.add(seat, contactShadow(0.9, 2.2, 0.5));
-    for (const z of [-0.7, 0.7]) {
-      const leg = mesh(box(0.38, 0.42, 0.04), mats.blackMetal);
-      leg.position.set(0, 0.21, z);
-      bench.add(leg);
+    const at = inside ? inside.bench : p.darkRoom || ex.dark ? null : { x: ROOM_HALF - 0.65, z: -1.9 };
+    if (at) {
+      const bench = new THREE.Group();
+      if (placeModel(bench, 'raum/bank', mats, {}, 0, 0, 0)) {
+        bench.add(contactShadow(0.9, 2.2, 0.5));
+        bench.position.set(at.x, 0, at.z);
+        g.add(bench);
+      }
     }
-    }
-    bench.position.set(ROOM_HALF - 0.65, 0, -1.9);
-    g.add(bench);
-    // Pflanzen: ein Kübel neben der Bank, ein zweiter in einer freien Ecke
-    const free = freeSpots(ex);
-    const spots = [
-      { x: ROOM_HALF - 0.6, z: -3.6, ry: Math.PI / 2, length: 1.1, growth: 1.15 },
-      { x: -ROOM_HALF + 0.6, z: -ROOM_D + 1.0, ry: Math.PI / 2, length: 1.3, growth: 1.3 },
-      { x: ROOM_HALF - 0.6, z: -ROOM_D + 1.0, ry: Math.PI / 2, length: 1.3, growth: 1.3 },
-      { x: -ROOM_HALF + 0.6, z: -3.6, ry: Math.PI / 2, length: 1.1, growth: 1.15 }
-    ].filter((sp) => free(sp.x, sp.z, 0.75)).slice(0, 2);
-    g.add(buildPlanters(spots, p.index.charCodeAt(1) + 3));
-  }
+    // Infotafel auf einen freien Platz stellen und zum Standort beim Betreten drehen
+    const spot = steleSpot(ex, inside);
+    stele.position.set(spot.x, 0, spot.z);
+    stele.rotation.y = Math.atan2(ex.view.x - spot.x, ex.view.z - spot.z);
+    stele.visible = true;
+  };
 
   // ---------- Infotafel ----------
   const stele = new THREE.Group();
-  {
-    const spot = steleSpot(ex);
-    stele.position.set(spot.x, 0, spot.z);
-    // Bildschirm zum Standort beim Betreten drehen
-    stele.rotation.y = Math.atan2(ex.view.x - spot.x, ex.view.z - spot.z);
-  }
+  stele.visible = false;
   const base = mesh(box(0.5, 0.03, 0.36), mats.blackMetal);
   base.position.y = 0.015;
   const post = mesh(box(0.05, 1.0, 0.05), mats.blackMetal);
@@ -280,8 +137,9 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
   const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.54), new THREE.MeshBasicMaterial({ map: screen.tex, toneMapped: false, color: new THREE.Color(0.93, 0.93, 0.93) }));
   screenMesh.position.z = 0.019;
   const frameMat = new THREE.MeshBasicMaterial({ color: accent.clone().multiplyScalar(0.25) });
-  const frame = new THREE.Mesh(new THREE.PlaneGeometry(0.89, 0.63), frameMat);
-  frame.position.z = -0.019;
+  // Rückseite: nur eine feine Linie in der Leitfarbe, keine leuchtende Fläche
+  const frame = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.012), frameMat);
+  frame.position.z = -0.0185;
   frame.rotation.y = Math.PI;
   const rim = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.012), frameMat);
   rim.position.set(0, -0.285, 0.0195);
@@ -329,10 +187,10 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
   // ---------- Lichtschalter ----------
   let level = 0;
   const sw = new THREE.Group();
-  sw.position.set(-ROOM_HALF + 0.012, 1.3, -1.25);
+  sw.position.set(-ROOM_HALF + 0.034, 1.3, -1.25);
   sw.rotation.y = Math.PI / 2;
   const plate = mesh(box(0.2, 0.34, 0.016), mats.blackMetal, false);
-  const dotOn = new THREE.MeshBasicMaterial({ color: washBase.clone().multiplyScalar(2.4) });
+  const dotOn = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.86, 0.66).multiplyScalar(1.3) });
   const dotOff = new THREE.MeshBasicMaterial({ color: 0x3a3a3e });
   const dots = LIGHT_LEVELS.map((_, i) => {
     const d = new THREE.Mesh(new THREE.CircleGeometry(0.022, 20), dotOff);
@@ -375,7 +233,19 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
     if (lightButton) lightButton.textContent = `Raumlicht: ${LIGHT_LEVELS[level].label}`;
   };
 
+  const now = interiorNow(p.id);
+  if (now) furnish(now);
+  else void loadInterior(p.id).then(async (d) => {
+    furnish(d);
+    if (!inside) return;
+    // Erst zeigen, wenn die Shader bereit sind
+    inside.group.visible = false;
+    await prepare(g);
+    inside.group.visible = true;
+  });
+
   return {
+    get occupied() { return inside?.occupied ?? []; },
     get light() { return spotLevel; },
     group: g,
     hover(ray) { hovered = ray ? pick(ray) : -1; return hovered >= 0; },
@@ -390,7 +260,7 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
       const k = 1 - Math.exp(-6 * dt);
       spotLevel += (LIGHT_LEVELS[level].spot - spotLevel) * k;
       washLevel += (LIGHT_LEVELS[level].wash - washLevel) * k;
-      if (washMat) washMat.color.setScalar(0.5 * washLevel);
+      inside?.setLevel(washLevel);
       glow.forEach((m, i) => {
         glowLevel[i] += ((hovered === i ? 1 : 0) - glowLevel[i]) * k;
         m.color.copy(accent).multiplyScalar(0.25 + glowLevel[i] * 1.6);

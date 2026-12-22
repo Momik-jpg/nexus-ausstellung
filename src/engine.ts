@@ -19,9 +19,9 @@ import { bayAt, type Obstacle } from './core/walk';
 import { Ambience } from './core/audio';
 import { createMaterials } from './world/materials';
 import { buildHall, setDustPixelRatio, type Bay } from './world/hall';
-import { preloadPlants } from './world/greenery';
 import { preloadModels } from './world/models';
 import { preloadGear } from './world/gear';
+import { loadInterior } from './world/interior';
 import { veilOpacity } from './world/placement';
 import { FinalShader } from './shaders/atmosphere';
 import type { UI } from './ui/ui';
@@ -159,7 +159,9 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   // Höchstens 6 s warten: Bei schlechter Verbindung wachsen die Pflanzen wie bisher nach, und Räume, die vor den
   // Modellen der Exponate gebaut werden, zeigen deren einfache Formen (siehe world/models.ts).
   ui.setLoading('Modelle werden geladen');
-  await Promise.race([Promise.all([preloadPlants(), preloadModels(), preloadGear()]), new Promise<void>((r) => window.setTimeout(r, 6000))]);
+  // Einrichtungen, die gleich im Blick sind: die ersten vier Räume und der Raum aus der Adresse
+  const first = PROJECTS.filter((p, i) => i < 4 || p.id === location.hash.slice(1)).map((p) => p.id);
+  await Promise.race([Promise.all([preloadModels(), preloadGear(), ...['halle', 'trog1', 'trog2', ...first].map(loadInterior)]), new Promise<void>((r) => window.setTimeout(r, 6000))]);
 
   ui.setLoading('Halle wird gebaut');
   await nextFrame();
@@ -222,7 +224,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
         const m = (o as THREE.Mesh).material as THREE.Material | undefined;
         if ((o as THREE.Mesh).isMesh && m && !Array.isArray(m) && (m.transparent || (m as THREE.MeshPhysicalMaterial).transmission > 0)) aoHidden.push(o);
         // Pflanzkübel samt Pflanzen: im Verdeckungs-Durchgang nicht noch einmal zeichnen (feines Blattwerk bringt dort nichts)
-        if (o.name === 'planters') aoHidden.push(o);
+        if (o.name === 'planters' || o.name === 'hall-decor' || o.name === 'blatt') aoHidden.push(o);
       });
       aoDirty = false;
     }
@@ -415,7 +417,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       }, onFail, showFailure);
     }
     ex.setTier?.(settings);
-    hall.attach(i, ex, env.toast);
+    hall.attach(i, ex, env.toast, env.prepare);
     const ms = performance.now() - t0;
     if (ms > longestBuild.ms) longestBuild = { ms, room: bay.project.room };
     // Shader des neuen Raums im Hintergrund vorbereiten, solange er noch ausgeblendet ist
@@ -494,7 +496,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   };
   // ---------- Freies Gehen (Taste Z) ----------
   // Sockel der Exponate: Die Spielfigur geht um sie herum statt hindurch. Einmal je gebautem Raum ermittelt.
-  const obstacleCache = new Map<number, Obstacle | null>();
+  const obstacleCache = new Map<number, Obstacle | null>(), furniture = new Map<number, Obstacle[]>();
   const walkObstacles = (): Obstacle[] => {
     const out: Obstacle[] = [];
     hall.bays.forEach((b, i) => {
@@ -510,6 +512,12 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       }
       const o = obstacleCache.get(i);
       if (o) out.push(o);
+      // Möbel: belegte Bodenfelder von 25 cm. Der Abstand der Figur ist grösser als nötig, darum etwas abgezogen
+      if (!furniture.has(i) && b.details?.occupied.length) {
+        const p = new THREE.Vector3();
+        furniture.set(i, b.details.occupied.map(([x, z]) => { b.group.localToWorld(p.set(x, 0, z)); return { x: p.x, z: p.z, r: -0.15 }; }));
+      }
+      out.push(...(furniture.get(i) ?? []));
     });
     return out;
   };
@@ -533,6 +541,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     started = true;
     ui.showChrome();
     quality.reset();
+    // Übrige Einrichtungen einzeln im Hintergrund holen, damit ein Sprung in einen fernen Raum nicht in leere Wände führt
+    if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) void (async () => { for (const p of PROJECTS) await loadInterior(p.id); })();
   };
   const goTo = (i: number, report = true) => {
     start();

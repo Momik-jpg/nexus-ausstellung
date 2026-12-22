@@ -1,0 +1,337 @@
+// Raumausstattung mit vorberechnetem Licht: Wände, Böden, Möbel und Pflanzen eines Raums aus public/raeume/<id>.pack,
+// das Licht der Wände aus <id>.webp. Beides entsteht mit modelle/raeume/backen.mjs (Wegverfolgung, siehe modelle/README.md).
+// Fehlt eine Datei, bleiben die einfachen Wände der Halle stehen.
+import * as THREE from 'three';
+import type { Materials } from './materials';
+import { scanMaterial } from './scans';
+
+type Stoff = 'holz' | 'putz' | 'stein' | 'ziegel' | 'fliese' | 'loch' | 'stoff' | 'teppich' | 'diele' | 'schiefer' | 'spielteppich' | 'matt' | 'glanz' | 'metall' | 'glimm' | 'glas' | 'blatt';
+interface Belag { stoff: Stoff; ton: string; kachel?: number }
+interface Teil { o: Stoff; n: number; i: number; lo: number[]; s: number; pos: number; nor: number; ton: number; licht: number; idx: number; uv?: number }
+interface Kopf {
+  max: number;
+  atlas: { w: number; h: number; felder: Record<'boden' | 'decke' | 'hinten' | 'links' | 'rechts', [number, number, number, number]> };
+  huelle: { wand: (Belag & { bis: number })[]; hinten?: (Belag & { bis: number })[]; decke: Belag; boden: Belag | null; ziffer: string; lage?: [number, number, number] };
+  bank: { x: number; z: number } | null;
+  bilder: { nr: number; an: number; e: number[]; l: number[] }[];
+  belegt: string;
+  teile: Teil[];
+}
+export interface InteriorData { head: Kopf; data: ArrayBuffer; light: THREE.Texture }
+
+const HALF = 6, DEPTH = 11, HEIGHT = 7.6, FRONT = 0.62;
+/** Kachelgrössen in Metern, gleich wie beim Bau (modelle/raeume/werkzeug.mjs) */
+const TILE: Partial<Record<Stoff, number>> = { holz: 1.2, putz: 3.6, stein: 2.4, ziegel: 1.6, fliese: 1.2, loch: 0.4, stoff: 0.6, teppich: 0.5, diele: 2.4, schiefer: 2.6, spielteppich: 2.2 };
+
+const cache = new Map<string, Promise<InteriorData | null>>();
+const ready = new Map<string, InteriorData>();
+/** Schon geladener Raum, sonst undefined */
+export const interiorNow = (id: string): InteriorData | undefined => ready.get(id);
+/** Lädt einen Raum; schlägt nie fehl (null = Datei fehlt) */
+export function loadInterior(id: string): Promise<InteriorData | null> {
+  let p = cache.get(id);
+  if (!p) cache.set(id, p = load(id).then((d) => { ready.set(id, d); return d; }).catch((e) => { console.warn(`Raum ${id} nicht geladen, einfache Wände als Ersatz`, e); return null; }));
+  return p;
+}
+/** Pflanztröge haben kein eigenes Lichtbild */
+const NO_IMAGE = /^trog/;
+async function load(id: string): Promise<InteriorData> {
+  const base = `${import.meta.env.BASE_URL}raeume/${id}`;
+  const [pack, image] = await Promise.all([`${base}.pack`, ...(NO_IMAGE.test(id) ? [] : [`${base}.webp`])].map(async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.blob(); }));
+  let data = await pack.arrayBuffer();
+  // gzip beginnt mit 1f 8b. Hat ein Server die Datei schon entpackt ausgeliefert, liegen hier bereits die Daten.
+  if (new DataView(data).getUint16(0) === 0x1f8b) data = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const n = new Uint32Array(data, 0, 1)[0];
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, n))) as Kopf;
+  const light = new THREE.Texture(image && await createImageBitmap(image, { colorSpaceConversion: 'none' }));
+  light.flipY = false;
+  light.generateMipmaps = false;
+  light.minFilter = THREE.LinearFilter;
+  light.needsUpdate = !!image;
+  return { head, data: data.slice(4 + n), light };
+}
+
+// ---------- Materialien ----------
+const loader = new THREE.TextureLoader();
+const textures = new Map<string, THREE.Texture>();
+function tex(name: string, srgb: boolean): THREE.Texture {
+  let t = textures.get(name);
+  if (!t) {
+    t = loader.load(`${import.meta.env.BASE_URL}textures/raum_${name}.webp`, undefined, undefined, () => console.warn(`Textur ${name} nicht geladen`));
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    textures.set(name, t);
+  }
+  return t;
+}
+/** Aufhellung der Scans auf die Grundhelligkeit, mit der das Licht gerechnet wurde */
+const GAIN: Partial<Record<Stoff, [number, number, number]>> = { holz: [1.5, 1.95, 2.7], diele: [1.28, 1.6, 1.8], schiefer: [2.6, 4, 7], putz: [2.27, 2.5, 3.1] };
+
+function base(stoff: Stoff, mats: Materials): THREE.MeshStandardMaterial {
+  const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ metalness: 0, ...o });
+  let m: THREE.MeshStandardMaterial;
+  switch (stoff) {
+    case 'holz': m = scanMaterial('oak', { roughness: 0.8, normal: 0.6 }); break;
+    case 'diele': m = scanMaterial('wood', { normal: 0.7 }); break;
+    case 'schiefer': m = scanMaterial('slate', { normal: 1.1 }); break;
+    case 'putz': m = std({ map: mats.concrete.map, roughnessMap: mats.concrete.roughnessMap, normalMap: mats.concrete.normalMap, normalScale: mats.concrete.normalScale.clone().multiplyScalar(0.8) }); break;
+    case 'glanz': return std({ roughness: 0.28 });
+    case 'metall': return std({ roughness: 0.36, metalness: 0.9 });
+    case 'blatt': return std({ roughness: 0.52, side: THREE.DoubleSide });
+    case 'matt': return std({ roughness: 0.74 });
+    default: {
+      // Teppich mit Planeten: Flor wie der einfache Teppich
+      const relief = tex(`${stoff === 'spielteppich' ? 'teppich' : stoff}_relief`, false);
+      m = std({ map: tex(`${stoff}_color`, true), normalMap: relief, roughnessMap: relief });
+      m.userData.relief = true;
+    }
+  }
+  if (GAIN[stoff]) m.color.setRGB(...GAIN[stoff]!);
+  return m;
+}
+
+/**
+ * Vorberechnetes Licht in ein Material einbauen. `wall`: Licht aus dem Bild des Raums, sonst je Punkt.
+ * Das allgemeine Raumlicht (Himmel, Umgebung) zählt nur noch schwach und dort, wo die Stelle frei liegt.
+ */
+function lit(m: THREE.MeshStandardMaterial, max: number, level: { value: number }, wall?: THREE.Texture): THREE.MeshStandardMaterial {
+  const relief = !!m.userData.relief;
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uBake = level;
+    s.uniforms.uMax = { value: max };
+    if (wall) s.uniforms.uLight = { value: wall };
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec3 ton; varying vec3 vTon; ${wall ? 'attribute vec2 lichtUv; varying vec2 vLicht;' : 'attribute vec4 licht; varying vec4 vLicht;'}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvTon = ton; vLicht = ${wall ? 'lichtUv' : 'licht'};`);
+    let f = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform float uBake, uMax; varying vec3 vTon; ${wall ? 'uniform sampler2D uLight; varying vec2 vLicht;' : 'varying vec4 vLicht;'}`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTon * vTon;')
+      .replace('#include <lights_fragment_maps>', `
+        vec4 bake = ${wall ? 'vec4(texture2D(uLight, vLicht).rgb, texture2D(uLight, vLicht + vec2(0.0, 0.5)).g)' : 'vLicht'};
+        vec3 baked = bake.rgb * bake.rgb * uMax * uBake;
+        irradiance *= bake.a * 0.35;
+        #include <lights_fragment_maps>
+        irradiance += baked;
+        iblIrradiance *= bake.a * 0.35;
+        // Spiegelung der Umgebung nur so hell, wie die Stelle selbst liegt
+        radiance *= bake.a * min(0.1 + dot(baked, vec3(0.12)), 0.4);`);
+    // Relief-Texturen: Normale in Rot und Grün, Rauheit in Blau
+    if (relief) f = f
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * texture2D(roughnessMap, vRoughnessMapUv).b;')
+      .replace('#include <normal_fragment_maps>', 'vec3 mapN = vec3(texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0, 0.0);\nmapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy)));\nmapN.xy *= normalScale;\nnormal = normalize(tbn * mapN);');
+    s.fragmentShader = f;
+  };
+  m.customProgramCacheKey = () => `raum-${wall ? 'wand' : 'teil'}-${relief}`;
+  return m;
+}
+
+/**
+ * Licht der Halle für Boden, Decke und Wände des Gangs. Die Stelle im Lichtbild folgt aus der Lage in der Welt.
+ * Liefert eine Kopie des Materials; ohne geladenes Lichtbild sieht sie aus wie das Original.
+ */
+const hallLight = { uBake: { value: 0 }, uMax: { value: 1 }, uLight: { value: null as THREE.Texture | null }, uField: { value: Array.from({ length: 5 }, () => new THREE.Vector4()) } };
+export function litByHall<T extends THREE.MeshStandardMaterial>(src: T): T {
+  const m = src.clone(), before = src.onBeforeCompile.bind(src), key = src.customProgramCacheKey();
+  m.onBeforeCompile = (s, r) => {
+    before(s, r);
+    if (!s.vertexShader.includes('vMacroPos')) {
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vMacroPos;')
+        .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+        vec4 hallPos = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          hallPos = instanceMatrix * hallPos;
+        #endif
+        vMacroPos = (modelMatrix * hallPos).xyz;`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMacroPos;');
+    }
+    Object.assign(s.uniforms, hallLight);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float uBake, uMax; uniform sampler2D uLight; uniform vec4 uField[5];
+vec2 hallUv(vec3 p) {
+  float u = (14.0 - p.z) / 96.0, x = p.x / 10.0 + 0.5, y = p.y / 9.4;
+  vec4 f; vec2 q = vec2(u, x);
+  if (p.y < 0.03) f = uField[0];
+  else if (p.y > 9.38) f = uField[1];
+  else if (p.z < -81.95) { f = uField[4]; q = vec2(x, y); }
+  else { f = p.x < 0.0 ? uField[2] : uField[3]; q = vec2(u, y); }
+  return f.xy + f.zw * clamp(q, 0.0, 1.0);
+}`)
+      .replace('#include <lights_fragment_maps>', `
+        vec2 hUv = hallUv(vMacroPos);
+        // Draussen vor dem Portal gilt das gewöhnliche Tageslicht
+        float on = uBake * step(vMacroPos.z, 14.0), open = texture2D(uLight, hUv + vec2(0.0, 0.5)).g;
+        vec3 baked = texture2D(uLight, hUv).rgb;
+        baked *= baked * uMax;
+        float keep = mix(1.0, open * 0.35, on);
+        irradiance *= keep;
+        #include <lights_fragment_maps>
+        irradiance += baked * on;
+        iblIrradiance *= keep;
+        radiance *= mix(1.0, open * min(0.25 + dot(baked, vec3(0.2)), 0.7), on);`);
+  };
+  m.customProgramCacheKey = () => `${key}-halle`;
+  return m;
+}
+
+// ---------- Aufbau ----------
+const linear = (hex: string) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b].map(Math.sqrt); };
+
+/** Wandflächen: jede Fläche ein Stück Lichtbild, je Belag ein Netz */
+function shell(d: InteriorData, mats: Materials, level: { value: number }): THREE.Mesh[] {
+  const { huelle: h, atlas, max } = d.head;
+  const sets = new Map<Stoff, { p: number[]; n: number[]; uv: number[]; l: number[]; t: number[]; i: number[] }>();
+  const X = HALF - 0.02, Z0 = -FRONT, Z1 = -DEPTH + 0.02;
+  /** Rechteck: `at` liefert zu (u, v) im Lichtfeld den Punkt, `uvAt` die Lage der Kachel in Metern */
+  const quad = (b: Belag, field: keyof Kopf['atlas']['felder'], v0: number, v1: number, n: number[], at: (u: number, v: number) => number[], uvAt: (p: number[]) => number[]) => {
+    let s = sets.get(b.stoff);
+    if (!s) sets.set(b.stoff, s = { p: [], n: [], uv: [], l: [], t: [], i: [] });
+    const o = s.p.length / 3, [fx, fy, fw, fh] = atlas.felder[field], ton = linear(b.ton), tile = b.kachel ?? TILE[b.stoff] ?? 1;
+    for (const [u, v] of [[0, v0], [1, v0], [1, v1], [0, v1]]) {
+      const p = at(u, v);
+      s.p.push(...p); s.n.push(...n); s.t.push(...ton);
+      s.uv.push(...uvAt(p).map((q) => q / tile));
+      s.l.push((fx + 0.5 + u * (fw - 1)) / atlas.w, (fy + 0.5 + v * (fh - 1)) / atlas.h);
+    }
+    // Umlaufsinn nach der Normalen richten
+    const a = new THREE.Vector3(...s.p.slice(o * 3, o * 3 + 3)), e = (k: number) => new THREE.Vector3(...s!.p.slice((o + k) * 3, (o + k) * 3 + 3)).sub(a);
+    s.i.push(...(e(1).cross(e(2)).dot(new THREE.Vector3(...n)) > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((k) => k + o));
+  };
+  const bands = (list: Kopf['huelle']['wand'], field: 'hinten' | 'links' | 'rechts', n: number[], at: (u: number, y: number) => number[], uvAt: (p: number[]) => number[]) => {
+    let y = 0;
+    for (const b of list) { const y1 = Math.min(b.bis, HEIGHT); quad(b, field, y / HEIGHT, y1 / HEIGHT, n, (u, v) => at(u, v * HEIGHT), uvAt); y = y1; }
+  };
+  const flat = (p: number[]) => [p[0], p[2]], side = (p: number[]) => [p[2], p[1]], back = (p: number[]) => [p[0], p[1]];
+  if (h.boden) quad(h.boden, 'boden', 0, 1, [0, 1, 0], (u, v) => [(u - 0.5) * 2 * X, 0.004, Z0 + v * (Z1 - Z0)], flat);
+  // Decke in vier Stücken um das Oberlicht; der dunkle Raum hat keines
+  const slit = h.decke;
+  const O = { x: 4.3, a: 5.35, b: 4.25 }, lz = Z0 - Z1;
+  const cei = (x0: number, x1: number, z0: number, z1: number) => {
+    const f = atlas.felder.decke, o = sets.get(slit.stoff)?.l.length ?? 0;
+    quad(slit, 'decke', (-z0 - FRONT) / lz, (-z1 - FRONT) / lz, [0, -1, 0], (u, v) => [x0 + u * (x1 - x0), HEIGHT - 0.012, Z0 - v * lz], flat);
+    // Teilstück: Lage im Lichtfeld in x nachführen
+    const l = sets.get(slit.stoff)!.l;
+    for (let k = 0; k < 4; k++) { const x = k === 1 || k === 2 ? x1 : x0; l[o + k * 2] = (f[0] + 0.5 + (x / X / 2 + 0.5) * (f[2] - 1)) / atlas.w; }
+  };
+  cei(-X, X, -FRONT, -O.b); cei(-X, X, -O.a, Z1); cei(-X, -O.x, -O.b, -O.a); cei(O.x, X, -O.b, -O.a);
+  bands(h.hinten ?? h.wand, 'hinten', [0, 0, 1], (u, y) => [(u - 0.5) * 2 * X, y, Z1], back);
+  bands(h.wand, 'links', [1, 0, 0], (u, y) => [-X, y, Z0 + u * (Z1 - Z0)], side);
+  bands(h.wand, 'rechts', [-1, 0, 0], (u, y) => [X, y, Z0 + u * (Z1 - Z0)], side);
+  return [...sets].map(([stoff, s]) => {
+    const g = new THREE.BufferGeometry();
+    const put = (name: string, a: number[], k: number) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, k));
+    put('position', s.p, 3); put('normal', s.n, 3); put('uv', s.uv, 2); put('lichtUv', s.l, 2); put('ton', s.t, 3);
+    g.setIndex(s.i);
+    const m = new THREE.Mesh(g, lit(base(stoff, mats), max, level, d.light));
+    m.receiveShadow = true;
+    return m;
+  });
+}
+
+export interface Interior {
+  group: THREE.Group;
+  /** Vorberechnetes Licht: 1 = gewöhnliche Helligkeit des Raums */
+  setLevel(v: number): void;
+  /** Ist um (x, z) ein Quadrat mit halber Kantenlänge r frei von Möbeln? */
+  free(x: number, z: number, r: number): boolean;
+  /** Mitten der belegten Bodenfelder (25 cm), für das freie Gehen */
+  occupied: [number, number][];
+  bench: Kopf['bank'];
+  /** Farbe der Raumnummer und ihre Verschiebung (x, y, Grösse) an der Rückwand */
+  digit: string;
+  digitAt: [number, number, number];
+}
+
+/** Netze eines Packs, je Oberfläche eines. `at` = Standorte: dann Instanzen */
+function partsOf(d: InteriorData, mats: Materials, level: { value: number }, glow: THREE.MeshBasicMaterial[], at?: THREE.Matrix4[]): THREE.Mesh[] {
+  const { head, data } = d;
+  return head.teile.map((t) => {
+    const g = new THREE.BufferGeometry();
+    const u8 = (at: number, itemSize: number) => new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Uint8Array(data, at, t.n * 4), 4), itemSize, 0, true);
+    g.setAttribute('position', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Uint16Array(data, t.pos, t.n * 4), 4), 3, 0, true));
+    const light = t.o !== 'glimm' && t.o !== 'glas';
+    if (light) {
+      g.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Int8Array(data, t.nor, t.n * 4), 4), 3, 0, true));
+      g.setAttribute('ton', u8(t.ton, 3));
+      g.setAttribute('licht', u8(t.licht, 4));
+    } else {
+      const c = new Float32Array(t.n * 3), src = new Uint8Array(data, t.ton, t.n * 4);
+      for (let i = 0; i < t.n * 3; i++) c[i] = (src[Math.floor(i / 3) * 4 + i % 3] / 255) ** 2;
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    }
+    if (t.uv !== undefined) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(data, t.uv, t.n * 2), 2));
+    g.setIndex(new THREE.BufferAttribute(t.n > 65535 ? new Uint32Array(data, t.idx, t.i) : new Uint16Array(data, t.idx, t.i), 1));
+    let mat: THREE.Material;
+    if (t.o === 'glimm') { const b = new THREE.MeshBasicMaterial({ vertexColors: true }); glow.push(b); mat = b; }
+    else if (t.o === 'glas') mat = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.16, roughness: 0.08, depthWrite: false });
+    else mat = lit(base(t.o, mats), head.max, level);
+    if (t.o === 'glas') g.computeVertexNormals();
+    // Die Lagen sind auf den Hüllwürfel gerundet: zurück auf Meter, bei Standorten je Instanz
+    const local = new THREE.Matrix4().makeScale(t.s, t.s, t.s).setPosition(t.lo[0], t.lo[1], t.lo[2]);
+    const m = at ? new THREE.InstancedMesh(g, mat, at.length) : new THREE.Mesh(g, mat);
+    if (at) at.forEach((w, i) => (m as THREE.InstancedMesh).setMatrixAt(i, w.clone().multiply(local)));
+    else local.decompose(m.position, m.quaternion, m.scale);
+    m.receiveShadow = light;
+    // Kein Echtzeitschatten: Die Schatten der Einrichtung stecken im vorberechneten Licht (spart bis 60'000 Dreiecke je Bild)
+    m.name = t.o;
+    return m;
+  });
+}
+
+/** Ausbau der Halle und Pflanztröge an ihren Standorten; schaltet zugleich das vorberechnete Licht des Gangs ein */
+export function buildHallDecor(hall: InteriorData, troughs: InteriorData[], groups: { kind: number; at: THREE.Matrix4[] }[][], mats: Materials): { fixed: THREE.Group; troughs: THREE.Group[] } {
+  const { w, h, felder } = hall.head.atlas, f = felder as unknown as Record<string, number[]>;
+  ['boden', 'decke', 'links', 'rechts', 'ende'].forEach((k, i) => { const [x, y, a, b] = f[k]; hallLight.uField.value[i].set((x + 0.5) / w, (y + 0.5) / h, (a - 1) / w, (b - 1) / h); });
+  hallLight.uLight.value = hall.light;
+  hallLight.uMax.value = hall.head.max;
+  hallLight.uBake.value = 1;
+  const one = { value: 1 }, glow: THREE.MeshBasicMaterial[] = [], fixed = new THREE.Group();
+  fixed.name = 'hall-decor';
+  fixed.add(...partsOf(hall, mats, one, glow));
+  const out = groups.map((kinds) => {
+    const g = new THREE.Group(), plants = new THREE.Group();
+    g.name = 'planters';
+    g.userData.plants = plants;
+    for (const { kind, at } of kinds) for (const m of partsOf(troughs[kind], mats, one, glow, at)) (m.name === 'blatt' ? plants : g).add(m);
+    g.add(plants);
+    return g;
+  });
+  for (const m of glow) m.color.setScalar(1.7);
+  return { fixed, troughs: out };
+}
+
+export function buildInterior(d: InteriorData, mats: Materials): Interior {
+  const { head } = d, group = new THREE.Group(), level = { value: 1 };
+  group.name = 'interior';
+  group.add(...shell(d, mats, level));
+  const glow: THREE.MeshBasicMaterial[] = [];
+  group.add(...partsOf(d, mats, level, glow));
+  // Bilder und Bildschirme aus dem gemeinsamen Bilderbogen (4 x 4 Felder)
+  for (const on of [0, 1]) {
+    const list = head.bilder.filter((b) => b.an === on);
+    if (!list.length) continue;
+    const g = new THREE.BufferGeometry(), idx: number[] = [], uv: number[] = [];
+    list.forEach((b, i) => {
+      const x = b.nr % 4, y = Math.floor(b.nr / 4), q = i * 4, e = 0.004;
+      uv.push(x + e, y + e, x + 1 - e, y + e, x + e, y + 1 - e, x + 1 - e, y + 1 - e);
+      idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3);
+    });
+    g.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap((b) => b.e), 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv.map((v, i) => i % 2 ? 1 - v / 4 : v / 4), 2));
+    g.setAttribute('ton', new THREE.Float32BufferAttribute(new Array(list.length * 12).fill(1), 3));
+    g.setAttribute('licht', new THREE.Float32BufferAttribute(list.flatMap((b) => b.l.map((v, i) => i % 4 === 3 ? v : Math.sqrt(v / head.max))), 4));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const map = tex('bilder', true);
+    group.add(new THREE.Mesh(g, on ? new THREE.MeshBasicMaterial({ map, color: 0xb8b8b8 }) : lit(new THREE.MeshStandardMaterial({ map, roughness: 0.6 }), head.max, level)));
+  }
+  const occupied: [number, number][] = [];
+  for (let i = 0; i < head.belegt.length; i++) if (head.belegt[i] === '1') occupied.push([-HALF + (i % 48 + 0.5) / 4, -(Math.floor(i / 48) + 0.5) / 4]);
+  return {
+    group, bench: head.bank, digit: head.huelle.ziffer, digitAt: head.huelle.lage ?? [0, 0, 1], occupied,
+    setLevel(v) { level.value = v * 1.25; for (const m of glow) m.color.setScalar(1.6 * (0.4 + 0.6 * Math.min(v, 1.2))); },
+    free: (x, z, r) => !occupied.some(([a, b]) => Math.abs(a - x) < r + 0.125 && Math.abs(b - z) < r + 0.125)
+  };
+}

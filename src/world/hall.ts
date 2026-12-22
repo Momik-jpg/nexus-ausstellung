@@ -10,7 +10,8 @@ import type { TierSettings } from '../core/quality';
 import { dressRoom, type RoomDetails } from './roomkit';
 import { themeFor } from './themes';
 import { scanMaterial } from './scans';
-import { buildPlanters, setPlantGrowth, type PlanterSpot } from './greenery';
+import { setPlantGrowth, spotMatrix, type PlanterSpot } from './greenery';
+import { buildHallDecor, litByHall, loadInterior } from './interior';
 import { plantGrowthAt } from './placement';
 
 export const CORRIDOR_HALF = 5;
@@ -18,6 +19,8 @@ export const BAY_DEPTH = 11;
 const CEIL_HALL = 9.4;
 const CEIL_BAY = 7.6;
 const PORTAL_H = 5.4;
+/** Hellster Wert der Fernbilder (modelle/raeume/fernbild.py) */
+const FAR_RANGE = 1.5;
 export const HALL_START_Z = 14;
 export const HALL_END_Z = -82;
 
@@ -33,6 +36,8 @@ export interface Bay {
   hit: THREE.Mesh;
   /** Schleier in der Türöffnung: verdeckt den Raum, solange sein Inhalt aus der Ferne nicht gezeichnet wird */
   veil: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  /** Raumnummer an der Rückwand */
+  plate: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
   worldFocus: THREE.Vector3;
   worldView: THREE.Vector3;
   worldLight: { pos: THREE.Vector3; target: THREE.Vector3 };
@@ -48,7 +53,7 @@ export interface Hall {
   update(dt: number, t: number, focus: THREE.Vector3, viewer?: THREE.Vector3): void;
   applyTier(s: TierSettings): void;
   /** Hängt einen fertig gebauten Raum in seine Nische */
-  attach(index: number, ex: Exhibit, toast: (m: string) => void): void;
+  attach(index: number, ex: Exhibit, toast: (m: string) => void, prepare: (o: THREE.Object3D) => Promise<void>): void;
   /** Hebt Schild und Lichtschwelle des nächstgelegenen Raums hervor */
   setNear(index: number | null): void;
   /** Neues angezeigtes Bild: die Bodenspiegelung darf wieder einmal aktualisiert werden */
@@ -201,20 +206,6 @@ function floorMark(p: Project, accent: string, mood: string): THREE.CanvasTextur
   return t;
 }
 
-/** Weicher, runder Lichtfleck (für farbiges Licht, das aus einem Raum in den Gang fällt) */
-function poolTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!;
-  const r = g.createRadialGradient(64, 64, 4, 64, 64, 64);
-  r.addColorStop(0, 'rgba(255,255,255,1)');
-  r.addColorStop(0.5, 'rgba(255,255,255,0.35)');
-  r.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = r;
-  g.fillRect(0, 0, 128, 128);
-  return new THREE.CanvasTexture(c);
-}
-
 /** Senkrechter Lichtverlauf: wirkt wie ein Bodenstrahler, der eine Wand anstrahlt (ohne echte Lichtquelle) */
 function washTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -287,13 +278,17 @@ function entrancePlaque(total: number): THREE.MeshStandardMaterial {
 }
 
 export function buildHall(projects: Project[], mats: Materials, settings: TierSettings, anisotropy = 4): Hall {
-  const roomWash = washTexture();
   const threshold = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.82, 0.55).multiplyScalar(1.8) });
   const highlights: { sign: THREE.MeshStandardMaterial; sill: THREE.MeshBasicMaterial; base: THREE.Color; level: number }[] = [];
-  const poolTex = poolTexture();
+  // Flächen des Gangs mit vorberechnetem Licht
+  const wallMat = litByHall(mats.concrete), floorMat = litByHall(mats.floor);
   const planterChunks: { group: THREE.Group; z: number }[] = [];
   const portalMat = scanMaterial('oak', { color: 0xd9c7b0, roughness: 0.85, normal: 0.7 });
   const thresholdMat = scanMaterial('oak', { color: 0x6a5646, roughness: 0.8, normal: 0.7 });
+  // Räume aus der Ferne: 4 × 3 Bilder; Werte vor der Tonwertkurve, auf FAR_RANGE bezogen
+  const farMap = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}raeume/fern.webp`, undefined, undefined, () => console.warn('Fernbilder der Räume nicht geladen'));
+  farMap.colorSpace = THREE.SRGBColorSpace;
+  farMap.anisotropy = anisotropy;
   let nearIndex: number | null = null;
   const group = new THREE.Group();
   group.name = 'hall';
@@ -309,7 +304,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   // Kachelgrösse des Bodens: Holzdielen 2,6 m je Textur, der Estrich-Ersatz 6 m
   const floorTile = mats.source === 'scan' ? 2.6 : 6;
   for (let i = 0; i < fuv.count; i++) fuv.setXY(i, fuv.getX(i) * floorW / floorTile, fuv.getY(i) * floorLen / floorTile);
-  const floor = new THREE.Mesh(floorGeo, mats.floor);
+  const floor = new THREE.Mesh(floorGeo, floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(0, 0, (floorZ0 + floorZ1) / 2);
   floor.receiveShadow = true;
@@ -366,13 +361,13 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   const ceilLen = HALL_START_Z - HALL_END_Z;
   const ceilZ = (HALL_START_Z + HALL_END_Z) / 2;
   for (const s of [-1, 1]) {
-    const m = slab(cw - 0.45 + 0.6, 0.7, ceilLen, mats.concrete);
+    const m = slab(cw - 0.45 + 0.6, 0.7, ceilLen, wallMat);
     m.position.set(s * ((cw + 0.6 + 0.45) / 2), CEIL_HALL + 0.35, ceilZ);
     add(m);
   }
   // Querbalken über dem Schlitz (rhythmisieren das Licht)
   for (let z = HALL_START_Z - 4; z > HALL_END_Z; z -= 7) {
-    const b = slab(0.9, 0.5, 0.35, mats.concrete);
+    const b = slab(0.9, 0.5, 0.35, wallMat);
     b.position.set(0, CEIL_HALL + 0.25, z);
     add(b);
   }
@@ -396,7 +391,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     const x = side * (cw + 0.3);
     const wallPiece = (z0: number, z1: number, y0: number, y1: number) => {
       if (z0 - z1 < 0.05) return;
-      const m = slab(0.6, y1 - y0, z0 - z1, mats.concrete);
+      const m = slab(0.6, y1 - y0, z0 - z1, wallMat);
       m.position.set(x, (y0 + y1) / 2, (z0 + z1) / 2);
       add(m);
     };
@@ -442,8 +437,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
         }`);
     };
     slatMat.customProgramCacheKey = () => 'slat-grain';
-    const slats = new THREE.InstancedMesh(slatGeo, slatMat, count);
-    const backs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.02, SLAT_H, 1), new THREE.MeshStandardMaterial({ color: 0x4a3828, roughness: 0.9 }), spans.length);
+    const slats = new THREE.InstancedMesh(slatGeo, litByHall(slatMat), count);
+    const backs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.02, SLAT_H, 1), litByHall(new THREE.MeshStandardMaterial({ color: 0x4a3828, roughness: 0.9 })), spans.length);
     slats.castShadow = true; slats.receiveShadow = true;
     const m = new THREE.Matrix4(), c = new THREE.Color();
     const spots: PlanterSpot[] = [];
@@ -460,12 +455,16 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       // Kübel: einer je kurzem Wandstück, an langen Wänden alle vier Meter
       const planters = Math.max(1, Math.floor(w.len / 4));
       for (let j = 0; j < planters; j++) {
-        spots.push({ x: w.side * (cw - 0.42), z: mid + (j - (planters - 1) / 2) * 4, ry: Math.PI / 2, length: 1.3, growth: 1.1 + rnd() * 0.5 });
+        spots.push({ x: w.side * cw, z: mid + (j - (planters - 1) / 2) * 4, ry: -w.side * Math.PI / 2, kind: spots.length % 2 });
       }
     });
-    // Stirnwand: zwei grosse Kübel flankieren die Gravur
-    for (const sx of [-1, 1]) spots.push({ x: sx * 3.3, z: HALL_END_Z + 0.42, length: 2.4, growth: 1.6 });
-    group.add(slats, backs);
+    // Stirnwand: zwei Tröge flankieren die Gravur
+    for (const sx of [-1, 1]) spots.push({ x: sx * 3.95, z: HALL_END_Z, ry: 0, kind: sx < 0 ? 0 : 1 });
+    // Eichenleiste als oberer Abschluss der Lamellen
+    const capMat = scanMaterial('oak', { color: 0xc9b499, roughness: 0.85, normal: 0.7 });
+    const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.05, 1), litByHall(capMat), spans.length);
+    spans.forEach((w, i) => caps.setMatrixAt(i, m.makeScale(1, 1, Math.floor(w.len / PITCH) * PITCH + 0.04).setPosition(w.side * (cw - 0.05), Y0 + SLAT_H + 0.025, (w.z0 + w.z1) / 2)));
+    group.add(slats, backs, caps);
 
     // Ferne Lamellen flimmern: Ab rund 9 m liegen Lamelle und Fuge auf dem Bildschirm nur noch wenige Pixel
     // auseinander, und jede kleine Kamerabewegung lässt das Streifenmuster springen (Moiré; gemessen in einer
@@ -493,7 +492,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
           diffuseColor.rgb *= mix(0.45, 1.35, slatMask);`);
     };
     panelMat.customProgramCacheKey = () => 'slat-panel';
-    const panels = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, SLAT_H), panelMat, spans.length);
+    const panels = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, SLAT_H), litByHall(panelMat), spans.length);
     panels.receiveShadow = true;
     spans.forEach((w, i) => {
       const n = Math.floor(w.len / PITCH), mid = (w.z0 + w.z1) / 2;
@@ -521,13 +520,17 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       }
       if (changed) slats.instanceMatrix.needsUpdate = true;
     };
-    // Kübel abschnittsweise bauen: So zeichnet die Grafikkarte nur die Pflanzen im Blickfeld
+    // Tröge abschnittsweise bauen: So zeichnet die Grafikkarte nur die Pflanzen im Blickfeld
     const chunks = new Map<number, PlanterSpot[]>();
     for (const sp of spots) { const key = Math.floor(sp.z / 21); chunks.set(key, [...(chunks.get(key) ?? []), sp]); }
-    chunks.forEach((list, key) => {
-      const g = buildPlanters(list, 2 + key);
-      planterChunks.push({ group: g, z: list.reduce((a, sp) => a + sp.z, 0) / list.length });
-      group.add(g);
+    const lists = [...chunks.values()];
+    void Promise.all(['halle', 'trog1', 'trog2'].map(loadInterior)).then(([base, ...troughs]) => {
+      if (!base || troughs.some((d) => !d)) return;
+      const decor = buildHallDecor(base, troughs as NonNullable<(typeof troughs)[number]>[],
+        lists.map((l) => [0, 1].map((kind) => ({ kind, at: l.filter((sp) => sp.kind === kind).map(spotMatrix) })).filter((q) => q.at.length)), mats);
+      group.add(decor.fixed, ...decor.troughs);
+      decor.troughs.forEach((g, i) => planterChunks.push({ group: g, z: lists[i].reduce((a, sp) => a + sp.z, 0) / lists[i].length }));
+      mirrorDirty = true;
     });
 
     // Deckenbalken aus Eiche quer über den Gang, im Raster der Räume
@@ -595,7 +598,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     group.add(beams, rods, globes);
   }
   // Stirnwand am Ende mit grosser Gravur
-  const endWall = slab(cw * 2 + 1.2, CEIL_HALL, 0.8, mats.concrete);
+  const endWall = slab(cw * 2 + 1.2, CEIL_HALL, 0.8, wallMat);
   endWall.position.set(0, CEIL_HALL / 2, HALL_END_Z - 0.4);
   add(endWall);
   const endText = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.2), engraving([
@@ -800,26 +803,14 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       const lid = bAdd(slab(slitL + 0.2, 0.6, slitW + 0.2, mats.concrete));
       lid.position.set(0, CEIL_BAY + 0.3, slitZ);
     }
-    // Lichtschacht unter dem Oberlicht
-    if (!p.darkRoom) {
-      // Zurückhaltender, senkrechter Lichtschleier unter dem Oberlicht (vorher kräftig und geneigt: wirkte wie harte Dreiecke an der Wand)
-      const shaftMat = createShaftMaterial(0xfff1dc, 0.04);
-      shafts.push(shaftMat);
-      const geo = new THREE.CylinderGeometry(0.72, 1.0, CEIL_BAY, 4, 1, true);
-      geo.rotateY(Math.PI / 4);
-      const shaft = new THREE.Mesh(geo, shaftMat);
-      shaft.scale.set(slitL / 1.4 * 0.95, 1, slitW / 1.4 * 1.6);
-      shaft.position.set(0.0, CEIL_BAY / 2, slitZ + 0.5);
-      shaft.renderOrder = 10;
-      shaft.userData.shaft = true;
-      bay.add(shaft);
-    }
 
     // Wandgravur: Nummer und Raumname an der Rückwand
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.6), engraving([
-      { text: p.index, font: '300 230px "IBM Plex Sans"', y: 200, color: 'rgba(22,22,22,0.82)' },
-      { text: p.room.toUpperCase(), font: '500 38px "IBM Plex Mono"', y: 268, color: 'rgba(28,28,28,0.75)', tracking: 9 }
+      { text: p.index, font: '300 230px "IBM Plex Sans"', y: 200, color: 'rgba(255,255,255,0.9)' },
+      { text: p.room.toUpperCase(), font: '500 38px "IBM Plex Mono"', y: 268, color: 'rgba(255,255,255,0.8)', tracking: 9 }
     ], 6, 1.6, 180));
+    // Weiss gezeichnet und eingefärbt: dunkel auf dem hellen Putz, in der eingerichteten Wand passend zum Raum
+    plate.material.color.set(0x161616);
     // Nicht höher: Bei 5,4 m schnitt die Ausgangskamera die Ziffer in mehreren Räumen am oberen Bildrand ab
     plate.position.set(-2.6, 4.75, -D + 0.01);
     bay.add(plate);
@@ -838,12 +829,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     sillMat.color.copy(sillColor);
     const sill = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.012, 0.05), sillMat);
     highlights.push({ sign: signMat, sill: sillMat, base: sillColor, level: 0 });
-    // Farbiger Lichtfleck und Bodenmarke im Gang vor dem Raum
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(11, 5.4), new THREE.MeshBasicMaterial({ map: poolTex, color: themeColor.clone().multiplyScalar(p.darkRoom ? 0.1 : 0.3), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-    pool.rotation.x = -Math.PI / 2;
-    pool.position.set(0, 0.006, 1.7);
-    pool.renderOrder = 3;
-    bay.add(pool);
+    // Bodenmarke im Gang vor dem Raum (der farbige Schein auf dem Boden steckt im vorberechneten Licht)
     const mark = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.31), new THREE.MeshBasicMaterial({ map: floorMark(p, themeHex, theme.mood), transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     // Flach auf dem Boden und in Laufrichtung lesbar (vom Eingang her kommend)
     mark.rotation.set(-Math.PI / 2, 0, side === -1 ? -Math.PI / 2 : Math.PI / 2);
@@ -898,12 +884,12 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     hit.userData.bayIndex = i;
     bay.add(hit);
 
-    // Schleier in der Türöffnung. Ferne Räume zeigen aus Kostengründen nur ihre Hülle; ihr Inhalt erschien bisher
-    // schlagartig (gemessen: bis 6'500 geänderte Pixel in einem Bild bei 678 × 599). Der Schleier deckt die Öffnung,
-    // solange der Inhalt fehlt, und löst sich beim Näherkommen stetig auf.
-    const veil = new THREE.Mesh(new THREE.PlaneGeometry(12 - 0.14, PORTAL_H - 0.07), new THREE.MeshBasicMaterial({
-      color: p.darkRoom ? 0x121214 : 0xcbc4b6, transparent: true, opacity: 0, depthWrite: false
-    }));
+    // Fernbild in der Türöffnung. Ferne Räume zeichnen ihren Inhalt aus Kostengründen nicht; er erschien früher
+    // schlagartig (gemessen: bis 6'500 geänderte Pixel in einem Bild bei 678 × 599). Bis dahin zeigt die Öffnung ein
+    // vorab gezeichnetes Bild des Raums (modelle/raeume/fernbild.cjs) und löst sich beim Näherkommen stetig auf.
+    const veilGeo = new THREE.PlaneGeometry(12 - 0.14, PORTAL_H - 0.07), vuv = veilGeo.attributes.uv as THREE.BufferAttribute;
+    for (let k = 0; k < vuv.count; k++) vuv.setXY(k, (i % 3 + 0.004 + vuv.getX(k) * 0.992) / 3, 1 - (Math.floor(i / 3) + 0.008 + (1 - vuv.getY(k)) * 0.984) / 4);
+    const veil = new THREE.Mesh(veilGeo, new THREE.MeshBasicMaterial({ map: farMap, color: new THREE.Color().setScalar(FAR_RANGE), transparent: true, opacity: 0, depthWrite: false }));
     veil.position.set(0, (PORTAL_H - 0.07) / 2, -0.66);
     veil.visible = false;
     veil.renderOrder = 5;
@@ -916,7 +902,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     // Platzhalterwerte, bis der Raum gebaut ist
     const toWorld = (v: THREE.Vector3) => bay.localToWorld(v.clone());
     bays.push({
-      project: p, exhibit: null, details: null, group: bay, side, z, hit, veil,
+      project: p, exhibit: null, details: null, group: bay, side, z, hit, veil, plate,
       worldFocus: toWorld(new THREE.Vector3(0, 1.6, -6.5)),
       worldView: toWorld(new THREE.Vector3(0, 2.4, 1.6)),
       worldLight: { pos: toWorld(new THREE.Vector3(0, 6.9, -4)), target: toWorld(new THREE.Vector3(0, 1.5, -6)) },
@@ -934,7 +920,6 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     s.scale.set(0.9, 1, 13.5 / 1.3);
     s.position.set(0, CEIL_HALL / 2, z);
     s.userData.shaft = true;
-    s.userData.hallShaft = true;
     group.add(s);
   }
 
@@ -966,12 +951,12 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     group,
     bays,
     sun,
-    attach(index, ex, toast) {
+    attach(index, ex, toast, prepare) {
       mirrorDirty = true;
       const b = bays[index];
       b.exhibit = ex;
       b.group.add(ex.root);
-      b.details = dressRoom(b.group, b.project, ex, mats, roomWash, anisotropy, toast);
+      b.details = dressRoom(b.group, b.project, ex, mats, b.plate, anisotropy, toast, prepare);
       b.group.updateMatrixWorld(true);
       const toWorld = (v: THREE.Vector3) => b.group.localToWorld(v.clone());
       b.worldFocus.copy(toWorld(ex.focus));
@@ -1022,21 +1007,21 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       hemi.intensity = s.shadows ? 0.6 : 0.7;
       sun.shadow.mapSize.set(s.shadowMapSize, s.shadowMapSize);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null as unknown as THREE.WebGLRenderTarget; }
-      group.traverse((o) => { if (o.userData.shaft) o.visible = o.userData.hallShaft ? s.hallShafts : s.shafts; });
+      group.traverse((o) => { if (o.userData.shaft) o.visible = s.hallShafts; });
       if (s.reflections && !mirror) {
         mirror = makeMirror();
         group.add(mirror);
-        mats.floor.transparent = true;
+        floorMat.transparent = true;
         // Holzboden deckt 90 %: Die Spiegelung bleibt ein Glanz (Leuchten, Balken), kein Spiegel
-        mats.floor.opacity = 0.9;
-        mats.floor.needsUpdate = true;
+        floorMat.opacity = 0.9;
+        floorMat.needsUpdate = true;
       } else if (!s.reflections && mirror) {
         group.remove(mirror);
         mirror.dispose();
         mirror = null;
-        mats.floor.transparent = false;
-        mats.floor.opacity = 1;
-        mats.floor.needsUpdate = true;
+        floorMat.transparent = false;
+        floorMat.opacity = 1;
+        floorMat.needsUpdate = true;
       }
       const dm = dust.material as THREE.ShaderMaterial;
       dust.visible = s.particles > 0;

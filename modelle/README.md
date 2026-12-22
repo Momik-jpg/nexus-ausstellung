@@ -43,3 +43,29 @@ Schreibzugriff auf einen einzigen Ordner (`BOB_TMP`).
 `node modelle/umr.mjs <Pfad zum UMR-Klon>` liest Waffen, Rüstungen und Trophäe aus der Mod und schreibt
 `public/models/umr/gegenstaende.json` samt Texturen. `src/world/gear.ts` lädt sie. Lizenz und Herkunft:
 `public/models/umr/HERKUNFT.txt`. Texturen von Mojang sind nicht enthalten.
+
+## Räume, Pflanzen und Licht (`raeume/`)
+
+Einrichtung der elf Räume und des Gangs, geschrieben als Code (three.js in Node), dazu ein eigener Lichtrechner.
+
+| Datei | Inhalt |
+|---|---|
+| `raeume1.mjs`, `raeume2.mjs` | Einrichtung je Raum: Beläge, Möbel, Leuchten, Bilder, Pflanzen |
+| `halle.mjs` | Lichtgesims, Schienen, Läufer und Pflanztröge des Gangs |
+| `werkzeug.mjs`, `moebel.mjs`, `pflanzen.mjs` | Grundformen, Möbel, acht Pflanzenarten |
+| `licht.mjs` | Wegverfolgung mit bis zu drei Rückwürfen und weicher Obergrenze |
+| `backen.mjs`, `backen-halle.mjs` | rechnen das Licht und schreiben `public/raeume/` |
+| `exponate.cjs` | liest die Exponate aus der laufenden Ausstellung (sie werfen Schatten) |
+| `fernbild.cjs`, `fernbild.py` | Bilder der Räume für die Türöffnungen, solange ein Raum weit weg ist |
+| `texturen.py`, `bilder.py` | gezeichnete Beläge und Wandbilder (`public/textures/raum_*.webp`) |
+
+```
+npm run dev -- --port 5181                                        # in einem zweiten Fenster
+node modelle/raeume/exponate.cjs /tmp/exponate
+node modelle/raeume/backen.mjs                                    # rund 5 Minuten auf 4 Kernen; GUETE=0.1 zum Probieren
+node --experimental-strip-types modelle/raeume/backen-halle.mjs   # rund 5 Minuten
+node modelle/raeume/fernbild.cjs /tmp/fern && python3 modelle/raeume/fernbild.py /tmp/fern
+```
+
+`exponate.cjs` und `fernbild.cjs` brauchen Playwright; mit `CHROMIUM=<Pfad>` nehmen sie einen vorhandenen Browser.
+Wer Möbel, Leuchten oder Farben ändert, muss den Raum neu rechnen: Das Licht steckt in den Dateien.
