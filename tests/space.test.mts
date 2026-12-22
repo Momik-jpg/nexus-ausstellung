@@ -7,9 +7,9 @@ let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name); };
 
 // Dieselbe Anordnung wie in world/hall.ts
-const bays: BayPose[] = Array.from({ length: 11 }, (_, i) => ({ side: (i % 2 === 0 ? -1 : 1) as 1 | -1, z: -Math.floor(i / 2) * 14 - (i % 2 === 1 ? 7 : 0) }));
+const bays: BayPose[] = Array.from({ length: 12 }, (_, i) => ({ side: (i % 2 === 0 ? -1 : 1) as 1 | -1, z: -Math.floor(i / 2) * 14 - (i % 2 === 1 ? 7 : 0) }));
 // Einstiegspositionen der Räume (lokal), aus den Exponaten
-const views: [number, number, number][] = [[1.4, 2.3, 1.2], [-2.2, 3.1, 0.8], [3.4, 3.6, 1.6], [-1.2, 2.2, 1.6], [1.6, 1.8, -2.0], [1.4, 2.6, 2.2], [0, 6.2, -2.2], [0, 3.6, -2.0], [0.8, 2.6, 1.0], [2.6, 2.4, 1.8], [0, 1.9, -1.6]];
+const views: [number, number, number][] = [[1.4, 2.3, 1.2], [-2.2, 3.1, 0.8], [3.4, 3.6, 1.6], [-1.2, 2.2, 1.6], [1.6, 1.8, -2.0], [1.4, 2.6, 2.2], [0, 6.2, -2.2], [0, 3.6, -2.0], [0.8, 2.6, 1.0], [2.6, 2.4, 1.8], [0, 1.9, -1.6], [0, 4.0, -1.4]];
 const V = (a: [number, number, number]) => new THREE.Vector3(...a);
 
 t('Umrechnung Welt und Raum ist umkehrbar', () => {
@@ -48,8 +48,8 @@ t('Fahrten aus gedrehten Kamerapositionen tief im Raum bleiben im begehbaren Rau
 });
 t('Fahrten zwischen Gang und Raum bleiben im begehbaren Raum', () => {
   bays.forEach((b, i) => {
-    for (const z of [11, b.z + 3, b.z - 20, -73]) {
-      const tour = new THREE.Vector3(0.3, 1.72, Math.max(-73, Math.min(11, z)));
+    for (const z of [11, b.z + 3, b.z - 20, -80]) {
+      const tour = new THREE.Vector3(0.3, 1.72, Math.max(-80, Math.min(11, z)));
       sampleFlight(tour, toWorld(b, V(views[i])), null, b, `Gang → R${i + 1}`);
       sampleFlight(toWorld(b, V(views[i])), tour, b, null, `R${i + 1} → Gang`);
       sampleFlight(toWorld(b, V([-5, 6.5, -9.5])), tour, b, null, `tief R${i + 1} → Gang`);

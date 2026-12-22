@@ -34,10 +34,11 @@ import { createML } from './exhibits/ml';
 import { createCVP } from './exhibits/cvp';
 import { createBefund } from './exhibits/befund';
 import { createUmbra } from './exhibits/umbra';
+import { createWildkamm } from './exhibits/wildkamm';
 
 const FACTORIES: Record<string, (p: typeof PROJECTS[number], env: ExhibitEnv) => Exhibit> = {
   umr: createUMR, ferrum: createFerrum, agentdock: createAgentDock, orbit: createOrbit, server: createServer,
-  countdown: createCountdown, classroom: createClassroom, ml: createML, cvp: createCVP, befund: createBefund, umbra: createUmbra
+  countdown: createCountdown, classroom: createClassroom, ml: createML, cvp: createCVP, befund: createBefund, umbra: createUmbra, wildkamm: createWildkamm
 };
 
 /** Räume näher als das werden vorbereitet, weiter weg ausgeblendet */

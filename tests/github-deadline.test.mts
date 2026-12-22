@@ -97,6 +97,13 @@ try {
   assert.equal(readCached('fixture/example')?.commits[0]?.sha, '7777777');
   assert.equal(recoveredCalls, 2);
 
+  // A damaged or foreign cache entry is ignored instead of crashing the panel.
+  for (const broken of ['{"fullName":"x"}', '{"broken', '[]', '42',
+    JSON.stringify({ ...JSON.parse(storage.get('nexus.gh.fixture/example')!), commits: [{ sha: 1 }] })]) {
+    storage.set('nexus.gh.fixture/broken', broken);
+    assert.equal(readCached('fixture/broken'), null, `cache entry ${broken.slice(0, 40)} must be rejected`);
+  }
+
 } finally {
   globalThis.fetch = originalFetch;
   Reflect.deleteProperty(globalThis, 'localStorage');

@@ -1,6 +1,6 @@
 # Veröffentlichungen
 
-## 10. Dezember 2026 · (22) Flackern der Eichenlamellen und Deckenstangen
+## 10. Dezember 2026 · (23) Flackern der Eichenlamellen und Deckenstangen
 
 - **Stand:** Branch `claude/project-thread-jd3mzb`, **nicht gemergt, nicht deployt**.
 
@@ -61,6 +61,34 @@ Rest: Türkanten und Pflanzen. Auf echter Grafikkarte (Momiks PC) noch nicht nac
 Zweiter Stand (Ultra, Blick wie Momiks Screenshot, gleiche Messung): gesamt 1'142 → 999, Decke 3'225 → 2'709,
 Lamellen 1'640 → 1'471. Ohne Umgebungsverdeckung kaum anders (920 / 2'660): Der Rest an der Decke sind die dünnen
 Stangen, die sich bewegen; das zählt die Messung mit.
+
+## 10. Dezember 2026 · (22) Raum 12: WILDKAMM als Insel-Diorama
+
+- **Stand:** PR 19 in `main` gemergt (6726452), dazu die Korrektur des Spiellinks. Enthält PR 16 (Eintrag 21).
+- **Neu:** Raum 12 «Island Diorama» zeigt das Spiel WILDKAMM (`games/wildkamm`) als Inselmodell. Konzept in
+  `docs/RAUM-WILDKAMM.md`. Der Knopf im Panel öffnet https://wildkamm.vercel.app/ mit derselben
+  Inselnummer. Die Adresse lieferte am Nachmittag kurz den NEXUS-Katalog (PR 23 blendete den Knopf aus); nach der
+  Korrektur des Vercel-Projekts liefert sie WILDKAMM, geprüft von Andrins PC aus.
+  Die Projektansicht verlinkt das Spiel.
+- **Halle:** eine Raumbreite länger (Ende bei z = −89 statt −82). Die Führung geht durch zwölf Räume und heisst jetzt
+  «Führung, rund 3 Minuten».
+- **2D-Ansicht:** Bild `images/room_wildkamm.webp` (29 KB), aufgenommen in der Cloud mit Software-Grafik, Stufe Hoch.
+
+### Geprüft
+
+- `npm run build`: Typen, Unit-Tests, Ladebudget (3D-Engine 242,6 von 262 KB gzip). Die Startseite liegt mit 7,49 von
+  7,5 KB gzip an der Grenze: Ein dreizehntes Projekt geht nur mit höherem Budget oder kleinerem HTML.
+- Browser-Tests Chromium in der Cloud (SwiftShader, keine Grafikkarte): 56 von 57 grün, ganze Führung grün.
+  Rot: `befund.spec.ts` «langer Text: Tippen blockiert die Seite nicht» (222 bis 317 ms, Grenze 200 ms), schon auf
+  `main` (c4ccf6f) in der Cloud rot. Vermutlich die Software-Grafik; auf einer Grafikkarte nicht nachgeprüft.
+- GitHub-Pipeline auf PR 19: alle Prüfungen grün.
+- Der Vercel-Status «wildkamm» ist auf diesem Branch rot, weil das Projekt `games/wildkamm` baut und der Ordner erst
+  mit PR 17 kommt. Kein Fehler von NEXUS.
+
+### Offen
+
+- Freigabelauf mit Grafikkarte (`npm run e2e:release`), Firefox und WebKit mit 3D.
+- Bildrate des neuen Raums auf echter Hardware nicht gemessen.
 
 ## 9. Dezember 2026 · (21) Schatten-Shader beim Gehen
 
