@@ -1,6 +1,6 @@
 // Prüft die Qualitätssteuerung ohne Browser. Ausführen: npm test
 import assert from 'node:assert/strict';
-import { AdaptiveQuality, frameStats, guessTier, MIN_RES, RECOVER_WINDOWS, msaaFor, pixelRatioFor, renderMsaaFor, resolutionReport, routeStats, settingsFor , diagnoseDrift, diagnoseSummary, mean, type DiagnoseRow } from '../src/core/quality.ts';
+import { AdaptiveQuality, frameStats, guessTier, MIN_RES, MIN_RES_LOW, RECOVER_WINDOWS, msaaFor, pixelRatioFor, renderMsaaFor, resolutionReport, routeStats, settingsFor , diagnoseDrift, diagnoseSummary, mean, type DiagnoseRow } from '../src/core/quality.ts';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name); };
@@ -14,6 +14,15 @@ t('manuelles Ultra behält bei Überlast Stufe und volle Auflösung', () => {
   run(q, 15, 12);
   assert.equal(q.tier, 'ultra');
   assert.deepEqual(tiers, []);
+  assert.equal(q.resScale, 1);
+});
+t('manuelles Niedrig senkt bei Überlast die Auflösung bis 80 % und hebt sie bei Reserve wieder an', () => {
+  const q = new AdaptiveQuality('high', 'low');
+  run(q, 12, 12);
+  assert.equal(q.tier, 'low');
+  assert.equal(q.resScale, MIN_RES_LOW);
+  run(q, 60, 12);
+  assert.equal(q.tier, 'low');
   assert.equal(q.resScale, 1);
 });
 t('Auto senkt die Auflösung höchstens auf 90 % und hebt sie bei Reserve wieder an', () => {

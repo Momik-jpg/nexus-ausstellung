@@ -9,8 +9,8 @@
 - Ursache: Fiel die Bildrate unter 50, senkte die Regelung auch bei einer von Hand gewählten Stufe die Auflösung bis
   auf 80 % je Achse, und der Browser zog das Bild wieder hoch. Nachgestellt bei 1920 × 1039: Puffer 1536 × 831, dieselbe
   weiche Schrift wie im gemeldeten Bild.
-- Eine von Hand gewählte Stufe behält jetzt immer die volle Auflösung. Dafür kann die Bildrate auf Ultra tiefer liegen
-  als vorher. Auf Auto sinkt die Auflösung höchstens auf 90 %, danach sinkt die Stufe.
+- Von Hand gewählt behalten Mittel, Hoch und Ultra jetzt immer die volle Auflösung (Niedrig darf für das Tempo weiter
+  auf 80 % sinken). Dafür kann die Bildrate auf Ultra tiefer liegen als vorher. Auf Auto sinkt die Auflösung höchstens auf 90 %, danach sinkt die Stufe.
 - Die Bodenspiegelung (nur Ultra) zeichnet den Inhalt der Räume nicht mehr mit. Halle auf Ultra, Mittel über 16 Bilder:
   1'265 → 1'255 Zeichenaufrufe, 1,25 → 1,14 Mio. Dreiecke. Die Bildrate auf einer echten Grafikkarte ist nicht gemessen.
 

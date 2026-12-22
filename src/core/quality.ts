@@ -265,6 +265,9 @@ export const RECOVER_WINDOWS = 20;
 
 /** Kleinste interne Auflösung der dynamischen Anpassung */
 export const MIN_RES = 0.9;
+/** Auf Niedrig zählt Tempo vor Schärfe: Ohne Grafikkarte dauert ein Bild in voller Auflösung etwa 1,5-mal so lange */
+export const MIN_RES_LOW = 0.8;
+export const minResFor = (tier: Tier) => (tier === 'low' ? MIN_RES_LOW : MIN_RES);
 
 /** Misst rohe Frame-Zeiten und steuert Auflösung und Stufe. */
 export class AdaptiveQuality {
@@ -323,8 +326,8 @@ export class AdaptiveQuality {
   }
 
   private setRes(v: number) {
-    // Nie unter 90 %: Schon 80 % machen Schrift und Holz sichtbar weich (gemeldet am 22.12.2026); dann lieber die Stufe senken
-    const r = Math.round(Math.min(1, Math.max(MIN_RES, v)) * 100) / 100;
+    // Nie unter 90 % (Niedrig: 80 %): Schon 80 % machen Schrift und Holz sichtbar weich (gemeldet am 22.12.2026); dann lieber die Stufe senken
+    const r = Math.round(Math.min(1, Math.max(minResFor(this.tier), v)) * 100) / 100;
     if (r === this.resScale) return;
     this.resScale = r;
     this.onResolution(r);
@@ -364,7 +367,20 @@ export class AdaptiveQuality {
 
     // Manuell gewählte Stufe: Stufe und volle Schärfe bleiben fest, auch wenn die Bildrate sinkt. Früher ging die
     // Auflösung still auf 80 %; wer Ultra wählte, bekam dann ein weicheres Bild als auf Hoch.
-    if (this.mode !== 'auto') return;
+    // Ausnahme Niedrig: Wer sie wählt, will Tempo. Dort passt sich die Auflösung bei Überlast weiter an.
+    if (this.mode !== 'auto') {
+      if (this.mode !== 'low') return;
+      if (fps < target * 0.6 || this.slowStreak >= 2) {
+        this.slowStreak = 0;
+        this.setRes(this.resScale - 0.1);
+        this.cooldown = 1;
+      } else if (this.fastStreak >= 3 && this.resScale < 1) {
+        this.fastStreak = 0;
+        this.setRes(this.resScale + 0.1);
+        this.cooldown = 1;
+      }
+      return;
+    }
 
     const i = TIERS.indexOf(this.tier);
     // Deutlich zu langsam: Stufe sofort senken, statt erst die Auflösung schrittweise zu verringern
@@ -388,7 +404,7 @@ export class AdaptiveQuality {
     if (this.slowStreak >= 2) {
       this.slowStreak = 0;
       this.cooldown = 1;
-      if (this.resScale > MIN_RES + 0.05) {
+      if (this.resScale > minResFor(this.tier) + 0.05) {
         this.setRes(this.resScale - 0.1);
       } else if (i > 0) {
         this.dropped = true;
