@@ -26,7 +26,6 @@ export interface TierSettings {
   transmission: boolean;
   /** Auflösung des vorgerechneten Bildes hinter Glas je Achse (1 = volle Auflösung) */
   transmissionScale: number;
-  shafts: boolean;
   /** Lichtschächte im Gang (grosse, additive Flächen: viel Füllrate) */
   hallShafts: boolean;
   /** Bis zu dieser Entfernung werden Exponate im Gang gezeichnet (Raumhüllen weiter) */
@@ -44,13 +43,13 @@ export const TIER_LABEL: Record<Tier, string> = { low: 'Niedrig', medium: 'Mitte
 export function settingsFor(tier: Tier): TierSettings {
   switch (tier) {
     case 'low':
-      return { tier, maxDpr: 1, pixelBudget: 0.92e6, minRatio: 0.5, postprocessing: false, msaa: 0, shadows: false, shadowMapSize: 512, bloom: false, reflections: false, transmission: false, transmissionScale: 1, shafts: false, hallShafts: false, exhibitRadius: 20, particles: 0, ao: false, targetFps: 30 };
+      return { tier, maxDpr: 1, pixelBudget: 0.92e6, minRatio: 0.5, postprocessing: false, msaa: 0, shadows: false, shadowMapSize: 512, bloom: false, reflections: false, transmission: false, transmissionScale: 1, hallShafts: false, exhibitRadius: 20, particles: 0, ao: false, targetFps: 30 };
     case 'medium':
-      return { tier, maxDpr: 1.25, pixelBudget: 3.7e6, minRatio: 0.7, postprocessing: true, msaa: 2, shadows: true, shadowMapSize: 1024, bloom: true, reflections: false, transmission: false, transmissionScale: 1, shafts: true, hallShafts: false, exhibitRadius: 23, particles: 400, ao: false, targetFps: 50 };
+      return { tier, maxDpr: 1.25, pixelBudget: 3.7e6, minRatio: 0.7, postprocessing: true, msaa: 2, shadows: true, shadowMapSize: 1024, bloom: true, reflections: false, transmission: false, transmissionScale: 1, hallShafts: false, exhibitRadius: 23, particles: 400, ao: false, targetFps: 50 };
     case 'high':
-      return { tier, maxDpr: 1.5, pixelBudget: 8.3e6, minRatio: 0.8, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 2048, bloom: true, reflections: false, transmission: true, transmissionScale: 0.5, shafts: true, hallShafts: true, exhibitRadius: 26, particles: 1400, ao: true, targetFps: 50 };
+      return { tier, maxDpr: 1.5, pixelBudget: 8.3e6, minRatio: 0.8, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 2048, bloom: true, reflections: false, transmission: true, transmissionScale: 0.5, hallShafts: true, exhibitRadius: 26, particles: 1400, ao: true, targetFps: 50 };
     case 'ultra':
-      return { tier, maxDpr: 2, pixelBudget: 14.8e6, minRatio: 0.8, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 4096, bloom: true, reflections: true, transmission: true, transmissionScale: 0.75, shafts: true, hallShafts: true, exhibitRadius: 32, particles: 2400, ao: true, targetFps: 50 };
+      return { tier, maxDpr: 2, pixelBudget: 14.8e6, minRatio: 0.8, postprocessing: true, msaa: 4, shadows: true, shadowMapSize: 4096, bloom: true, reflections: true, transmission: true, transmissionScale: 0.75, hallShafts: true, exhibitRadius: 32, particles: 2400, ao: true, targetFps: 50 };
   }
 }
 

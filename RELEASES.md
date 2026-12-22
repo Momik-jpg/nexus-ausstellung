@@ -1,5 +1,40 @@
 # Veröffentlichungen
 
+## 22. Dezember 2026 · (25) Räume, Pflanzen und Beleuchtung neu gebaut
+
+- **Stand:** Branch `claude/project-thread-byow68`, **noch nicht deployt**.
+- **Räume:** Jeder der elf Räume hat eine eigene Einrichtung mit eigenem Wandbelag, Möbeln, Leuchten, Bildern und Pflanzen:
+  Labor, Werkstatt, Agentenzentrale, Spielhalle, Serverraum, Bibliothek, Schulzimmer, Lernstudio, Waffenkammer, Archiv, Theater.
+  Die Exponate selbst sind unverändert.
+- **Pflanzen:** acht Arten aus eigenem Code (Monstera, Gummibaum, Strelitzie, Sansevieria, Aloe, Olive, Farn, Efeu). Sie
+  ersetzen die Scans von Poly Haven.
+- **Beleuchtung:** Licht von Räumen und Gang ist vorberechnet (Wegverfolgung mit bis zu drei Rückwürfen, weiche Schatten),
+  mit einer Obergrenze gegen ausgebrannte Stellen. Wandfluter und farbige Bodenflecken entfallen.
+- **Gang:** Lichtgesims, Stromschienen mit Strahlern, Läufer mit Bordüre, Pflanztröge aus Eichenstäben mit Wandleuchten.
+- **Ferne Räume** zeigen in der Türöffnung ein Bild des Raums statt einer Farbfläche.
+- **Freies Gehen:** Möbel sind Hindernisse.
+- Quellen, Lichtrechner und Anleitung: `modelle/raeume/`, `modelle/README.md`.
+
+### Gemessen
+
+Cloud, Chromium mit Software-Grafik, Stufe Hoch, 1120 × 630, ein Bild je Raum. Die Bildrate auf einer Grafikkarte ist
+**nicht gemessen**. Vorher = Eintrag 23 (1280 × 720).
+
+| Raum | Zeichenaufrufe vorher → nachher | Dreiecke vorher → nachher | Pixel heller als 200 |
+|---|---|---|---|
+| Halle | 821 → 890 | 268k → 843k | 1,5 % |
+| 01 | 600 → 641 | 128k → 420k | 1,1 % |
+| 02 | 410 → 467 | 191k → 476k | 0,9 % |
+| 03 | 301 → 348 | 355k → 660k | 3,6 % |
+| 04 | 277 → 310 | 165k → 399k | 0,6 % |
+| 05 | 245 → 273 | 396k → 657k | 0,5 % |
+| 06 | 269 → 313 | 291k → 630k | 0,2 % |
+| 07 | 214 → 283 | 149k → 523k | 8,6 % (Wandbildschirm) |
+| 08 | 258 → 272 | 166k → 687k | 2,2 % |
+| 09 | 306 → 375 | 233k → 527k | 0,9 % |
+| 10 | 244 → 282 | 189k → 541k | 0,6 % |
+| 11 | 204 → 243 | 145k → 351k | 0,0 % |
+
 ## 10. Dezember 2026 · (24) Flackern der Eichenlamellen und Deckenstangen
 
 - **Stand:** PR 3, in `main` übernommen am 22. Dezember 2026, **noch nicht deployt**.

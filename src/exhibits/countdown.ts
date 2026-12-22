@@ -88,7 +88,7 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
     inlays.instanceMatrix.needsUpdate = true;
     const g = calLabel.ctx;
     g.clearRect(0, 0, 1024, 128);
-    g.fillStyle = 'rgba(25,25,25,0.85)';
+    g.fillStyle = 'rgba(238,228,205,0.9)';
     g.font = '500 54px "IBM Plex Mono"';
     g.fillText(ref.toLocaleDateString('de-CH', { month: 'long', year: 'numeric' }).toUpperCase(), 0, 80);
     calLabel.tex.needsUpdate = true;
