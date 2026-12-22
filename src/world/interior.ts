@@ -274,7 +274,7 @@ function partsOf(d: InteriorData, mats: Materials, level: { value: number }, glo
     if (at) at.forEach((w, i) => (m as THREE.InstancedMesh).setMatrixAt(i, w.clone().multiply(local)));
     else local.decompose(m.position, m.quaternion, m.scale);
     m.receiveShadow = light;
-    m.castShadow = t.o === 'holz' || t.o === 'matt';
+    // Kein Echtzeitschatten: Die Schatten der Einrichtung stecken im vorberechneten Licht (spart bis 60'000 Dreiecke je Bild)
     m.name = t.o;
     return m;
   });
@@ -288,6 +288,7 @@ export function buildHallDecor(hall: InteriorData, troughs: InteriorData[], grou
   hallLight.uMax.value = hall.head.max;
   hallLight.uBake.value = 1;
   const one = { value: 1 }, glow: THREE.MeshBasicMaterial[] = [], fixed = new THREE.Group();
+  fixed.name = 'hall-decor';
   fixed.add(...partsOf(hall, mats, one, glow));
   const out = groups.map((kinds) => {
     const g = new THREE.Group(), plants = new THREE.Group();

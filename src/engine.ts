@@ -159,7 +159,9 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   // Höchstens 6 s warten: Bei schlechter Verbindung wachsen die Pflanzen wie bisher nach, und Räume, die vor den
   // Modellen der Exponate gebaut werden, zeigen deren einfache Formen (siehe world/models.ts).
   ui.setLoading('Modelle werden geladen');
-  await Promise.race([Promise.all([preloadModels(), preloadGear(), ...['halle', 'trog1', 'trog2', ...PROJECTS.slice(0, 4).map((p) => p.id)].map(loadInterior)]), new Promise<void>((r) => window.setTimeout(r, 6000))]);
+  // Einrichtungen, die gleich im Blick sind: die ersten vier Räume und der Raum aus der Adresse
+  const first = PROJECTS.filter((p, i) => i < 4 || p.id === location.hash.slice(1)).map((p) => p.id);
+  await Promise.race([Promise.all([preloadModels(), preloadGear(), ...['halle', 'trog1', 'trog2', ...first].map(loadInterior)]), new Promise<void>((r) => window.setTimeout(r, 6000))]);
 
   ui.setLoading('Halle wird gebaut');
   await nextFrame();
@@ -222,7 +224,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
         const m = (o as THREE.Mesh).material as THREE.Material | undefined;
         if ((o as THREE.Mesh).isMesh && m && !Array.isArray(m) && (m.transparent || (m as THREE.MeshPhysicalMaterial).transmission > 0)) aoHidden.push(o);
         // Pflanzkübel samt Pflanzen: im Verdeckungs-Durchgang nicht noch einmal zeichnen (feines Blattwerk bringt dort nichts)
-        if (o.name === 'planters') aoHidden.push(o);
+        if (o.name === 'planters' || o.name === 'hall-decor' || o.name === 'blatt') aoHidden.push(o);
       });
       aoDirty = false;
     }
@@ -539,6 +541,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     started = true;
     ui.showChrome();
     quality.reset();
+    // Übrige Einrichtungen einzeln im Hintergrund holen, damit ein Sprung in einen fernen Raum nicht in leere Wände führt
+    if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) void (async () => { for (const p of PROJECTS) await loadInterior(p.id); })();
   };
   const goTo = (i: number, report = true) => {
     start();

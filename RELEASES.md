@@ -22,18 +22,26 @@ Cloud, Chromium mit Software-Grafik, Stufe Hoch, 1120 × 630, ein Bild je Raum. 
 
 | Raum | Zeichenaufrufe vorher → nachher | Dreiecke vorher → nachher | Pixel heller als 200 |
 |---|---|---|---|
-| Halle | 821 → 890 | 268k → 843k | 1,5 % |
-| 01 | 600 → 641 | 128k → 420k | 1,1 % |
-| 02 | 410 → 467 | 191k → 476k | 0,9 % |
-| 03 | 301 → 348 | 355k → 660k | 3,6 % |
-| 04 | 277 → 310 | 165k → 399k | 0,6 % |
-| 05 | 245 → 273 | 396k → 657k | 0,5 % |
-| 06 | 269 → 313 | 291k → 630k | 0,2 % |
-| 07 | 214 → 283 | 149k → 523k | 8,6 % (Wandbildschirm) |
-| 08 | 258 → 272 | 166k → 687k | 2,2 % |
-| 09 | 306 → 375 | 233k → 527k | 0,9 % |
-| 10 | 244 → 282 | 189k → 541k | 0,6 % |
-| 11 | 204 → 243 | 145k → 351k | 0,0 % |
+| Halle | 821 → 883 | 268k → 791k | 1,5 % |
+| 01 | 600 → 621 | 128k → 306k | 1,1 % |
+| 02 | 410 → 447 | 191k → 359k | 0,9 % |
+| 03 | 301 → 326 | 355k → 546k | 3,6 % |
+| 04 | 277 → 289 | 165k → 280k | 0,6 % |
+| 05 | 245 → 251 | 396k → 514k | 0,5 % |
+| 06 | 269 → 290 | 291k → 468k | 0,2 % |
+| 07 | 214 → 257 | 149k → 354k | 8,6 % (Wandbildschirm) |
+| 08 | 258 → 246 | 166k → 514k | 2,2 % |
+| 09 | 306 → 347 | 233k → 353k | 0,9 % |
+| 10 | 244 → 254 | 189k → 390k | 0,6 % |
+| 11 | 204 → 220 | 145k → 227k | 0,0 % |
+
+### Geprüft
+
+- Browser-Tests in der Cloud (Chromium, Handy, Ultrabreit): 76 von 77 grün. Rot ist «langer Text: Tippen blockiert die
+  Seite nicht» (Grenze 200 ms): 296 ms, auf `main` auf derselben Maschine 295 ms, also nicht durch diesen Stand.
+- Die Einrichtung wirft keinen zusätzlichen Echtzeitschatten; ihre Schatten stecken im vorberechneten Licht.
+- Vergleichsbilder `bild-linux` erneuert (Eingangsbild geändert). Die Umgebung gab die Bilder von `main` vorher ohne
+  Abweichung wieder. `bild-win32` ist noch auf dem alten Stand.
 
 ## 10. Dezember 2026 · (24) Flackern der Eichenlamellen und Deckenstangen
 
