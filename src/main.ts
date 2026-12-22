@@ -43,7 +43,10 @@ let engine: Engine | null = null;
 let enginePromise: Promise<Engine | null> | null = null;
 let threeDFailed = false;
 
-const rawHash = (): string => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; } };
+const rawHash = (): string => {
+  const fragment = location.hash.slice(1);
+  try { return decodeURIComponent(fragment); } catch { return fragment; }
+};
 const routeId = (): string | null => {
   const id = rawHash();
   return PROJECTS.some((p) => p.id === id) ? id : null;
@@ -259,6 +262,9 @@ lite3dBtn?.addEventListener('click', () => open3DFromLite(null));
 lite.querySelectorAll<HTMLButtonElement>('.lite-open').forEach((b) => b.addEventListener('click', () => open3DFromLite(b.dataset.room ?? null, b.dataset.point ?? null)));
 
 // ---------- Browser-Zurück und Direktlinks ----------
+// Unbekannte Direktlinks brauchen die sichtbare Projektübersicht. Die
+// gespeicherte 3D-Auswahl gilt beim nächsten normalen Aufruf weiterhin.
+if (checkUnknown() && view === '3d') setView('lite', false);
 // Der erste Eintrag bekommt die Ansicht, mit der die Seite startet (überlebt auch ein Neuladen)
 history.replaceState({ ...(navState(history.state) ?? {}), view } satisfies NavState, '');
 window.addEventListener('popstate', (e) => {
@@ -282,16 +288,16 @@ window.addEventListener('popstate', (e) => {
 });
 
 // Unbekannte Projektadresse: verständlicher Hinweis statt stiller Startseite
-function checkUnknown() {
+function checkUnknown(): boolean {
   const h = rawHash();
   const unknown = h !== '' && !routeId() && !document.getElementById(h);
   if (unknownNote) {
     unknownNote.hidden = !unknown;
     unknownNote.textContent = unknown ? `Kein Projekt mit der Adresse «#${h}» gefunden. Hier ist die Übersicht aller Projekte.` : '';
   }
+  return unknown;
 }
 window.addEventListener('hashchange', checkUnknown);
-checkUnknown();
 
 // ---------- Start ----------
 // Wer 3D schon einmal gewählt hat, bekommt die Engine sofort; beim Erstbesuch lädt sie erst nach dem Klick.
