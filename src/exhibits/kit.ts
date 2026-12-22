@@ -9,8 +9,22 @@ export function box(w: number, h: number, d: number): THREE.BufferGeometry {
   return r < 0.003 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 2, r);
 }
 
+/** Maserung in echter Grösse (1,2 m je Kachel) entlang der längsten Seite. Ohne das war sie auf Sockeln breitgequetscht. */
+export function grain<T extends THREE.BufferGeometry>(geo: T): T {
+  geo.computeBoundingBox();
+  const s = geo.boundingBox!.getSize(new THREE.Vector3()).toArray(), long = s.indexOf(Math.max(...s));
+  const { position: p, normal: n, uv } = geo.attributes;
+  for (let i = 0; i < p.count; i++) {
+    const q = [p.getX(i), p.getY(i), p.getZ(i)], a = [n.getX(i), n.getY(i), n.getZ(i)].map(Math.abs), face = a.indexOf(Math.max(...a));
+    // v läuft mit der Faser; auf der Stirnseite nimmt es die höhere der beiden übrigen Achsen
+    const v = face === long ? (long + 1) % 3 : long, u = 3 - face - v;
+    uv.setXY(i, q[u] / 1.2 + face * 0.37, q[v] / 1.2);
+  }
+  return geo;
+}
+
 export function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, shadow = true): THREE.Mesh {
-  const m = new THREE.Mesh(geo, mat);
+  const m = new THREE.Mesh(mat.userData.holz ? grain(geo) : geo, mat);
   m.castShadow = shadow;
   m.receiveShadow = true;
   return m;

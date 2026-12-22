@@ -345,7 +345,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
         mirrorHidden = [];
         group.traverse((o) => {
           const mat = (o as THREE.Mesh).material as THREE.MeshPhysicalMaterial | THREE.Material[] | undefined;
-          if (o.name === 'planters' || o.name === 'room-details' || bays.some((b) => b.exhibit?.root === o) || ((o as THREE.Mesh).isMesh && mat && !Array.isArray(mat) && mat.transmission > 0)) mirrorHidden.push(o);
+          if (o.name === 'planters' || o.name === 'room-details' || bays.some((b) => b.exhibit?.root === o) || ((o as THREE.Mesh).isMesh && mat && !Array.isArray(mat) && (mat.transmission > 0 || mat === mats.glass))) mirrorHidden.push(o);
         });
         mirrorDirty = false;
       }

@@ -115,8 +115,8 @@ export const FinalShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uTime: { value: 0 },
-    uGrain: { value: 0.05 },
-    uVignette: { value: 0.9 },
+    uGrain: { value: 0.02 },
+    uVignette: { value: 0.75 },
     /** Kantenglättung auf dem fertigen Bild: 1 = an */
     uSmooth: { value: 1 }
   },
@@ -171,9 +171,9 @@ export const FinalShader = {
       float r2 = dot(c, c);
       vec4 col = vec4(smoothed(vUv), 1.0);
       float vig = smoothstep(0.85, 0.15, r2 * uVignette * 2.2);
-      col.rgb *= mix(0.5, 1.0, vig);
+      col.rgb *= mix(0.78, 1.0, vig);
       // leichte S-Kurve für mehr Tiefe in den Schatten
-      col.rgb = mix(col.rgb, col.rgb * col.rgb * (3.0 - 2.0 * col.rgb), 0.35);
+      col.rgb = mix(col.rgb, col.rgb * col.rgb * (3.0 - 2.0 * col.rgb), 0.2);
       float g = rand(vUv * 1000.0 + fract(uTime) * 100.0) - 0.5;
       col.rgb += g * uGrain;
       gl_FragColor = col;

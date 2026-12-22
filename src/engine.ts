@@ -178,7 +178,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   const env: ExhibitEnv = {
     renderer, camera, mats, settings: () => settings,
     reducedMotion: () => director.reducedMotion, toast: (m) => ui.toast(m), resetView: () => resetRoomView(),
-    prepare: (object) => { queueTextures(object); aoDirty = true; return precompile(object, scene).then(() => undefined, () => undefined); },
+    prepare: (object) => { queueTextures(object); return precompile(object, scene).then(() => undefined, () => undefined); },
     stage: { point: stagePoint, spot: stageSpot, claim: (light, owner) => { stageOwner.set(light, owner); } }
   };
   let resetRoomView: () => void = () => undefined;
@@ -213,36 +213,10 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   const gtaoSetSize = gtao.setSize.bind(gtao);
   gtao.setSize = (w: number, h: number) => gtaoSetSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
   composer.addPass(gtao);
-  // Transparente Flächen (Lichtschächte, Glas) sollen keine Verdeckung werfen: während des AO-Durchgangs ausblenden
-  let aoHidden: THREE.Object3D[] = [];
-  let aoDirty = true;
-  const gtaoRender = gtao.render.bind(gtao);
-  gtao.render = (...args: Parameters<GTAOPass['render']>) => {
-    if (aoDirty) {
-      aoHidden = [];
-      scene.traverse((o) => {
-        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-        if ((o as THREE.Mesh).isMesh && m && !Array.isArray(m) && (m.transparent || (m as THREE.MeshPhysicalMaterial).transmission > 0)) aoHidden.push(o);
-        // Pflanzkübel samt Pflanzen: im Verdeckungs-Durchgang nicht noch einmal zeichnen (feines Blattwerk bringt dort nichts)
-        if (o.name === 'planters' || o.name === 'hall-decor' || o.name === 'blatt') aoHidden.push(o);
-      });
-      aoDirty = false;
-    }
-    const was = aoHidden.map((o) => o.visible);
-    aoHidden.forEach((o) => { o.visible = false; });
-    // Der Normalenpass braucht nur Tiefe und Richtungen: keine Schatten und keine Spiegelung neu berechnen
-    // (gemessen vorher: Schatten der Hauptszene 2× pro Bild)
-    const shadowAuto = renderer.shadowMap.autoUpdate;
-    renderer.shadowMap.autoUpdate = false;
-    hall.suspendMirror(true);
-    try {
-      gtaoRender(...args);
-    } finally {
-      renderer.shadowMap.autoUpdate = shadowAuto;
-      hall.suspendMirror(false);
-      aoHidden.forEach((o, i) => { o.visible = was[i]; });
-    }
-  };
+  // Tiefe aus dem Szenendurchgang, Richtungen daraus berechnet. Früher zeichnete der Pass die Szene dafür noch einmal
+  // (in der Halle auf Ultra 294 von 1207 Zeichenaufrufen je Bild). Glas und Lichtschächte schreiben keine Tiefe
+  // und werfen darum weiterhin keine Verdeckung. Erst ohne Vorgabe bauen, dann umstellen (r180 stürzt sonst ab).
+  gtao.setGBuffer(scenePass.depthTexture);
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.5, 0.95);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
@@ -285,12 +259,11 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     mats.applyTier(settings);
     hall.applyTier(settings);
     bloom.enabled = settings.bloom;
-    gtao.enabled = settings.ao;
+    gtao.enabled = scenePass.keepDepth = settings.ao;
     // Der Blick durch Glas wird als eigenes Bild der Szene vorgerechnet; dessen Auflösung bestimmt die Stufe
     renderer.transmissionResolutionScale = settings.transmissionScale;
-    aoDirty = true;
     // Filmkorn zurückhaltend: stärker wirkt es wie Bildrauschen
-    finalPass.uniforms.uGrain.value = 0.02;
+    finalPass.uniforms.uGrain.value = 0.01;
     hall.bays.forEach((b) => b.exhibit?.setTier?.(settings));
     resize();
     ui.setTier(t, quality.mode);
@@ -381,6 +354,31 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     }
   };
 
+  // Mattglas braucht ein Vorbild der ganzen Szene und Exponate stehen auch in der Schattenkarte der Sonne, obwohl
+  // das Dach sie verdeckt. Beides nur im betretenen Raum; durch die Tür aus der Ferne sieht man den Unterschied nicht.
+  const rich = new Map<number, { on: boolean; frost: THREE.Mesh[]; casters: THREE.Object3D[] }>();
+  const setRich = (i: number, on: boolean) => {
+    const root = hall.bays[i].exhibit!.root;
+    let r = rich.get(i);
+    if (!r) {
+      r = { on: true, frost: [], casters: [] };
+      root.traverse((o) => {
+        if ((o as THREE.Mesh).material === mats.frostedGlass) r!.frost.push(o as THREE.Mesh);
+        if (o.castShadow && !(o as THREE.Light).isLight) r!.casters.push(o);
+      });
+      rich.set(i, r);
+    }
+    if (r.on === on) return;
+    r.on = on;
+    for (const m of r.frost) m.material = on ? mats.frostedGlass : mats.frostedFar;
+    for (const o of r.casters) o.castShadow = on;
+    shadowDirty = true;
+  };
+  // Beide Glasarten beim Laden übersetzen (ein unsichtbares Teil genügt, siehe precompile)
+  const frostProbe = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), mats.frostedFar);
+  frostProbe.visible = false;
+  scene.add(frostProbe);
+
   // ---------- Räume bei Bedarf bauen ----------
   const building = new Set<number>();
   let longestBuild = { ms: 0, room: '' };
@@ -424,7 +422,6 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     // compileAsync erfasst nur sichtbare Objekte; bis die Shader fertig sind, bleibt der Raum danach ausgeblendet
     bay.group.visible = true;
     building.add(i);
-    aoDirty = true;
     queueTextures(bay.group);
     precompile(bay.group, scene).catch(() => undefined)
       .then(() => { try { warmShadows(bay.group); } catch { /* nur Vorbereitung */ } })
@@ -810,6 +807,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       const near = !building.has(i) && (i === activeIndex || d < settings.exhibitRadius);
       if (b.exhibit) b.exhibit.root.visible = near;
       if (b.details) b.details.group.visible = near;
+      if (b.exhibit && !building.has(i)) setRich(i, i === activeIndex);
       // Schleier in der Türöffnung: deckt ganz, bevor der Inhalt verschwindet, und ist im eigenen Raum aus
       const veil = i === activeIndex ? 0 : near ? veilOpacity(d, settings.exhibitRadius) : 1;
       b.veil.visible = veil > 0.01;
@@ -1022,7 +1020,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
         { key: 'msaa', label: 'ohne Kantenglättung (MSAA)', use: settings.postprocessing && scenePass.samples > 0, off: () => { diag.noMsaa = true; resize(); }, on: () => { diag.noMsaa = false; resize(); } },
         { key: 'shadows', label: 'ohne Schatten', use: settings.shadows, off: () => { hall.sun.castShadow = false; }, on: () => { hall.sun.castShadow = true; shadowDirty = true; } },
         { key: 'mirror', label: 'ohne Bodenspiegelung', use: settings.reflections, off: () => hall.muteMirror(true), on: () => hall.muteMirror(false) },
-        { key: 'transmission', label: 'Glas ohne Transmission', use: settings.transmission, off: () => { mats.applyTier({ ...settings, transmission: false }); aoDirty = true; }, on: () => { mats.applyTier(settings); aoDirty = true; } },
+        { key: 'transmission', label: 'Glas ohne Transmission', use: settings.transmission, off: () => { mats.applyTier({ ...settings, transmission: false }); }, on: () => { mats.applyTier(settings); } },
         { key: 'pixels', label: 'halbe Pixelzahl', use: true, off: () => { diag.scale = Math.SQRT1_2; resize(); }, on: () => { diag.scale = 1; resize(); } },
         // Kontrolle: dasselbe wie am Anfang. Weicht sie stark ab, hat sich das Gerät während der Diagnose verändert.
         { key: 'all2', label: 'Alles an (Kontrolle am Ende)', use: true, off: () => undefined, on: () => undefined }

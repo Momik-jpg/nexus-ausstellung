@@ -11,6 +11,8 @@ export interface Materials {
   brass: THREE.MeshPhysicalMaterial;
   glass: THREE.MeshPhysicalMaterial;
   frostedGlass: THREE.MeshPhysicalMaterial;
+  /** Mattglas aus der Ferne: einfach durchscheinend, ohne eigenen Durchgang */
+  frostedFar: THREE.MeshPhysicalMaterial;
   lightStrip: THREE.MeshBasicMaterial;
   /** Woher die Oberflächen stammen (für die Info-Anzeige) */
   source: 'scan' | 'procedural';
@@ -136,6 +138,7 @@ export async function createMaterials(texSize: number, small: boolean, anisotrop
     color: scan ? new THREE.Color(0.5, 0.41, 0.34) : 0xffffff,
     normalScale: new THREE.Vector2(0.8, 0.8 * ny), roughness: scan ? 0.8 : 0.95, metalness: 0, envMapIntensity: 0.9
   });
+  concreteDark.userData.holz = scan;
   addMacroVariation(concreteDark, scan ? 0.06 : 0.12, false);
   const floor = new THREE.MeshStandardMaterial({
     map: floorMap, roughnessMap: floorRough, normalMap: floorNormal,
@@ -153,13 +156,27 @@ export async function createMaterials(texSize: number, small: boolean, anisotrop
   const brass = new THREE.MeshPhysicalMaterial({
     color: 0xc19a5b, metalness: 1, roughness: 0.3, roughnessMap: brushed, anisotropy: 0.45
   });
+  // Klarglas: nur der Glanz wird addiert, der Hintergrund minimal abgedunkelt. Echte Transmission sah bei diesen dünnen
+  // Scheiben gleich aus, zeichnete dafür aber die ganze Szene ein zweites Mal (Halle auf Ultra: 348 Aufrufe je Bild)
   const glass = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff, metalness: 0, roughness: 0.04, transmission: 1, thickness: 0.06, ior: 1.5,
-    transparent: false, envMapIntensity: 1.4, specularIntensity: 1
+    color: 0x020303, metalness: 0, roughness: 0.04, ior: 1.5, envMapIntensity: 1.4,
+    transparent: true, opacity: 0.06, depthWrite: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor
   });
+  // Streifend gesehen wird Glas dichter: So bleiben Ränder von Glocken, Bechern und Scheiben lesbar
+  glass.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float rand = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);
+      outgoingLight += vec3(0.10, 0.12, 0.115) * rand;
+      diffuseColor.a = min(0.8, diffuseColor.a + 0.35 * rand);
+      #include <opaque_fragment>`);
+  };
   const frostedGlass = new THREE.MeshPhysicalMaterial({
     color: 0xe8eef0, metalness: 0, roughness: 0.38, transmission: 1, thickness: 0.4, ior: 1.45,
     envMapIntensity: 1
+  });
+  const frostedFar = new THREE.MeshPhysicalMaterial({
+    color: 0xe8eef0, metalness: 0, roughness: 0.38, transparent: true, opacity: 0.4, depthWrite: false
   });
   const lightStrip = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.96, 0.9).multiplyScalar(3.2), toneMapped: true });
 
@@ -170,18 +187,13 @@ export async function createMaterials(texSize: number, small: boolean, anisotrop
   const applyTier = (s: TierSettings) => {
     const rich = s.tier === 'high' || s.tier === 'ultra';
     for (const [m, key, v] of premium) { m[key] = rich ? v : 0; m.needsUpdate = true; }
-    for (const g of [glass, frostedGlass]) {
-      if (s.transmission) {
-        g.transmission = 1; g.transparent = false; g.opacity = 1;
-      } else {
-        // Ohne Transmission als einfache Transparenz zeichnen (deutlich billiger)
-        g.transmission = 0; g.transparent = true; g.opacity = g === glass ? 0.07 : 0.4;
-      }
-      g.needsUpdate = true;
-    }
+    // Ohne Transmission als einfache Transparenz zeichnen (deutlich billiger)
+    const g = frostedGlass;
+    g.transmission = s.transmission ? 1 : 0; g.transparent = !s.transmission; g.opacity = s.transmission ? 1 : 0.4;
+    g.needsUpdate = true;
   };
 
-  return { concrete, concreteDark, floor, metal, blackMetal, brass, glass, frostedGlass, lightStrip, source, applyTier };
+  return { concrete, concreteDark, floor, metal, blackMetal, brass, glass, frostedGlass, frostedFar, lightStrip, source, applyTier };
 }
 
 /** Setzt UVs einer Box so, dass die Textur in Weltmetern skaliert (1 Kachel = tile m). */

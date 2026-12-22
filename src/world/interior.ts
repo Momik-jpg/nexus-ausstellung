@@ -68,6 +68,16 @@ function tex(name: string, srgb: boolean): THREE.Texture {
 /** Aufhellung der Scans auf die Grundhelligkeit, mit der das Licht gerechnet wurde */
 const GAIN: Partial<Record<Stoff, [number, number, number]>> = { holz: [1.5, 1.95, 2.7], diele: [1.28, 1.6, 1.8], schiefer: [2.6, 4, 7], putz: [2.27, 2.5, 3.1] };
 
+/**
+ * Feinzeichnung für Oberflächen ohne Textur-Koordinaten: Relief, Tonschwankung und Glanz aus einer kachelnden Textur,
+ * aufgelegt entlang der Achse, zu der die Fläche schaut. Ein Zugriff je Pixel.
+ * @param dichte Kacheln je Meter @param relief Stärke der Normalen @param ton Tonschwankung @param glanz Schwankung der Rauheit
+ */
+function fine(m: THREE.MeshStandardMaterial, dichte: number, relief: number, ton: number, glanz: number): THREE.MeshStandardMaterial {
+  m.userData.fein = new THREE.Vector4(dichte, relief, ton, glanz);
+  return m;
+}
+
 function base(stoff: Stoff, mats: Materials): THREE.MeshStandardMaterial {
   const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ metalness: 0, ...o });
   let m: THREE.MeshStandardMaterial;
@@ -76,10 +86,10 @@ function base(stoff: Stoff, mats: Materials): THREE.MeshStandardMaterial {
     case 'diele': m = scanMaterial('wood', { normal: 0.7 }); break;
     case 'schiefer': m = scanMaterial('slate', { normal: 1.1 }); break;
     case 'putz': m = std({ map: mats.concrete.map, roughnessMap: mats.concrete.roughnessMap, normalMap: mats.concrete.normalMap, normalScale: mats.concrete.normalScale.clone().multiplyScalar(0.8) }); break;
-    case 'glanz': return std({ roughness: 0.28 });
-    case 'metall': return std({ roughness: 0.36, metalness: 0.9 });
-    case 'blatt': return std({ roughness: 0.52, side: THREE.DoubleSide });
-    case 'matt': return std({ roughness: 0.74 });
+    case 'glanz': return fine(std({ roughness: 0.28 }), 1.1, 0.08, 0.06, 0.5);
+    case 'metall': return fine(std({ roughness: 0.36, metalness: 0.9 }), 1.4, 0.16, 0.14, 0.5);
+    case 'blatt': return fine(std({ roughness: 0.52, side: THREE.DoubleSide }), 3.2, 0.2, 0.3, 0.4);
+    case 'matt': return fine(std({ roughness: 0.74 }), 1.6, 0.22, 0.16, 0.4);
     default: {
       // Teppich mit Planeten: Flor wie der einfache Teppich
       const relief = tex(`${stoff === 'spielteppich' ? 'teppich' : stoff}_relief`, false);
@@ -96,7 +106,7 @@ function base(stoff: Stoff, mats: Materials): THREE.MeshStandardMaterial {
  * Das allgemeine Raumlicht (Himmel, Umgebung) zählt nur noch schwach und dort, wo die Stelle frei liegt.
  */
 function lit(m: THREE.MeshStandardMaterial, max: number, level: { value: number }, wall?: THREE.Texture): THREE.MeshStandardMaterial {
-  const relief = !!m.userData.relief;
+  const relief = !!m.userData.relief, fein = m.userData.fein as THREE.Vector4 | undefined;
   // `centroid`: Bei Kantenglättung liegt die Pixelmitte am Rand schmaler Dreiecke ausserhalb. Dort wurden Farbton und Licht
   // über ihren Wertebereich hinaus hochgerechnet und dann quadriert: Blattränder blitzten bei jeder Bewegung weiss auf.
   const own = `centroid varying vec3 vTon; ${wall ? 'varying vec2 vLicht;' : 'centroid varying vec4 vLicht;'}`;
@@ -123,9 +133,33 @@ function lit(m: THREE.MeshStandardMaterial, max: number, level: { value: number 
     if (relief) f = f
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * texture2D(roughnessMap, vRoughnessMapUv).b;')
       .replace('#include <normal_fragment_maps>', 'vec3 mapN = vec3(texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0, 0.0);\nmapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy)));\nmapN.xy *= normalScale;\nnormal = normalize(tbn * mapN);');
+    if (fein) {
+      s.uniforms.uFein = { value: tex('fein_relief', false) };
+      s.uniforms.uFeinWerte = { value: fein };
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\ncentroid varying vec3 vFeinP, vFeinN;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vec4 feinP = vec4(position, 1.0); vec3 feinN = normal;
+          #ifdef USE_INSTANCING
+            feinP = instanceMatrix * feinP; feinN = mat3(instanceMatrix) * feinN;
+          #endif
+          vFeinP = (modelMatrix * feinP).xyz; vFeinN = mat3(modelMatrix) * feinN;`);
+      // Achse je Pixel wählen; die Ableitungen stammen von der Lage im Raum, damit an der Kante keine Mipmap-Naht entsteht
+      f = f
+        .replace('#include <common>', '#include <common>\ncentroid varying vec3 vFeinP, vFeinN; uniform sampler2D uFein; uniform vec4 uFeinWerte;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          vec3 fa = abs(vFeinN), fp = vFeinP * uFeinWerte.x, fx = dFdx(fp), fy = dFdy(fp), fu, fv; vec3 fein;
+          if (fa.y >= fa.x && fa.y >= fa.z) { fein = textureGrad(uFein, fp.xz, fx.xz, fy.xz).rgb; fu = vec3(1.0, 0.0, 0.0); fv = vec3(0.0, 0.0, 1.0); }
+          else if (fa.x >= fa.z) { fein = textureGrad(uFein, fp.zy, fx.zy, fy.zy).rgb; fu = vec3(0.0, 0.0, 1.0); fv = vec3(0.0, 1.0, 0.0); }
+          else { fein = textureGrad(uFein, fp.xy, fx.xy, fy.xy).rgb; fu = vec3(1.0, 0.0, 0.0); fv = vec3(0.0, 1.0, 0.0); }
+          fein = fein * 2.0 - 1.0;`)
+        .replace('diffuseColor.rgb *= vTon * vTon;', 'diffuseColor.rgb *= vTon * vTon * (1.0 + fein.b * uFeinWerte.z);')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness * (1.0 + fein.b * uFeinWerte.w), 0.04, 1.0);')
+        .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * (fu * fein.x + fv * fein.y) * uFeinWerte.y);');
+    }
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => `raum-${wall ? 'wand' : 'teil'}-${relief}`;
+  m.customProgramCacheKey = () => `raum-${wall ? 'wand' : 'teil'}-${relief}-${!!fein}`;
   return m;
 }
 
