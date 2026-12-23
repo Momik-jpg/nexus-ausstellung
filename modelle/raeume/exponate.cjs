@@ -6,7 +6,7 @@ const { chromium } = require('playwright'); const fs=require('fs');
  const p=await b.newPage({viewport:{width:320,height:180}});
  await p.route('https://api.github.com/**',r=>r.fulfill({status:200,contentType:'application/json',body:'[]'}));
  await p.addInitScript(()=>{localStorage.setItem('nexus.view','3d');localStorage.setItem('nexus.quality','low');localStorage.setItem('nexus.motion','reduced');});
- await p.goto('http://localhost:5181/');
+ await p.goto(process.env.URL||'http://localhost:5181/');
  await p.waitForFunction(()=>window.__nexus&&document.querySelector('.intro .btn-primary')&&!document.querySelector('.intro .btn-primary').disabled,null,{timeout:180000,polling:500});
  await p.evaluate(()=>window.__nexus.engine.enter(null));
  await p.waitForFunction(()=>window.__nexus.hall.bays.filter(b=>b.exhibit).length>=11,null,{timeout:120000,polling:500}).catch(()=>{});
@@ -16,7 +16,7 @@ const { chromium } = require('playwright'); const fs=require('fs');
    const bay=window.__nexus.hall.bays[i]; if(!bay.exhibit) return {id:bay.project.id,missing:true};
    const ex=bay.exhibit, root=ex.root; root.updateMatrixWorld(true); const V=root.position.constructor, M=root.matrixWorld.constructor;
    const inv=root.matrixWorld.clone().invert(); const tris=[]; const boxes=[];
-   const vis=o=>{for(;o&&o!==root;o=o.parent)if(!o.visible)return false;return true;};
+   const vis=o=>{for(;o&&o!==root;o=o.parent)if(!o.visible||o.name==='mobile')return false;return true;};
    root.traverse(o=>{ if(!o.isMesh||!vis(o))return; const m=Array.isArray(o.material)?o.material[0]:o.material; if(m.transparent||m.transmission>0||m.visible===false)return;
     const g=o.geometry,pos=g.attributes.position,ix=g.index; const n=ix?ix.count:pos.count; const mats=[]; if(o.isInstancedMesh){for(let k=0;k<o.count;k++){const a=new M();o.getMatrixAt(k,a);mats.push(a);}}else mats.push(new M());
     if(n*mats.length>240000) {}

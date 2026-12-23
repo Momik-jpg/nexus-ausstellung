@@ -88,7 +88,11 @@ function base(stoff: Stoff, mats: Materials): THREE.MeshStandardMaterial {
     case 'putz': m = std({ map: mats.concrete.map, roughnessMap: mats.concrete.roughnessMap, normalMap: mats.concrete.normalMap, normalScale: mats.concrete.normalScale.clone().multiplyScalar(0.8) }); break;
     case 'glanz': return fine(std({ roughness: 0.28 }), 1.1, 0.08, 0.06, 0.5);
     case 'metall': return fine(std({ roughness: 0.36, metalness: 0.9 }), 1.4, 0.16, 0.14, 0.5);
-    case 'blatt': return fine(std({ roughness: 0.52, side: THREE.DoubleSide }), 3.2, 0.2, 0.3, 0.4);
+    case 'blatt': {
+      const m = fine(std({ roughness: 0.52, side: THREE.DoubleSide }), 3.2, 0.2, 0.3, 0.4);
+      m.userData.blatt = true;
+      return m;
+    }
     case 'matt': return fine(std({ roughness: 0.74 }), 1.6, 0.22, 0.16, 0.4);
     default: {
       // Teppich mit Planeten: Flor wie der einfache Teppich
@@ -106,9 +110,11 @@ function base(stoff: Stoff, mats: Materials): THREE.MeshStandardMaterial {
  * Das allgemeine Raumlicht (Himmel, Umgebung) zählt nur noch schwach und dort, wo die Stelle frei liegt.
  */
 function lit(m: THREE.MeshStandardMaterial, max: number, level: { value: number }, wall?: THREE.Texture): THREE.MeshStandardMaterial {
-  const relief = !!m.userData.relief, fein = m.userData.fein as THREE.Vector4 | undefined;
+  const relief = !!m.userData.relief, blatt = !!m.userData.blatt, fein = m.userData.fein as THREE.Vector4 | undefined;
   // `centroid`: Bei Kantenglättung liegt die Pixelmitte am Rand schmaler Dreiecke ausserhalb. Dort wurden Farbton und Licht
   // über ihren Wertebereich hinaus hochgerechnet und dann quadriert: Blattränder blitzten bei jeder Bewegung weiss auf.
+  // `clamp` unten: Fast auf der Kante gesehene Dreiecke haben riesige Steigungen, die Werte entgleisen trotzdem. Ein einziger
+  // solcher Pixel genügt, und das Leuchten (Bloom) überstrahlt für ein Bild die halbe Ansicht.
   const own = `centroid varying vec3 vTon; ${wall ? 'varying vec2 vLicht; varying vec3 vAchseA, vAchseB;' : 'centroid varying vec4 vLicht;'}`;
   const eigen = m.userData.eigen = { value: 0 };
   m.onBeforeCompile = (s) => {
@@ -124,15 +130,17 @@ function lit(m: THREE.MeshStandardMaterial, max: number, level: { value: number 
         vAchseB = normalMatrix * (abs(normal.y) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0))` : 'licht'};`);
     let f = s.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float uBake, uMax, uEigen; ${wall ? 'uniform sampler2D uLight;' : ''} ${own}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTon * vTon;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 ton = clamp(vTon, 0.0, 1.0);\ndiffuseColor.rgb *= ton * ton;')
       .replace('#include <lights_fragment_maps>', `
-        ${wall ? 'vec3 lage = texture2D(uLight, vLicht + vec2(0.0, 0.5)).rgb; vec4 bake = vec4(texture2D(uLight, vLicht).rgb, lage.g);' : 'vec4 bake = vLicht;'}
+        ${wall ? 'vec3 lage = texture2D(uLight, vLicht + vec2(0.0, 0.5)).rgb; vec4 bake = vec4(texture2D(uLight, vLicht).rgb, lage.g);' : 'vec4 bake = clamp(vLicht, 0.0, 1.0);'}
         vec3 baked = bake.rgb * bake.rgb * uMax * uBake;
         ${wall ? `// Fugen, Maserung und Putz: Was sich dem Licht zuneigt, wird heller, was sich abwendet, dunkler
         baked *= clamp(dot(normal, nonPerturbedNormal) + dot(normal, vAchseA) * (lage.r - 0.5) * 4.0 + dot(normal, vAchseB) * (lage.b - 0.5) * 4.0, 0.25, 2.0);` : ''}
         irradiance *= bake.a * 0.35;
         #include <lights_fragment_maps>
         irradiance += baked;
+        ${blatt ? `// Streifend gesehen scheint das Licht durchs Blatt: wärmer und heller
+        irradiance += baked * vec3(0.42, 0.46, 0.05) * (1.0 - abs(dot(normal, normalize(vViewPosition))));` : ''}
         // Mit dem Rundumbild des eigenen Raums steckt sein Streulicht schon im vorberechneten Licht
         iblIrradiance *= bake.a * 0.35 * (1.0 - uEigen);
         // Spiegelung der Umgebung nur so hell, wie die Stelle selbst liegt
@@ -164,13 +172,13 @@ function lit(m: THREE.MeshStandardMaterial, max: number, level: { value: number 
           else if (fa.x >= fa.z) { fein = textureGrad(uFein, fp.zy, fx.zy, fy.zy).rgb; fu = vec3(0.0, 0.0, 1.0); fv = vec3(0.0, 1.0, 0.0); }
           else { fein = textureGrad(uFein, fp.xy, fx.xy, fy.xy).rgb; fu = vec3(1.0, 0.0, 0.0); fv = vec3(0.0, 1.0, 0.0); }
           fein = fein * 2.0 - 1.0;`)
-        .replace('diffuseColor.rgb *= vTon * vTon;', 'diffuseColor.rgb *= vTon * vTon * (1.0 + fein.b * uFeinWerte.z);')
+        .replace('diffuseColor.rgb *= ton * ton;', 'diffuseColor.rgb *= ton * ton * (1.0 + fein.b * uFeinWerte.z);')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness * (1.0 + fein.b * uFeinWerte.w), 0.04, 1.0);')
         .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * (fu * fein.x + fv * fein.y) * uFeinWerte.y);');
     }
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => `raum-${wall ? 'wand' : 'teil'}-${relief}-${!!fein && fineDetail.on}`;
+  m.customProgramCacheKey = () => `raum-${wall ? 'wand' : 'teil'}-${relief}-${blatt}-${!!fein && fineDetail.on}`;
   if (fein) fineDetail.users.add(m);
   return m;
 }

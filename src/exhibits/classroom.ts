@@ -4,6 +4,7 @@ import type { Exhibit, ExhibitEnv } from './types';
 import { box, canvasScreen, hitPlaneY, light, mesh, grain } from './kit';
 import { el, group, list, note, readouts, segmented, slider } from '../ui/controls';
 import { model } from '../world/models';
+import { createPaperPlanes } from '../world/life';
 import { clockText, drawControl, MANUAL, nextBoundary, SCHEDULE, SH, SW, type Entry, type Hit, type Page, type Zone } from './control';
 
 // Nachbau von «Classroom Internet Control»: Lehrpersonen schalten das Internet je Schulzimmer, von Hand oder nach
@@ -161,6 +162,11 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
   // Beim Eintreten ist es 08:30: Der Zeitplan hat Zimmer A1 gerade gesperrt
   moveTo(8 * 60 + 30);
 
+  // Mobile aus Papierfliegern rechts unter der Decke, neben dem Wandbildschirm
+  const planes = createPaperPlanes(7.6);
+  planes.root.position.set(4.5, 0, -8.3);
+  root.add(planes.root);
+
   return {
     project,
     root,
@@ -170,6 +176,7 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
     view: new THREE.Vector3(0, 4.3, 2.2),
     light: light([0, 6.9, -3.6], [0, 0, -6], 0xfff3e4, 70, 0.72),
     update(_dt, t) {
+      if (!env.reducedMotion()) planes.update(t);
       zones.forEach((z, k) => {
         for (let i = 0; i < 5; i++) {
           const p = (t * 0.16 + i / 5) % 1;

@@ -5,6 +5,7 @@ import { box, contactShadow, damp, light, mesh, plinth, touchSpots } from './kit
 import { note, segmented, slider } from '../ui/controls';
 import { place } from '../world/models';
 import { gear, type GearId } from '../world/gear';
+import { scanMaterial } from '../world/scans';
 
 type ItemId = 'sword' | 'armor' | 'trophy';
 type SetId = 'celestial' | 'void';
@@ -39,7 +40,7 @@ function glintMaterial(): THREE.ShaderMaterial {
   });
 }
 
-/** Ständer aus dunklem Holz, auf dem die Rüstung sitzt (Masse wie die Spielfigur, 16 Pixel = 1 m) */
+/** Figur aus hellem Eichenholz, auf dem die Rüstung sitzt (Masse wie die Spielfigur, 16 Pixel = 1 m) */
 function mannequin(mat: THREE.Material): THREE.Group {
   const g = new THREE.Group();
   const parts: [number, number, number, number, number, number][] = [
@@ -52,6 +53,37 @@ function mannequin(mat: THREE.Material): THREE.Group {
     g.add(m);
   }
   return g;
+}
+
+const lamps = new Map<THREE.Material, THREE.Material>();
+/** Kopie des Materials mit warmem Lampenlicht über der eigenen Textur */
+function underLamp(src: THREE.MeshStandardMaterial): THREE.Material {
+  let m = lamps.get(src);
+  if (!m) {
+    const c = src.clone();
+    if (!src.emissiveMap) { c.emissiveMap = src.map; c.emissive.set(0xffd9a8); c.emissiveIntensity = 0.34; }
+    c.userData.shared = true;
+    lamps.set(src, m = c);
+  }
+  return m;
+}
+
+/** Messingschild mit dem Namen der Waffe, 1,4 m breit */
+function nameplate(text: string): THREE.Mesh {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 168;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#1d1510';
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#ffe2b0';
+  g.font = '600 90px "IBM Plex Sans", sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, c.width / 2, c.height / 2 + 4, 980);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.23), new THREE.MeshBasicMaterial({ map, color: 0xd8d8d8 }));
 }
 
 export function createCVP(project: Project, env: ExhibitEnv): Exhibit {
@@ -101,7 +133,7 @@ export function createCVP(project: Project, env: ExhibitEnv): Exhibit {
     bySet[set].push(blade, suit);
   }
   if (loaded) {
-    const body = mannequin(mats.blackMetal);
+    const body = mannequin(scanMaterial('oak', { color: 0xe8d6bb, roughness: 0.8, normal: 0.5 }));
     body.scale.setScalar(1.12);
     armour.add(body);
     const cup = withGlint('king_slime_trophy')!;
@@ -111,13 +143,18 @@ export function createCVP(project: Project, env: ExhibitEnv): Exhibit {
   }
 
   // Waffenwand: weitere Waffen aus derselben Mod auf Messinghaltern
-  const WALL: [GearId, number][] = [['schleimkern_schwert', -1], ['netherite_slime_core_sword', 0.95], ['celestial_slime_core_sword', 2.9], ['true_living_axe', 4.85]];
-  for (const [id, x] of WALL) {
+  const WALL: [GearId, number, string][] = [['schleimkern_schwert', -1, 'Schleimkern-Schwert'], ['netherite_slime_core_sword', 0.95, 'Netherite-Schleimkern'], ['celestial_slime_core_sword', 2.9, 'Celestial-Schleimkern'], ['true_living_axe', 4.85, 'True Living Axe']];
+  for (const [id, x, name] of WALL) {
     const g = gear(id);
     if (!g) break;
     g.position.set(x, 3.75, -10.78);
     g.scale.setScalar(1.25);
+    // Die Bildleuchte darüber steckt im vorberechneten Raumlicht; die Waffe selbst bekommt ihren Schein als eigenen Glanz
+    for (const m of g.children as THREE.Mesh[]) m.material = underLamp(m.material as THREE.MeshStandardMaterial);
     root.add(g);
+    const sign = nameplate(name);
+    sign.position.set(x, 3.06, -10.95);
+    root.add(sign);
     for (const y of [4.0, 4.95]) {
       const peg = mesh(new THREE.BoxGeometry(0.34, 0.05, 0.14), mats.brass);
       peg.position.set(x, y, -10.93);

@@ -159,6 +159,6 @@ export class Raum {
   lampe(pos, ton, staerke, r = 0.12) { this.lichter.push({ art: 'lampe', pos: this.welt(...pos), ton: lin(ton), staerke, r }); return this; }
   /** Rechteckige Leuchtfläche: Mitte, halbe Kanten u und v, Richtung n */
   flaeche(pos, u, w, n, ton, staerke) { this.lichter.push({ art: 'flaeche', pos: this.welt(...pos), u, v: w, n, ton: lin(ton), staerke }); return this; }
-  pflanze(art, x, z, hoehe, topf, ton, y = 0) { this.pflanzen.push({ art, x, z, y, hoehe, topf, ton }); return this; }
+  pflanze(art, x, z, hoehe, topf, ton, y = 0, kante) { this.pflanzen.push({ art, x, z, y, hoehe, topf, ton, kante }); return this; }
 }
 function lin(ton) { const c = new THREE.Color(ton); return [c.r, c.g, c.b]; }

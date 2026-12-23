@@ -5,6 +5,7 @@ import { canvasScreen, light, mesh, box } from './kit';
 import { el, group, list, note, segmented, slider } from '../ui/controls';
 import { drawPhone, H, NAV_Y, phoneKey, sampleExams, TABS, W, type Exam, type Scheme, type Tab } from './phone';
 import { createClock } from './clock';
+import { createSteam } from '../world/life';
 import { readJSON, STORAGE_FAILED, write } from '../core/storage';
 
 const KEY = 'nexus.countdown.exams';
@@ -59,6 +60,11 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
   // Links die Standuhr mit offenem Räderwerk: zeigt die Uhrzeit dieses Geräts
   const clock = createClock(mats);
   if (clock) { clock.root.position.set(-3.5, 0, -8.3); clock.root.rotation.y = 0.3; root.add(clock.root); }
+
+  // Dampf über der Teetasse auf dem Beistelltisch (modelle/raeume/feinschliff.mjs)
+  const steam = createSteam(0.42);
+  steam.mesh.position.set(3.34, 0.626, -5.07);
+  root.add(steam.mesh);
 
   // Kalenderrelief an der Rückwand, rechts neben Raumnummer und Handy: 7 × 6 Tafeln mit Tageszahl.
   // Auch die sechste Woche endet über der Holzverkleidung (Oberkante 1,55 m)
@@ -160,6 +166,7 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
     light: light([-1, 6.9, -3], [0, 2, -5.6], 0xfff1e0, 110, 0.5),
     update(dt, t) {
       clock?.update(t);
+      if (!env.reducedMotion()) steam.update(t);
       acc += dt;
       if (acc >= 0.25) { acc = 0; draw(); }
     },

@@ -113,12 +113,48 @@ export const ARTEN = {
         for (const s of [1, -1]) { const v = q.clone().multiplyScalar(s).addScaledVector(d, 0.42).normalize(); ab(blatt((u) => o.clone().addScaledVector(v, u * l).add(V(0, -u * u * l * 0.25, 0)), () => d, (u) => L * 0.017 * (1 - u * u * 0.85), { n: 2, falte: 0.1, ton: g })); } }
     }
   },
-  efeu(ab, h, z) {
+  /** Kentiapalme: lange überhängende Wedel mit schmalen Fiedern */
+  palme(ab, h, z) {
+    for (let i = 0; i < 11; i++) {
+      const w = i * 2.4 + z() * 0.4, r = V(Math.cos(w), 0, Math.sin(w)), q = V(-Math.sin(w), 0, Math.cos(w)), H = h * (0.62 + 0.38 * z()), weit = h * (0.3 + 0.16 * z()), c = bezier(r.clone().multiplyScalar(0.03), r.clone().multiplyScalar(weit * 0.22).setY(H * 1.12), r.clone().multiplyScalar(weit * 1.25).setY(H * 0.8));
+      ab(stiel(c, 0.011, 0.002, '#6f8a45', 12, 5));
+      const g = gruen('#23502a', '#548c3f', '#8fb060', z()), n = 22;
+      for (let j = 0; j < n; j++) { const t = 0.4 + 0.59 * j / (n - 1), o = c(t), d = c(Math.min(1, t + 0.02)).sub(c(t - 0.02)).normalize(), l = h * 0.2 * Math.sin((0.22 + 0.74 * (j / (n - 1))) * Math.PI) ** 0.7 + 0.03;
+        for (const s of [1, -1]) { const v = q.clone().multiplyScalar(s).addScaledVector(d, 0.75).normalize(); ab(blatt((u) => o.clone().addScaledVector(v, u * l).add(V(0, u * l * 0.12 - u * u * l * 0.5, 0)), () => d, (u) => l * 0.055 * Math.sin((u * 0.93 + 0.06) * Math.PI) ** 0.6 + 0.0004, { n: 5, falte: 0.35, ton: g })); } }
+    }
+  },
+  /** Ufopflanze: runde Blätter auf dünnen Stielen */
+  pilea(ab, h, z) {
+    for (let i = 0; i < 26; i++) {
+      const w = i * 2.4, k = (i + 0.5) / 26, r = V(Math.cos(w), 0, Math.sin(w)), q = V(-Math.sin(w), 0, Math.cos(w)), weit = h * (0.62 - 0.42 * k), H = h * (0.3 + 0.66 * k), p = r.clone().multiplyScalar(weit).setY(H), R = h * (0.12 + 0.05 * z());
+      ab(stiel(bezier(V(0, h * 0.1 + 0.3 * k * h, 0), r.clone().multiplyScalar(weit * 0.5).setY(H * 0.95), p), 0.0035, 0.002, '#8d9a58', 5, 4));
+      const d = r.clone().multiplyScalar(0.86).add(V(0, -0.5, 0)).normalize(), a = p.clone().addScaledVector(d, -R * 0.6);
+      ab(blatt((u) => a.clone().addScaledVector(d, u * 2 * R).add(V(0, -0.1 * R * (2 * u - 1) ** 2, 0)), () => q, (u) => R * Math.sqrt(Math.max(0.0004, 1 - (2 * u - 1) ** 2)), { n: 14, spalten: 2, falte: -0.06, ton: gruen('#2f6b35', '#5fa04a', '#a9cf80', z()) }));
+    }
+    ab(stiel((t) => V(0, t * h * 0.42, 0), 0.009, 0.006, '#7a5f42', 3, 6));
+  },
+  /** Säulenkaktus mit Rippen, zwei Armen und hellen Dornen */
+  kaktus(ab, h, z) {
+    const saeule = (kurve, R, hoch) => {
+      const n = 22, k = 40, P = [], C = [], I = [], hell = farbe('#6f9a5c'), dunkel = farbe('#2f5a3a'), c = new THREE.Color(), a = V(0, 0, 0), b = V(0, 0, 0);
+      for (let i = 0; i <= n; i++) { const t = i / n, p = kurve(t), d = kurve(Math.min(1, t + 0.02)).sub(kurve(Math.max(0, t - 0.02))).normalize(); a.set(1, 0, 0).addScaledVector(d, -d.x).normalize(); b.copy(d).cross(a); const kuppe = t > 0.86 ? Math.sqrt(Math.max(0, 1 - ((t - 0.86) / 0.14) ** 2)) : 1;
+        for (let j = 0; j < k; j++) { const w = j / k * Math.PI * 2, rippe = 0.5 + 0.5 * Math.cos(w * 10), v = p.clone().addScaledVector(a, Math.cos(w) * R * kuppe * (0.8 + 0.2 * rippe)).addScaledVector(b, Math.sin(w) * R * kuppe * (0.8 + 0.2 * rippe)); P.push(v.x, v.y, v.z); c.copy(dunkel).lerp(hell, rippe); C.push(c.r, c.g, c.b); } }
+      for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) { const p = i * k + j, q = i * k + (j + 1) % k; I.push(p, p + k, q, q, p + k, q + k); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); ab(g);
+      for (let i = 1; i < hoch; i++) for (let j = 0; j < 10; j++) { const t = i / hoch * 0.9, w = j / 10 * Math.PI * 2, o = kurve(t), r = V(Math.cos(w), 0, Math.sin(w)); for (const s of [-0.5, 0.5]) { const e = r.clone().add(V(-r.z * s, 0.3, r.x * s)).normalize(); ab(stiel((u) => o.clone().addScaledVector(r, R * 0.98).addScaledVector(e, u * R * 0.3), 0.0012, 0.0004, '#e6dcb4', 1, 3)); } }
+    };
+    const R = h * 0.085; saeule((t) => V(0, t * h, 0), R, 13);
+    for (const [s, y, l] of [[1, 0.42, 0.36], [-1, 0.56, 0.26]]) { const w = z() * 0.6, d = V(Math.cos(w) * s, 0, Math.sin(w) * s), o = V(0, h * y, 0); saeule((t) => t < 0.4 ? bezier(o, o.clone().addScaledVector(d, h * 0.2), o.clone().addScaledVector(d, h * 0.2).add(V(0, h * 0.12, 0)))(t / 0.4) : o.clone().addScaledVector(d, h * 0.2).add(V(0, h * (0.12 + (t - 0.4) / 0.6 * l), 0)), R * 0.68, 7); }
+  },
+  /** Rankt über die Kante des Regals, auf dem er steht: `vorn` = Abstand bis zur Kante in Richtung +z, `tief` = Oberkante unter der Pflanze */
+  efeu(ab, h, z, { kante: [, vorn] = [0, 0.05], tief = 0 }) {
     for (let i = 0; i < 9; i++) {
-      const w = (i - 4) / 4 * 1.35 + Math.PI / 2, weit = 0.14 + z() * 0.08, L = h * (0.45 + 0.55 * z()), c = bezier(V(0, 0.02, 0), V(Math.cos(w) * weit, 0.1, Math.sin(w) * weit * 1.3), V(Math.cos(w) * weit * 1.5, -L, Math.sin(w) * weit * 0.95));
+      const s = (i - 4) / 4 * (0.16 + 0.05 * z()), L = h * (0.45 + 0.55 * z()), ab1 = vorn + 0.045 + z() * 0.05, bogen = 0.18 + vorn * 0.5;
+      // Erst über das Brett bis vor die Kante, dann frei nach unten
+      const auf = bezier(V(0, 0.02, 0), V(s * 0.4, 0.1, vorn * 0.7), V(s, 0.045 - tief, ab1)), c = (t) => t < bogen ? auf(t / bogen) : V(s * (1 + 0.35 * (t - bogen)), 0.045 - tief - L * ((t - bogen) / (1 - bogen)) ** 1.25, ab1 + 0.012 * Math.sin(t * 9 + i));
       ab(stiel(c, 0.0028, 0.0014, '#6a6a3c', 10, 3));
       const n = Math.round(L * 26) + 5;
-      for (let j = 0; j < n; j++) { const t = (j + 0.5) / n, a = w + (j % 2 ? 0.9 : -0.9) + (z() - 0.5), o = c(t), r = V(Math.cos(a), -0.35 - z() * 0.5, Math.sin(a)).normalize(), q = V(-Math.sin(a), 0, Math.cos(a)), g = 0.035 + z() * 0.022, zacke = [0.05, 0.95, 0.5, 0.62, 0.22, 0.01];
+      for (let j = 0; j < n; j++) { const t = (j + 0.5) / n, a = Math.PI / 2 + (j % 2 ? 0.85 : -0.85) + (z() - 0.5) * 0.9, o = c(t), r = V(Math.cos(a), -0.35 - z() * 0.5, Math.sin(a)).normalize(), q = V(-Math.sin(a), 0, Math.cos(a)), g = 0.035 + z() * 0.022, zacke = [0.05, 0.95, 0.5, 0.62, 0.22, 0.01];
         ab(blatt((u) => o.clone().addScaledVector(r, 0.012 + u * g * 1.25), () => q, (u) => g * zacke[Math.round(u * 5)], { n: 5, falte: 0.2, ton: gruen('#2b4e2b', '#6d9450', '#b9c98f', z()) })); }
     }
   }
@@ -141,7 +177,7 @@ function vorWand(g, wand) {
 /** Pflanze samt Topf in den Raum stellen; p.wand = Abstand zur Wand dahinter, falls sie eng steht */
 export function pflanzen(r, p, samen) {
   const z = zufall(samen * 7919 + 13), t = p.topf ? TOEPFE[p.topf] : null, y = t?.erde ?? 0;
-  r.bei(p.x, p.y, p.z, p.topf ? z() * 6.28 : 0, () => {
+  r.bei(p.x, p.y, p.z, p.kante ? p.kante[0] : p.topf ? z() * 6.28 : 0, () => {
     if (t) {
       const holz = p.topf === 'fass';
       r.teil(holz ? 'holz' : 'matt', holz ? '#a8784e' : p.ton, drehteil(t.p, p.topf === 'klein' ? 14 : 28));
@@ -151,6 +187,6 @@ export function pflanzen(r, p, samen) {
       // Untersetzer und einige Kiesel auf der Erde
       if (p.topf === 'rund' || p.topf === 'kegel') { for (let i = 0; i < 9; i++) { const a = z() * 6.28, R = t.r * 0.7 * Math.sqrt(z()); r.teil('matt', ['#8d857a', '#6f675d', '#a59c8e'][i % 3], quader(0.026, 0.014, 0.02, 0.005), Math.cos(a) * R, t.erde + 0.006, Math.sin(a) * R, [0, a, 0]); } }
     }
-    ARTEN[p.art]((g) => r.teil('blatt', '#ffffff', p.wand ? vorWand(g, p.wand) : g, 0, y, 0), Math.max(0.12, p.hoehe - (p.topf ? y : 0)), z);
+    ARTEN[p.art]((g) => r.teil('blatt', '#ffffff', p.wand ? vorWand(g, p.wand) : g, 0, y, 0), Math.max(0.12, p.hoehe - (p.topf ? y : 0)), z, { ...p, tief: y });
   });
 }
