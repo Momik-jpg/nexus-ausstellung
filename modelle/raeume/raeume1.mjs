@@ -153,7 +153,7 @@ export function agentdock() {
   r.bei(0, 0, HINTEN, 0, () => {
     for (let i = -8; i <= 8; i++) for (let j = 0; j < 7; j++) {
       const x = i * R * 1.5, y = 3.25 + j * R * 1.732 + (i & 1 ? R * 0.866 : 0);
-      if (Math.abs(x) > 5.5 || y > 6.9 || (x < -0.8 && x > -5.4 && y > 3.9 && y < 5.9) || z() < 0.16) continue;
+      if (Math.abs(x) > 5.5 || y > 6.9 || (x < -0.3 && x > -5.4 && y > 3.9 && y < 5.9) || (x > 0.3 && x < 5.2 && y > 3.6 && y < 6.2) || z() < 0.16) continue;
       const d = [0.03, 0.05, 0.075][Math.floor(z() * 3)];
       r.teil('stoff', toene[Math.floor(z() * 5)], platte(hex, d, 0.012), x, y, d / 2);
     }
@@ -283,7 +283,7 @@ export function server() {
   // Rechts vorn: Werkzeugwagen und Leiter
   r.bei(5.3, 0.04, -5.75, -Math.PI / 2, () => { r.teil('glanz', '#2f5d8c', quader(0.7, 0.72, 0.42, 0.012), 0, 0.5, 0); for (let i = 0; i < 4; i++) { r.teil('glanz', '#386da3', quader(0.64, 0.15, 0.02), 0, 0.25 + i * 0.165, 0.215); r.teil('metall', STAHL, quader(0.4, 0.014, 0.02), 0, 0.3 + i * 0.165, 0.235); } for (const x of [-1, 1]) for (const q of [-1, 1]) r.teil('matt', SCHWARZ, zylinder(0.05, 0.03, 12), x * 0.28, 0.07, q * 0.15, [0, 0, Math.PI / 2]); r.teil('matt', SCHWARZ, quader(0.62, 0.012, 0.36), 0, 0.87, 0); r.teil('metall', '#c3c7ca', quader(0.24, 0.02, 0.04), -0.1, 0.89, 0.04, [0, 0.4, 0]); });
   r.bei(SEITE - 0.18, 0.04, -9.6, -Math.PI / 2, () => { for (const s of [-1, 1]) r.teil('metall', '#b3b9be', quader(0.06, 3.0, 0.03), s * 0.21, 1.48, 0.12, [-0.09, 0, 0]); for (let i = 0; i < 9; i++) r.teil('metall', '#b3b9be', quader(0.4, 0.025, 0.05), 0, 0.25 + i * 0.3, 0.12 + (1.23 - i * 0.3) * 0.09, [0, 0, 0]); });
-  for (const x of [-1.5, 1.5]) M.balkenleuchte(r, x, 5.6, -5.4, 6.2, Math.PI / 2, '#eaf4ff', 9, '#c3c9ce');
+  for (const x of [-1.5, 1.5]) M.balkenleuchte(r, x, 6.75, -5.4, 6.2, Math.PI / 2, '#eaf4ff', 11, '#c3c9ce');
   M.schiene(r, -8.2, -5.2, 5.2, [-4, -1.4, 1.4, 4].map((x) => ({ x, ziel: [x, 2.2, -11], ton: '#e6f1ff', staerke: 44, winkel: 0.42 })));
   for (const s of [-1, 1]) for (const q of [-3.4, -7.4]) M.strahlerkopf(r, [s * 3.4, 6.9, q], [s * 6, 2.4, q - 0.4], '#e6f1ff', 42, 0.48);
   r.pflanze('sansevieria', -5.4, -2.2, 0.9, 'kegel', '#d5d9dc').pflanze('palme', 5.0, -2.3, 1.7, 'rund', '#d5d9dc');

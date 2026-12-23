@@ -58,6 +58,7 @@ const ROOM_D = 11, ROOM_HALF = 6;
  * Geprüft wird gegen die Hüllquader aller Bauteile des Exponats (Raumkoordinaten).
  */
 function steleSpot(ex: Exhibit, inside: Interior | null): { x: number; z: number } {
+  if (ex.stele) return { x: ex.stele[0], z: ex.stele[1] };
   const clear = freeSpots(ex);
   const free = (x: number, z: number, r: number) => clear(x, z, r) && (!inside || inside.free(x, z, r * 0.7));
   const dir = new THREE.Vector2(ex.focus.x - ex.view.x, ex.focus.z - ex.view.z);

@@ -44,6 +44,12 @@ Schreibzugriff auf einen einzigen Ordner (`BOB_TMP`).
 `public/models/umr/gegenstaende.json` samt Texturen. `src/world/gear.ts` lädt sie. Lizenz und Herkunft:
 `public/models/umr/HERKUNFT.txt`. Texturen von Mojang sind nicht enthalten.
 
+## Fahrzeuge aus Create Vanilla Plus
+
+`node modelle/cvp.mjs` schreibt `public/models/cvp/fahrzeuge.json`. Die Masse sind aus den Java-Renderern der Mod «CVP
+Integration» übertragen und stehen im Skript. `src/world/vehicles.ts` baut daraus Traktoren, Anhänger und Anbaugeräte.
+Lizenz und Herkunft: `public/models/cvp/HERKUNFT.txt`.
+
 ## Räume, Pflanzen und Licht (`raeume/`)
 
 Einrichtung der elf Räume und des Gangs, geschrieben als Code (three.js in Node), dazu ein eigener Lichtrechner.

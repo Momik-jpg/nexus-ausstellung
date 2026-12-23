@@ -68,13 +68,13 @@ const EMPTY_CASE: CaseStudy = { task: null, role: null, team: null, decision: nu
 const EXPLORE: Record<string, string> = {
   umr: 'Eine von acht Kreaturen wählen, das Modell Bild für Bild durchgehen, im Knochenbaum einen Knochen wählen und seine Werte ablesen, das Modell in seine Teile auseinanderziehen und zwei Posen übereinanderlegen. Eine Erklärung in sechs Schritten führt durch Würfel, Knochen, Drehpunkt, Transformationskette, Schlüsselbilder und Vergleich.',
   ferrum: 'Anzahl der Entities wählen und messen: Der Benchmark vergleicht zwei Speicherlayouts auf deinem Gerät.',
-  agentdock: 'Aufgaben einreihen und die Verteilung umschalten; der Scheduler ordnet sie den simulierten Agenten zu.',
+  agentdock: 'Den Agenten Fragen stellen, die Freigabe erteilen oder widerrufen und die Verteilung umschalten.',
   orbit: 'Orbit Defender spielen: in vier Richtungen fliegen, Asteroiden abschiessen, keinen durchlassen und in die Bestenliste kommen.',
-  server: 'Dienste ein- und ausschalten; der Planer verteilt sie auf die Serverschränke.',
+  server: 'Änderungen am ARK-Server einspielen, eine alte Datei hochladen und Dienste verteilen.',
   countdown: 'Eine Prüfung mit Datum und Zeit eintragen; das Handy zeigt sie wie die App, hell oder dunkel.',
   classroom: 'Das Internet je Schulzimmer ein- und ausschalten oder die Uhr vorstellen: Dann schaltet der Zeitplan, und das Audit-Log schreibt mit.',
   ml: 'In drei Schritten sehen, wie das Modell schätzt. In der Fachansicht einen Entscheidungsbaum wachsen lassen oder die lineare Regression wählen und den Fehler bei unbekannten Ländern ablesen.',
-  cvp: 'Waffe, Rüstung oder Trophäe drehen, zwischen zwei Ausrüstungen wechseln und den Schimmer einschalten.',
+  cvp: 'Fahrzeuge auf die Drehbühne holen, Geräte anhängen, lenken und umfärben. Dazu Waffen und Rüstungen wechseln.',
   befund: 'Text bearbeiten, Version sichern, mit einer Version vergleichen, wiederherstellen, exportieren und importieren.',
   umbra: 'Die Lampe mit dem Zeiger führen und Helligkeit und Weichheit der Schatten verstellen.'
 };
@@ -106,13 +106,13 @@ const POINTS: Record<string, { key: string; label: string }[]> = {
 const DEMO_TECH: Record<string, string[]> = {
   umr: ['Three.js', 'Eigener Bedrock/GeckoLib-Loader'],
   ferrum: ['Web Worker', 'Typed Arrays', 'GLSL'],
-  agentdock: ['Scheduler in TypeScript', 'GLSL'],
+  agentdock: ['Scheduler in TypeScript', 'Canvas 2D', 'GLSL'],
   orbit: ['Canvas 2D', 'Three.js'],
-  server: ['First-Fit-Planer', 'InstancedMesh'],
+  server: ['INI-Prüfung in TypeScript', 'First-Fit-Planer', 'Canvas 2D'],
   countdown: ['Canvas 2D', 'localStorage'],
   classroom: ['Canvas 2D', 'InstancedMesh'],
   ml: ['Regressionsbaum in TypeScript', 'InstancedMesh'],
-  cvp: ['Eigener Lader für Minecraft-Modelle', 'GLSL'],
+  cvp: ['Fahrzeugmodelle aus dem Java-Code der Mod', 'Three.js'],
   befund: ['Web Crypto (SHA-256)', 'IndexedDB'],
   umbra: ['Shadow Mapping in Echtzeit']
 };
@@ -151,11 +151,11 @@ const RAW: ProjectInput[] = [
   },
   {
     id: 'agentdock', index: '03', name: 'AgentDock', room: 'Intelligence Network',
-    category: 'AI Infrastructure', status: 'concept',
-    stack: ['Coding-Agenten', 'GitHub'],
-    summary: 'Plattformkonzept, über das mehrere Coding-Agenten zusammenarbeiten: Projektverwaltung, Aufgabenverteilung und GitHub-Integration.',
+    category: 'AI Infrastructure', status: 'dev',
+    stack: ['Electron', 'JavaScript', 'Matrix', 'Codex'],
+    summary: 'Windows-App für Chats, in denen auch Coding-Agenten antworten: verschlüsselt über Matrix und nur mit befristeter Freigabe.',
     repo: null,
-    demoNote: 'Der Scheduler läuft echt im Browser, die Agenten und Aufgaben sind simuliert.'
+    demoNote: 'Der Bildschirm ist der App nachgebaut. Freigabe und Verteilung laufen im Browser, Agenten und Chats sind erfunden.'
   },
   {
     id: 'orbit', index: '04', name: 'Orbit Defender', room: 'Arcade Chamber',
@@ -168,10 +168,10 @@ const RAW: ProjectInput[] = [
   {
     id: 'server', index: '05', name: 'ASA & AI Home Server', room: 'Infrastructure Room',
     category: 'Infrastructure & DevOps', status: 'concept',
-    stack: ['Docker', 'Linux', 'Lokale KI'],
-    summary: 'Geplanter eigener Server für Gameserver, Container, Datenbanken, Netzwerkdienste und lokale KI-Modelle.',
+    stack: ['ARK: Survival Ascended', 'Python', 'Docker', 'Linux'],
+    summary: 'Gemieteter ARK-Server mit eigenen Werkzeugen für sichere Änderungen. Geplant ist ein eigener Server, auch für lokale KI-Modelle.',
     repo: null,
-    demoNote: 'Die Planung der Dienste läuft im Browser. Es gibt keine Verbindung zu echter Hardware.'
+    demoNote: 'Die Einstellungen stammen gekürzt vom ARK-Server, die Serverschränke sind geplant. Es gibt keine Verbindung zu echter Hardware.'
   },
   {
     id: 'countdown', index: '06', name: 'Prüfungs-Countdown', room: 'Time Monolith',
@@ -199,11 +199,11 @@ const RAW: ProjectInput[] = [
   },
   {
     id: 'cvp', index: '09', name: 'Create Vanilla Plus', room: 'Armory',
-    category: 'Game Development', status: 'open',
-    stack: ['Minecraft', 'Modding'],
-    summary: 'Minecraft-Modding-Projekt mit neuen Waffen, Rüstungen, Bossbelohnungen und Mod-Integrationen.',
+    category: 'Game Development', status: 'dev',
+    stack: ['Minecraft 1.21.1', 'NeoForge', 'Java', 'Create'],
+    summary: 'Minecraft-Modpack rund um Create mit eigener Mod: fahrbare Traktoren mit Anbaugeräten und Anhängern.',
     repo: null,
-    demoNote: 'Waffen, Rüstungen und Trophäe sind Originalmodelle aus der Mod UMR. Dateien von Create Vanilla Plus sind hier nicht hinterlegt.'
+    demoNote: 'Die Fahrzeuge stammen verkleinert aus der eigenen Mod. Waffen, Rüstungen und Trophäe sind Originalmodelle aus der Mod UMR.'
   },
   {
     id: 'befund', index: '10', name: 'Befund', room: 'Version Vault',
@@ -230,13 +230,13 @@ const RAW: ProjectInput[] = [
  */
 const ROOM_ALT: Record<string, string> = {
   ferrum: 'Raum Performance Core: grosser Prozessorkühler mit Kupferrohren auf einer grünen Platine, daneben die Infotafel',
-  agentdock: 'Raum Intelligence Network: fünf weisse Roboter im Halbkreis um eine Säule mit Glaskugel auf blauem Teppich',
+  agentdock: 'Raum Intelligence Network: fünf weisse Roboter um eine Säule mit Glaskugel, dahinter ein Bildschirm mit der App AgentDock',
   orbit: 'Raum Arcade Chamber: grosse Leinwand mit einer laufenden Runde Orbit Defender, davor ein Pult mit Steuerknüppel und zwei Spielautomaten in blauem Licht',
-  server: 'Raum Infrastructure Room: drei bestückte Serverschränke unter einer Kabeltrasse, rechts ein Arbeitsplatz mit Bildschirm',
+  server: 'Raum Infrastructure Room: drei bestückte Serverschränke, darüber ein Bildschirm mit der Konfiguration des ARK-Servers',
   countdown: 'Raum Time Monolith: übergrosses Handy mit der App Prüfungen, links eine Standuhr mit offenen Zahnrädern, rechts ein Wandkalender',
   classroom: 'Raum Control Room: drei Schulzimmer mit Pulten und Laptops, das linke rot und ohne Internet, an der Wand das Dashboard Classroom Control',
   ml: 'Raum Learning Table: Tisch mit einer Kugel je Land, angeschrieben von Afghanistan bis Österreich, an der Wand die Frage «Wie viel CO₂ stösst ein Land aus?»',
-  cvp: 'Raum Armory: weiss-goldene Rüstung mit Flügeln zwischen einem blauen Schwert und einem goldenen Pokal mit Schleim, an der Wand vier weitere Waffen im Pixelstil',
+  cvp: 'Raum Armory: Traktor auf einer runden Drehbühne, rechts eine weiss-goldene Rüstung und ein Pokal, an der Wand vier Waffen',
   befund: 'Raum Version Vault: runde Tresortür mit Handrad neben Eichenschubladen, davor ein Gestell mit Glasplatten und dem Bildschirm Versionsarchiv',
   umbra: 'Raum Shadow Theatre: drei schwarze Figuren (Baum, Tänzerin, gotischer Bogen) werfen Schatten auf eine helle Wand'
 };

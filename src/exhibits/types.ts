@@ -53,6 +53,8 @@ export interface Exhibit {
   readonly focus: THREE.Vector3;
   /** Kameraposition beim Betreten (lokal) */
   readonly view: THREE.Vector3;
+  /** Fester Standort der Infotafel (x, z), wenn die automatische Suche eine schlechte Stelle fände */
+  readonly stele?: readonly [number, number];
   /** Hauptlicht des Raums (lokal), wird aus einem Lichtpool bedient */
   readonly light: BayLight;
   /** Dunkler Raum: kein Oberlicht */
