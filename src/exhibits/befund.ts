@@ -45,9 +45,11 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   const plates: { mesh: THREE.Group; out: number }[] = [];
   const edgeOn = emissive(0xbfe6ff, 2.6);
   const edgeOff = new THREE.MeshStandardMaterial({ color: 0x3a4650, metalness: 0.6, roughness: 0.35, emissive: 0x16222c });
+  // Rauchglas statt Milchglas: Milchglas zeichnete den hellen Boden als weissen, verschwommenen Fleck nach
+  const smoke = new THREE.MeshStandardMaterial({ color: 0x35505c, roughness: 0.22, metalness: 0, transparent: true, opacity: 0.62, depthWrite: false });
   for (let i = 0; i < MAX; i++) {
     const g = new THREE.Group();
-    const glass = mesh(box(1.8, 0.03, 1.3), mats.frostedGlass, false);
+    const glass = mesh(box(1.8, 0.03, 1.3), smoke, false);
     const edge = new THREE.Mesh(box(1.8, 0.035, 0.02), edgeOff);
     edge.position.z = 0.66;
     edge.name = 'edge';

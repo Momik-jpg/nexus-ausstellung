@@ -13,11 +13,14 @@
 - **Raum 07:** Wandbildschirm mit Übersicht, Zimmeransicht und Audit-Log, Knöpfe auf dem Bildschirm bedienbar.
 - **Raum 08:** Erklärung in drei Schritten mit beschrifteten Ländern, die bisherige Ansicht heisst jetzt Fachansicht.
 - **Raum 10:** Versionsarchiv im Aussehen von Befund mit drei Beispielversionen, die nie gespeichert werden.
+- **Projektübersicht:** Raumbilder von heute, Texte an die neuen Räume angepasst. Die Vergleichsbilder `bild-linux` sind
+  erneuert, die für Windows (`bild-win32`) nicht.
 - **Laden:** Die Ausstellungsstücke liegen in einer eigenen Datei, die 3D-Engine schrumpft von 261 auf 215 KB (gzip).
 
 ## 23. Dezember 2026 · (30) Licht und Lesbarkeit
 
-- **Stand:** Branch `claude/project-thread-byow68`, **noch nicht deployt**. Erste von vier Etappen des Ausbauplans.
+- **Stand:** main `9575701` (PR 16), live seit 23.12.2026, 14:07 Uhr (`nexus-a3pdxqaok-momik`). Rückweg: `nexus-4v6u70t2n-momik`.
+  Erste von vier Etappen des Ausbauplans.
 - **Licht mit Richtung:** Der Lichtrechner speichert neben der Helligkeit, aus welcher Seite das Licht kommt. Putz, Ziegel und
   Holz bekommen dadurch wieder Relief. Alle elf Räume und die Halle sind neu gerechnet.
 - **Rundumbild je Raum** (`src/world/reflections.ts`): Figuren, Metall und Glas spiegeln ihren eigenen Raum statt eines

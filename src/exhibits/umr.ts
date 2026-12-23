@@ -31,21 +31,13 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   const root = new THREE.Group();
   const center = new THREE.Vector3(0, 0, -5.4);
 
-  // Labor-Architektur: Drehteller auf Betonsockel, mattierte Glasschirme dahinter
+  // Drehbarer Boden auf einem Sockel
   const base = plinth(mats, 4.2, 0.36, 4.2);
   base.position.copy(center);
   root.add(base);
   const turntable = new THREE.Group();
   turntable.position.set(center.x, 0.4, center.z);
   root.add(turntable);
-  // Eigenes, mattes Metall für den Drehteller: Das gebürstete Hallenmetall warf beim Drehen einen Glanz,
-  // der die Scheibe je nach Winkel fast weiss überstrahlte (gemessen: Helligkeit 80 bis 250 von 255).
-  // Die Scheibe liegt genau im Lichtkegel des Raumspots. Darum matt und dunkel (Anthrazit): Helle Flächen
-  // laufen dort ins Weiss, und das helle Modell hebt sich so besser ab.
-  const discMat = new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.55, metalness: 0.1, envMapIntensity: 0.5 });
-  const disc = mesh(new THREE.CylinderGeometry(1.75, 1.75, 0.06, 96), discMat);
-  disc.position.y = 0.03;
-  turntable.add(disc);
   // Boden aus Blöcken in echter Grösse (1 Block = 1 m) und eine graue Figur zum Vergleich
   const habitat = createHabitat();
   habitat.group.position.y = -0.035; // knapp über dem Sockel

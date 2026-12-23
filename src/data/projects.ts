@@ -66,14 +66,14 @@ const EMPTY_CASE: CaseStudy = { task: null, role: null, team: null, decision: nu
 
 /** Was sich im Raum bedienen lässt. Beschreibt die Bedienelemente der NEXUS-Demo, wie sie im Code stehen. */
 const EXPLORE: Record<string, string> = {
-  umr: 'Das Modell Bild für Bild durchgehen, im Knochenbaum einen Knochen wählen und seine Werte ablesen, das Modell in seine Teile auseinanderziehen und zwei Posen übereinanderlegen. Eine Erklärung in sechs Schritten führt durch Würfel, Knochen, Drehpunkt, Transformationskette, Schlüsselbilder und Vergleich.',
+  umr: 'Eine von acht Kreaturen wählen, das Modell Bild für Bild durchgehen, im Knochenbaum einen Knochen wählen und seine Werte ablesen, das Modell in seine Teile auseinanderziehen und zwei Posen übereinanderlegen. Eine Erklärung in sechs Schritten führt durch Würfel, Knochen, Drehpunkt, Transformationskette, Schlüsselbilder und Vergleich.',
   ferrum: 'Anzahl der Entities wählen und messen: Der Benchmark vergleicht zwei Speicherlayouts auf deinem Gerät.',
   agentdock: 'Aufgaben einreihen und die Verteilung umschalten; der Scheduler ordnet sie den simulierten Agenten zu.',
-  orbit: 'Orbit Defender spielen: in vier Richtungen fliegen, Asteroiden abschiessen, keinen durchlassen.',
+  orbit: 'Orbit Defender spielen: in vier Richtungen fliegen, Asteroiden abschiessen, keinen durchlassen und in die Bestenliste kommen.',
   server: 'Dienste ein- und ausschalten; der Planer verteilt sie auf die Serverschränke.',
   countdown: 'Eine Prüfung mit Datum und Zeit eintragen; das Handy zeigt sie wie die App, hell oder dunkel.',
   classroom: 'Das Internet je Schulzimmer ein- und ausschalten oder die Uhr vorstellen: Dann schaltet der Zeitplan, und das Audit-Log schreibt mit.',
-  ml: 'Einen Entscheidungsbaum wachsen lassen oder die lineare Regression wählen und den Fehler bei unbekannten Ländern ablesen.',
+  ml: 'In drei Schritten sehen, wie das Modell schätzt. In der Fachansicht einen Entscheidungsbaum wachsen lassen oder die lineare Regression wählen und den Fehler bei unbekannten Ländern ablesen.',
   cvp: 'Waffe, Rüstung oder Trophäe drehen, zwischen zwei Ausrüstungen wechseln und den Schimmer einschalten.',
   befund: 'Text bearbeiten, Version sichern, mit einer Version vergleichen, wiederherstellen, exportieren und importieren.',
   umbra: 'Die Lampe mit dem Zeiger führen und Helligkeit und Weichheit der Schatten verstellen.'
@@ -225,19 +225,19 @@ const RAW: ProjectInput[] = [
 ];
 
 /**
- * Aufnahmen der Räume aus der laufenden 3D-Ausstellung (Stufe Hoch, 22. Dezember 2026).
+ * Aufnahmen der Räume aus der laufenden 3D-Ausstellung (Stufe Ultra, 23. Dezember 2026).
  * Sie zeigen die NEXUS-Demo im Raum, nicht das Originalprojekt; so sind sie auch beschriftet.
  */
 const ROOM_ALT: Record<string, string> = {
   ferrum: 'Raum Performance Core: grosser Prozessorkühler mit Kupferrohren auf einer grünen Platine, daneben die Infotafel',
   agentdock: 'Raum Intelligence Network: fünf weisse Roboter im Halbkreis um eine Säule mit Glaskugel auf blauem Teppich',
-  orbit: 'Raum Arcade Chamber: grosse Leinwand mit dem Titel Orbit Defender, davor ein Pult mit Steuerknüppel und zwei Spielautomaten in blauem Licht',
+  orbit: 'Raum Arcade Chamber: grosse Leinwand mit einer laufenden Runde Orbit Defender, davor ein Pult mit Steuerknüppel und zwei Spielautomaten in blauem Licht',
   server: 'Raum Infrastructure Room: drei bestückte Serverschränke unter einer Kabeltrasse, rechts ein Arbeitsplatz mit Bildschirm',
   countdown: 'Raum Time Monolith: übergrosses Handy mit der App Prüfungen, links eine Standuhr mit offenen Zahnrädern, rechts ein Wandkalender',
   classroom: 'Raum Control Room: drei Schulzimmer mit Pulten und Laptops, das linke rot und ohne Internet, an der Wand das Dashboard Classroom Control',
-  ml: 'Raum Learning Table: Tisch mit einer Treppenlandschaft als CO₂-Schätzung, darüber weisse und orange Messpunkte, an der Wand der Entscheidungsbaum',
+  ml: 'Raum Learning Table: Tisch mit einer Kugel je Land, angeschrieben von Afghanistan bis Österreich, an der Wand die Frage «Wie viel CO₂ stösst ein Land aus?»',
   cvp: 'Raum Armory: weiss-goldene Rüstung mit Flügeln zwischen einem blauen Schwert und einem goldenen Pokal mit Schleim, an der Wand vier weitere Waffen im Pixelstil',
-  befund: 'Raum Version Vault: runde Tresortür mit Handrad neben Eichenschubladen, davor ein schwarzes Gestell',
+  befund: 'Raum Version Vault: runde Tresortür mit Handrad neben Eichenschubladen, davor ein Gestell mit Glasplatten und dem Bildschirm Versionsarchiv',
   umbra: 'Raum Shadow Theatre: drei schwarze Figuren (Baum, Tänzerin, gotischer Bogen) werfen Schatten auf eine helle Wand'
 };
 function roomMedia(id: string, room: string): Media[] {
@@ -245,7 +245,7 @@ function roomMedia(id: string, room: string): Media[] {
   return alt ? [{
     kind: 'render', src: `images/room_${id}.webp`, width: 1120, height: 630, alt,
     caption: `Raum «${room}» in der 3D-Ausstellung. Zu sehen ist die NEXUS-Demo, nicht das Originalprojekt.`,
-    origin: 'Aufnahme aus der NEXUS-3D-Ausstellung, Stufe Hoch', license: null
+    origin: 'Aufnahme aus der NEXUS-3D-Ausstellung, Stufe Ultra', license: null
   }] : [];
 }
 
