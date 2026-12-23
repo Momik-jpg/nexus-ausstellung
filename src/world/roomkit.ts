@@ -96,7 +96,10 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
       inside = buildInterior(d, mats);
       inside.setLevel(washLevel);
       g.add(inside.group);
-      engraving.material.color.set(inside.digit);
+      const ink = engraving.material;
+      ink.color.set(inside.digit);
+      // Helle Schrift leuchtet schwach mit: In dunklen Räumen (04) und auf Ziegeln (02) war sie sonst kaum zu lesen
+      if (ink.color.g > 0.4) { ink.emissive.copy(ink.color); ink.emissiveMap = ink.map; ink.emissiveIntensity = 0.3; ink.needsUpdate = true; }
       const [dx, dy, size] = inside.digitAt;
       engraving.position.set(engraving.position.x + dx, engraving.position.y + dy, -ROOM_D + 0.034);
       engraving.scale.setScalar(size);

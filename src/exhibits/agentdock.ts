@@ -233,7 +233,7 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
     hover: spots.hover,
     pointer: spots.pointer,
     focus: new THREE.Vector3(0.7, 2.5, -6.8),
-    view: new THREE.Vector3(1.9, 2.3, 0.2),
+    view: new THREE.Vector3(1.9, 2.3, 1.2),
     light: light([0, 6.9, -3], [0, 0.5, -5.5], 0xe6e2ff, 180, 0.62),
     update(dt, t) {
       pulseTime = t;

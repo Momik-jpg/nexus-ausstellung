@@ -14,7 +14,7 @@ import { fitLinear, fitTree, leaves, mae, predictTree, type Node, type Row } fro
 const TW = 4.4, TD = 2.6, TABLE_Y = 0.86, NX = 44, NZ = 26;
 const CENTER = new THREE.Vector3(0, 0, -5.4);
 /** Blickpunkt am Eingang des Raums; danach richten sich die Höhen der Schildchen */
-const EYE = new THREE.Vector3(-1.5, 3.5, 0.3);
+const EYE = new THREE.Vector3(-1.5, 3.4, 1.3);
 /** Meter je Megatonne */
 const SCALE = 0.0026;
 // Achsen logarithmisch: Einwohner in Tausend, BIP pro Kopf
@@ -323,8 +323,9 @@ export function createML(project: Project, env: ExhibitEnv): Exhibit {
     root,
     accent: '#ffcf9a',
     tap: 'Klick auf einen Punkt nennt Land und Jahr',
-    focus: new THREE.Vector3(0.2, 2.3, -6.4),
+    focus: new THREE.Vector3(-0.75, 2.3, -6.4),
     view: EYE.clone(),
+    stele: [-3.35, -4.1],
     light: light([-1.6, 6.9, -3.4], [0, 0.9, -5.6], 0xfff1e2, 62, 0.6),
     update(dt) {
       if (growing > 0) {
