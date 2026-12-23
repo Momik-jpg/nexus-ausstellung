@@ -9,7 +9,7 @@
   Bildpunkt; die Software-Darstellung der Tests rechnet mit negativer Basis weiter und zeigte den Fehler darum nie.
 - **Behoben:** alle `pow` in eigenen Shadern nach unten begrenzt (Dampf, Ferrum, Glas, Lichtschächte, Kreaturen).
 - **Netz darunter:** Ungültige Bildpunkte werden nach dem Szenendurchgang durch ihre Nachbarn ersetzt (`BROKEN_GLSL`), auch vor
-  dem Leuchten und in der zeitlichen Glättung.
+  dem Leuchten und in der zeitlichen Glättung. Kein Bildpunkt darf heller als 16 sein (hellste Lampe: 6).
 - **Test:** `tests/shader.test.mts` lässt keine unbegrenzte Basis mehr zu.
 
 ## 23. Dezember 2026 · (33) Feinschliff

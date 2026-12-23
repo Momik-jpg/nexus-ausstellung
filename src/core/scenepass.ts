@@ -47,6 +47,8 @@ export class ScenePass extends Pass {
             }
             gl_FragColor = vec4(sum.rgb / max(sum.a, 1.0), 1.0);
           }
+          // Heller als jede Lampe der Ausstellung (höchstens 6) ist nur ein Rechenfehler: Er darf nicht über das halbe Bild leuchten
+          gl_FragColor.rgb = min(gl_FragColor.rgb, 16.0);
         }`,
       depthTest: false, depthWrite: false, toneMapped: false
     });
