@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Rechnet das Licht der Halle vor: public/raeume/halle.webp (Boden, Decke, Wände), halle.pack (Ausbau) und
-// trog1.pack, trog2.pack (Pflanztröge).      node modelle/raeume/backen-halle.mjs      (GUETE=0.3 für Probeläufe,
-// NUR=troege rechnet nur die Tröge neu)
+// die Stücke mit eigener Datei (Pflanztröge, Sitzinseln, Vitrine).      node modelle/raeume/backen-halle.mjs      (GUETE=0.3 für Probeläufe,
+// NUR=troege rechnet nur diese Stücke neu)
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import * as THREE from 'three';
 import { THEMES } from '../../src/world/themes.ts';
-import { HALLE, halle, raumLage, troege, trog } from './halle.mjs';
+import { HALLE, STUECKE, halle, raumLage, stuecke, troege } from './halle.mjs';
 import { rechner } from './licht.mjs';
 import { schreiben, weich, wurzel } from './packen.mjs';
 import { zufall } from './werkzeug.mjs';
@@ -50,7 +50,7 @@ function szene(samen) {
     for (const l of raum.lichter) { const pos = v.set(...l.pos).applyMatrix4(m).toArray(), e = { ...l, pos }; if (l.ziel) e.ziel = v.set(...l.ziel).applyMatrix4(m).toArray(); lichter.push(e); }
   };
   dazu(ausbau, new THREE.Matrix4());
-  const lage = (t) => new THREE.Matrix4().makeRotationY(t.ry).setPosition(t.x, 0, t.z), T = [trog(0), trog(1)];
+  const lage = (t) => new THREE.Matrix4().makeRotationY(t.ry).setPosition(t.x, 0, t.z), T = stuecke(Object.values(THEMES).map((t) => `#${t.color.toString(16).padStart(6, '0')}`));
   troege().forEach((t, i) => dazu(T[t.art ?? i % 2], lage(t)));
   // Oberlicht in Abschnitten, Tageslicht durch das Portal, Pendelleuchten, farbiger Schein aus den Räumen
   const n = 32; for (let i = 0; i < n; i++) lichter.push({ art: 'flaeche', pos: [0, H - 0.05, Z0 - (i + 0.5) * L / n], u: [schlitz, 0, 0], v: [0, 0, L / n / 2], n: [0, -1, 0], ton: [0.97, 0.98, 1], staerke: 1.7 });
@@ -79,7 +79,7 @@ function punktlicht(R, t, stoff, m) {
 }
 
 if (isMainThread) {
-  const start = Date.now(), N = 4, ids = NUR_TROEGE ? ['trog1', 'trog2'] : ['halle', 'trog1', 'trog2'], bild = new Float32Array(new SharedArrayBuffer(W * HH * 16)), richtung = new Float32Array(new SharedArrayBuffer(W * HH * 8));
+  const start = Date.now(), N = 4, ids = NUR_TROEGE ? STUECKE : ['halle', ...STUECKE], bild = new Float32Array(new SharedArrayBuffer(W * HH * 16)), richtung = new Float32Array(new SharedArrayBuffer(W * HH * 8));
   const teile = await Promise.all(Array.from({ length: N }, (_, i) => new Promise((ok, f) => { const w = new Worker(fileURLToPath(import.meta.url), { workerData: { i, N, bild, richtung } }); let r; w.on('message', (m) => { r = m; }); w.on('error', f); w.on('exit', () => ok(r)); })));
   if (!NUR_TROEGE) {
     const roh = Buffer.alloc(W * HH * 6);
@@ -110,9 +110,9 @@ if (isMainThread) {
     }
   }
   const aus = [], teil = (id, raum, m) => { for (const [stoff, t] of raum.teile) aus.push({ id, stoff, t, n: t.pos.length / 3, licht: punktlicht(R, t, stoff, m) }); };
-  // Tröge an einem mittleren Wandstück rechnen; das Ergebnis gilt für alle Standorte
+  // Tröge an einem mittleren Wandstück und Inseln an einem mittleren Standort rechnen; das Ergebnis gilt für alle Standorte
+  const orte = [{ x: -X, ry: Math.PI / 2, z: -35 }, { x: -X, ry: Math.PI / 2, z: -35 }, { x: 2.95, ry: 0, z: -38.5 }, { x: -2.95, ry: 0, z: -45.5 }, { x: 0, ry: 0, z: Z1 }];
   if (nr === 0 && !NUR_TROEGE) teil('halle', ausbau, new THREE.Matrix4());
-  if (nr === 1) teil('trog1', T[0], lage({ x: -X, ry: Math.PI / 2, z: -35 }));
-  if (nr === 2) teil('trog2', T[1], lage({ x: -X, ry: Math.PI / 2, z: -35 }));
+  STUECKE.forEach((id, i) => { if ([1, 2, 3, 3, 1][i] === nr) teil(id, T[i], lage(orte[i])); });
   parentPort.postMessage(aus);
 }

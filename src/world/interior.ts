@@ -33,8 +33,8 @@ export function loadInterior(id: string): Promise<InteriorData | null> {
   if (!p) cache.set(id, p = load(id).then((d) => { ready.set(id, d); return d; }).catch((e) => { console.warn(`Raum ${id} nicht geladen, einfache Wände als Ersatz`, e); return null; }));
   return p;
 }
-/** Pflanztröge haben kein eigenes Lichtbild */
-const NO_IMAGE = /^trog/;
+/** Pflanztröge, Sitzinseln und Vitrine haben kein eigenes Lichtbild */
+const NO_IMAGE = /^(trog|insel|vitrine)/;
 async function load(id: string): Promise<InteriorData> {
   const base = `${import.meta.env.BASE_URL}raeume/${id}`;
   const [pack, image] = await Promise.all([`${base}.pack`, ...(NO_IMAGE.test(id) ? [] : [`${base}.webp`])].map(async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.blob(); }));

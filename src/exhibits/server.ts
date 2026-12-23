@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { canvasScreen, light, mesh, box } from './kit';
+import { canvasScreen, light, mesh, box, touchSpots } from './kit';
 import { el, group, note, readouts } from '../ui/controls';
 import { model, place } from '../world/models';
 
@@ -163,10 +163,33 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
   let acc = 0, clock = 0;
   const c = new THREE.Color();
 
+  const boxes = new Map<Service, HTMLInputElement>();
+  const setService = (s: Service, on: boolean) => {
+    s.on = on;
+    const b = boxes.get(s);
+    if (b) b.checked = on;
+    allocate();
+    drawStatus();
+  };
+  // Am Gestell: Ein belegter Einschub schaltet seinen Dienst aus, ein leerer den nächsten ausgeschalteten ein
+  const spots = touchSpots(root, rackX.map((x, r) => ({
+    at: [x, 1.2, -7.1] as [number, number, number], size: [0.8, 2.3, 1.2] as [number, number, number],
+    act: (p: THREE.Vector3) => {
+      const u = THREE.MathUtils.clamp(Math.round((p.y - 0.25) / 0.135), 0, UNITS - 1);
+      const s = slots[r * UNITS + u] ?? services.find((o) => !o.on);
+      if (!s) { env.toast('Alle Dienste laufen schon'); return; }
+      setService(s, !s.on);
+      env.toast(`${s.name}: ${s.on ? 'eingeschaltet' : 'ausgeschaltet'}`);
+    }
+  })));
+
   return {
     project,
     root,
     accent: '#9fc4ff',
+    tap: 'Klick auf einen Einschub schaltet den Dienst',
+    hover: spots.hover,
+    pointer: spots.pointer,
     // Weiter hinten und waagrechter: So bleibt die Wandziffer ganz im Bild
     focus: new THREE.Vector3(0, 1.9, -7),
     view: new THREE.Vector3(1.6, 2.0, 0.4),
@@ -200,7 +223,8 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
         const box = el('input');
         box.type = 'checkbox';
         box.checked = s.on;
-        box.addEventListener('change', () => { s.on = box.checked; allocate(); drawStatus(); });
+        box.addEventListener('change', () => setService(s, box.checked));
+        boxes.set(s, box);
         const sw = el('span', 'swatch');
         sw.style.background = `#${s.color.getHexString()}`;
         lab.append(box, sw, el('span', '', `${s.name} · ${s.units} Einschübe`));

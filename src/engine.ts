@@ -24,9 +24,14 @@ import { buildHall, setDustPixelRatio, type Bay } from './world/hall';
 import { preloadModels } from './world/models';
 import { preloadGear } from './world/gear';
 import { loadInterior } from './world/interior';
+import { HALL_OBSTACLES, HALL_PACKS } from './world/greenery';
 import { veilOpacity } from './world/placement';
 import { FinalShader } from './shaders/atmosphere';
 import type { UI } from './ui/ui';
+import { comfortControls, Plan } from './ui/plan';
+import { COMFORT_KEY, parseComfort } from './core/comfort';
+import { readJSON } from './core/storage';
+import { button } from './ui/controls';
 import type { Exhibit, ExhibitEnv } from './exhibits/types';
 
 /** Räume näher als das werden vorbereitet */
@@ -149,7 +154,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   ui.setLoading('Modelle werden geladen');
   // Einrichtungen, die gleich im Blick sind: die ersten vier Räume und der Raum aus der Adresse
   const first = PROJECTS.filter((p, i) => i < 4 || p.id === location.hash.slice(1)).map((p) => p.id);
-  await Promise.race([Promise.all([preloadModels(), preloadGear(), ...['halle', 'trog1', 'trog2', ...first].map(loadInterior)]), new Promise<void>((r) => window.setTimeout(r, 6000))]);
+  await Promise.race([Promise.all([preloadModels(), preloadGear(), ...[...HALL_PACKS, ...first].map(loadInterior)]), new Promise<void>((r) => window.setTimeout(r, 6000))]);
 
   ui.setLoading('Halle wird gebaut');
   await nextFrame();
@@ -469,7 +474,8 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     ui.setAccent(ex.accent);
     if (report) o.onRoute(bay.project.id);
     director.enterBay(bay, () => {
-      ui.openRoom(i, (host) => { ex.buildControls(host); bay.details?.buildControls(host); });
+      ui.openRoom(i, (host) => { ex.buildControls(host); bay.details?.buildControls(host); }, ex.tap);
+      plan.visit(i);
       ex.onEnter?.();
       audio.setRoom(true);
       guideArrived(i);
@@ -493,7 +499,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   // Sockel der Exponate: Die Spielfigur geht um sie herum statt hindurch. Einmal je gebautem Raum ermittelt.
   const obstacleCache = new Map<number, Obstacle | null>(), furniture = new Map<number, Obstacle[]>();
   const walkObstacles = (): Obstacle[] => {
-    const out: Obstacle[] = [];
+    const out: Obstacle[] = [...HALL_OBSTACLES];
     hall.bays.forEach((b, i) => {
       if (!b.exhibit) return;
       if (!obstacleCache.has(i)) {
@@ -541,6 +547,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   };
   const goTo = (i: number, report = true) => {
     start();
+    if (director.mode === 'walk') ui.setWalk(false);
     if (director.isFlying) director.skipFlight();
     // Die Fahrt endet im nächsten Bild; der neue Flug startet danach
     requestAnimationFrame(() => enterRoom(i, report));
@@ -593,6 +600,23 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     window.addEventListener('wheel', takeOver, { capture: true, passive: true });
     document.addEventListener('visibilitychange', () => { if (document.hidden) guideStop(true); });
   }
+
+  // ---------- Übersichtsplan und Regler ----------
+  const plan = new Plan({
+    bays: hall.bays,
+    where: () => ({ room: activeIndex >= 0 ? activeIndex : bayAt(camera.position, hall.bays), x: camera.position.x, z: camera.position.z }),
+    goTo: (i) => goTo(i),
+    guide: () => guideGo(0),
+    onVisited: (v) => ui.setVisited(v)
+  });
+  document.body.append(plan.dialog);
+  const planBtn = button(ui.tools, 'Plan', () => plan.show());
+  planBtn.className = 'tool-btn';
+  planBtn.setAttribute('aria-label', 'Plan: Übersicht aller Räume');
+  ui.tools.prepend(planBtn);
+  const comfort = parseComfort(readJSON<unknown>(COMFORT_KEY, null));
+  director.setComfort(comfort);
+  comfortControls(ui.comfort, comfort, (c) => director.setComfort(c));
 
   const nearestBay = (): number | null => {
     if (director.mode === 'walk') {
@@ -659,7 +683,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     const ex = activeExhibit();
     if (ex) {
       ex.pointer?.(ray, 'move');
-      ui.setHover(hall.bays[activeIndex].details?.hover(ray) ?? false);
+      ui.setHover((hall.bays[activeIndex].details?.hover(ray) ?? false) || (ex.hover?.(ray) ?? false));
     } else if (director.mode === 'tour') {
       if (touchY !== null) { director.scroll((touchY - e.clientY) * 0.0012); touchY = e.clientY; }
       ui.setHover(!!pickBay());
@@ -707,6 +731,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     if (!started && e.key !== 'Escape') return;
     const onButton = !!t.closest('button, a');
     if ((e.key === 'z' || e.key === 'Z') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleWalk(); e.preventDefault(); return; }
+    if ((e.key === 'm' || e.key === 'M') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { plan.show(); e.preventDefault(); return; }
     if (director.mode === 'walk') {
       if (e.key === 'Escape') { toggleWalk(); return; }
       if (e.key === 'Enter' && !onButton) { const n = nearestBay(); if (n !== null) { ui.setWalk(false); enterRoom(n); } return; }
@@ -856,6 +881,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     if (started) ui.setProgress(director.progress);
     const near = nearestBay();
     if (near !== lastNear) { ui.setPassing(started ? near : null); hall.setNear(started ? near : null); lastNear = near; }
+    if (near !== null && director.mode === 'walk' && bayAt(camera.position, hall.bays) === near) plan.visit(near);
 
     finalPass.uniforms.uTime.value = t;
     uploadOneTexture();

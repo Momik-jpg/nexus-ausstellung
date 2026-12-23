@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { damp, light, mesh, plinth, box } from './kit';
+import { damp, light, mesh, plinth, box, touchSpots } from './kit';
 import { model } from '../world/models';
 import { button, list, note, readouts, row, segmented } from '../ui/controls';
 
@@ -186,10 +186,15 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
 
   let pulseTime = 0;
 
+  const spots = touchSpots(root, [{ at: [core.x, 1.3, core.z], size: [1.2, 2.6, 1.2], act: () => enqueue(1) }]);
+
   return {
     project,
     root,
     accent: '#c9c2ff',
+    tap: 'Klick auf die Säule reiht eine Aufgabe ein',
+    hover: spots.hover,
+    pointer: spots.pointer,
     focus: new THREE.Vector3(0, 1.6, -6.4),
     view: new THREE.Vector3(3.4, 3.6, 1.6),
     light: light([0, 6.9, -3], [0, 0.5, -5.5], 0xe6e2ff, 180, 0.62),

@@ -2,6 +2,7 @@
 // Pflanztröge mit Wandleuchte, die an jedem Wandstück stehen. Weltkoordinaten: Gang x = ±5, z = 14 bis -82, Decke 9,4.
 import * as M from './moebel.mjs';
 import { pflanzen } from './pflanzen.mjs';
+import { rundbank, sitzgruppe, vitrine } from './inseln.mjs';
 import { Raum, drehteil, leiste, quader, ring, rohr, zifferblatt, zylinder } from './werkzeug.mjs';
 
 export const HALLE = { x: 5, z0: 14, z1: -82, h: 9.4, tor: 5.4, schlitz: 0.45, raeume: 11 };
@@ -35,6 +36,12 @@ export function halle() {
   r.teil('teppich', '#8a7a68', quader(1.9, 0.014, ll, 0.004), 0, 0.008, lm);
   for (const s of [-1, 1]) { r.teil('stoff', '#3d4a45', quader(0.1, 0.004, ll - 0.2, 0), s * 0.83, 0.0165, lm); r.teil('stoff', '#c79a5e', quader(0.018, 0.004, ll - 0.2, 0), s * 0.75, 0.0165, lm); }
   for (const z of [l0 - 0.1, l1 + 0.1]) r.teil('stoff', '#3d4a45', quader(1.76, 0.004, 0.1, 0), 0, 0.0168, z);
+  // Stirnwand: Eichenlamellen bis unter den Schriftzug, Messingleiste, dahinter ein ruhiges Lichtband nach oben
+  { const sh = 2.38, n = 112; r.teil('matt', '#4a3828', quader(2 * X - 0.02, sh, 0.012, 0), 0, sh / 2, z1 + 0.008);
+    for (let i = 0; i < n; i++) r.teil('holz', i % 5 ? '#d3b78f' : '#c4a67d', quader(0.05, sh - 0.08, 0.03, 0.005), -X + 0.05 + i * (2 * X - 0.1) / (n - 1), sh / 2 + 0.02, z1 + 0.03);
+    r.teil('matt', M.SCHWARZ, quader(2 * X, 0.08, 0.04), 0, 0.04, z1 + 0.03); r.teil('holz', '#c9b499', quader(2 * X, 0.05, 0.1, 0.008), 0, sh + 0.005, z1 + 0.05);
+    r.teil('metall', M.MESSING, quader(2 * X, 0.012, 0.012, 0.002), 0, sh + 0.036, z1 + 0.094); r.teil('glimm', '#c99a62', quader(2 * X - 0.2, 0.008, 0.02, 0), 0, sh + 0.034, z1 + 0.05);
+    for (let i = 0; i < 8; i++) r.flaeche([-X + (i + 0.5) * X / 4, sh + 0.05, z1 + 0.05], [X / 8, 0, 0], [0, 0, 0.03], [0, 1, 0], '#ffd3a0', 2.5); }
   einrichten(r, z0, z1, H);
   return r;
 }
@@ -101,7 +108,12 @@ export function trog(art) {
   for (const s of [-1, 1]) { r.teil('glimm', '#ffdca6', zylinder(0.043, 0.006, 16), 0, 4.15 + s * 0.17, 0.15); r.strahler([0, 4.15 + s * 0.22, 0.15], [0, 4.15 + s * 3, 0.12], '#ffcf96', 9, 0.85); }
   return r;
 }
-/** Standorte der Tröge (gleich wie in src/world/hall.ts): Wandstücke zwischen den Räumen, an langen Wänden alle 4 m */
+/** Alle Stücke mit eigener Datei. Reihenfolge = `art` der Standorte (gleich wie in src/world/hall.ts) */
+export const STUECKE = ['trog1', 'trog2', 'insel1', 'insel2', 'vitrine'];
+export const stuecke = (leitfarben) => [trog(0), trog(1), rundbank(), sitzgruppe(), vitrine(leitfarben)];
+
+/** Standorte der Stücke (gleich wie in src/world/hall.ts): Tröge an den Wandstücken zwischen den Räumen, an langen Wänden alle 4 m,
+ *  Sitzinseln in der Mitte zwischen zwei Bodenmarken, die Vitrine an der Stirnwand */
 export function troege() {
   const aus = [];
   for (const s of [-1, 1]) {
@@ -111,6 +123,8 @@ export function troege() {
     stuecke.push([c, HALLE.z1]);
     for (const [a, b] of stuecke) { const len = a - b - 0.5; if (len <= 0.8) continue; const n = Math.max(1, Math.floor(len / 4)); for (let j = 0; j < n; j++) aus.push({ x: s * HALLE.x, ry: -s * Math.PI / 2, z: (a + b) / 2 + (j - (n - 1) / 2) * 4 }); }
   }
-  for (const s of [-1, 1]) aus.push({ x: s * 3.95, ry: 0, z: HALLE.z1, art: s < 0 ? 0 : 1 });
+  for (const s of [-1, 1]) aus.push({ x: s * 3.95, ry: 0, z: HALLE.z1, art: 1 });
+  for (let i = 1; i < HALLE.raeume - 1; i++) aus.push({ x: (i % 4 < 2 ? 1 : -1) * 2.95, ry: 0, z: -7 * i - 3.5, art: i % 2 ? 2 : 3 });
+  aus.push({ x: 0, ry: 0, z: HALLE.z1, art: 4 });
   return aus;
 }

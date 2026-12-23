@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { canvasScreen, contactShadow, damp, emissive, light, mesh, box, glowPlane, grain } from './kit';
+import { canvasScreen, contactShadow, damp, emissive, light, mesh, box, glowPlane, grain, touchSpots } from './kit';
 import { button, el, group, list, note, row, segmented } from '../ui/controls';
 import { place } from '../world/models';
 import { readString, write } from '../core/storage';
@@ -507,10 +507,20 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     void verifyLoaded();
   };
 
+  /** Zeile des Bildschirms unter dem Zeiger */
+  const rowAt = (ray: THREE.Raycaster): number | null => {
+    const uv = ray.intersectObject(panel)[0]?.uv, { items, index } = onShow();
+    return uv ? hitRow(uv.x * AW, (1 - uv.y) * AH, items.length, index) : null;
+  };
+  // Das Handrad der Tresortür sichert den Text aus dem Panel und dreht sich dabei weiter
+  const spots = touchSpots(root, vault ? [{ at: [VX, VY, -10.6], size: [2.2, 2.2, 0.6], act: () => { if (area?.isConnected) void serial(saveVersion); } }] : []);
+
   return {
     project,
     root,
     accent: '#bfe6ff',
+    tap: 'Klick aufs Handrad sichert eine Version',
+    hover: (ray) => rowAt(ray) !== null || spots.hover(ray),
     focus: new THREE.Vector3(0, 2.05, -6.8),
     // Näher am Gestell: Aus der Türöffnung wirkte das Exponat klein und verloren
     view: new THREE.Vector3(2.4, 1.9, -0.3),
@@ -529,10 +539,8 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
       if (area?.isConnected) applyPoint(key); else pendingPoint = key;
     },
     pointer(ray, type) {
-      if (type !== 'down') return false;
-      const uv = ray.intersectObject(panel)[0]?.uv, { items, index } = onShow();
-      const i = uv ? hitRow(uv.x * AW, (1 - uv.y) * AH, items.length, index) : null;
-      if (i === null) return false;
+      const i = type === 'down' ? rowAt(ray) : null;
+      if (i === null) return spots.pointer(ray, type);
       choose(i);
       return true;
     },

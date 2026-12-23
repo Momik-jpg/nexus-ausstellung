@@ -66,6 +66,10 @@ export interface Exhibit {
   onLeave?(): void;
   /** Zeiger im aktiven Raum. true = Ereignis verbraucht (Kamera dreht dann nicht) */
   pointer?(ray: THREE.Raycaster, type: 'down' | 'move' | 'up'): boolean;
+  /** Liegt unter dem Zeiger etwas, das sich bedienen lässt? Steuert den Mauszeiger */
+  hover?(ray: THREE.Raycaster): boolean;
+  /** Kurzer Hinweis, was sich direkt am Objekt bedienen lässt */
+  readonly tap?: string;
   key?(e: KeyboardEvent, down: boolean): boolean;
   setTier?(s: TierSettings): void;
   /** Stellt die Demo auf eine benannte Stelle ein (Direktlink aus der Projektansicht); unbekannte Schlüssel ignorieren */
