@@ -3,9 +3,9 @@
 // Euler-Reihenfolge ZYX. 16 Pixel entsprechen einer Einheit.
 //
 // Unterstützt: Knochenhierarchie mit Pivots, Würfel mit eigener Drehung und inflate, UV je Fläche,
-// Animationen mit Rotations- und Positionsschlüsseln als Zahlen, lineare Interpolation.
+// Animationen mit Rotations-, Positions- und Skalierungsschlüsseln als Zahlen, lineare Interpolation.
 // Nicht unterstützt (wird beim Laden gemeldet und übersprungen, niemals ausgeführt): Molang-Ausdrücke,
-// andere Easing-Kurven, Skalierungsspuren, Effekte.
+// andere Easing-Kurven, Effekte.
 import * as THREE from 'three';
 
 const S = 1 / 16;
@@ -16,7 +16,7 @@ interface FaceUV { uv: [number, number]; uv_size: [number, number] }
 interface GeoCube { origin: Vec3; size: Vec3; pivot?: Vec3; rotation?: Vec3; uv?: Record<string, FaceUV>; inflate?: number }
 interface GeoBone { name: string; parent?: string; pivot?: Vec3; rotation?: Vec3; cubes?: GeoCube[] }
 interface Key { t: number; v: Vec3 }
-interface Track { rotation?: Key[]; position?: Key[] }
+interface Track { rotation?: Key[]; position?: Key[]; scale?: Key[] }
 interface Clip { length: number; loop: boolean; tracks: Map<string, Track> }
 
 export interface RigBone {
@@ -109,11 +109,11 @@ function cubeGeometry(size: Vec3, uv: Record<string, FaceUV> | undefined, tw: nu
 const flipPos = (p: Vec3 | undefined): THREE.Vector3 => new THREE.Vector3(-(p?.[0] ?? 0), p?.[1] ?? 0, p?.[2] ?? 0);
 const flipRot = (r: Vec3 | undefined): THREE.Euler => new THREE.Euler(-(r?.[0] ?? 0) * RAD, -(r?.[1] ?? 0) * RAD, (r?.[2] ?? 0) * RAD, 'ZYX');
 
-export function parseKeys(src: unknown, kind: 'rotation' | 'position', issues: Set<string>): Key[] | undefined {
+export function parseKeys(src: unknown, kind: 'rotation' | 'position' | 'scale', issues: Set<string>): Key[] | undefined {
   if (!src) return undefined;
   // Zeichenketten in Schlüsseln wären Molang-Ausdrücke: Sie werden nie ausgewertet, nur gemeldet
   if (typeof src === 'string') { issues.add('Molang-Ausdruck'); return undefined; }
-  const conv = (v: Vec3): Vec3 => (kind === 'rotation' ? [-v[0], -v[1], v[2]] : [-v[0], v[1], v[2]]);
+  const conv = (v: Vec3): Vec3 => (kind === 'scale' ? [...v] : kind === 'rotation' ? [-v[0], -v[1], v[2]] : [-v[0], v[1], v[2]]);
   if (Array.isArray(src)) return [{ t: 0, v: conv(src as Vec3) }];
   const keys: Key[] = [];
   for (const [t, k] of Object.entries(src as Record<string, unknown>)) {
@@ -142,18 +142,29 @@ function sample(keys: Key[], t: number, out: Vec3): Vec3 {
   return out;
 }
 
-export async function loadBedrock(geoUrl: string, textureUrl: string, animUrl: string): Promise<BedrockRig & { files: { geo: GeoFile; anim: AnimFile } }> {
-  const [geoFile, animFile, texture] = await Promise.all([
-    fetch(geoUrl).then((r) => { if (!r.ok) throw new Error(geoUrl); return r.json() as Promise<GeoFile>; }),
-    fetch(animUrl).then((r) => { if (!r.ok) throw new Error(animUrl); return r.json() as Promise<AnimFile>; }),
-    new THREE.TextureLoader().loadAsync(textureUrl)
-  ]);
+export type LoadedRig = BedrockRig & { files: { geo: GeoFile; anim: AnimFile } };
+const getJSON = <T>(url: string) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.json() as Promise<T>; });
+async function pixels(url: string): Promise<THREE.Texture> {
+  const texture = await new THREE.TextureLoader().loadAsync(url);
   texture.magFilter = THREE.NearestFilter;
   texture.minFilter = THREE.NearestFilter;
   texture.generateMipmaps = false;
   texture.colorSpace = THREE.SRGBColorSpace;
-  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.72, metalness: 0.05, alphaTest: 0.5, side: THREE.DoubleSide, envMapIntensity: 0.6 });
-  return Object.assign(buildRig(geoFile, animFile, material), { files: { geo: geoFile, anim: animFile } });
+  return texture;
+}
+const skin = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: 0.72, metalness: 0.05, alphaTest: 0.5, side: THREE.DoubleSide, envMapIntensity: 0.6 });
+
+export async function loadBedrock(geoUrl: string, textureUrl: string, animUrl: string): Promise<LoadedRig> {
+  const [geo, anim, texture] = await Promise.all([getJSON<GeoFile>(geoUrl), getJSON<AnimFile>(animUrl), pixels(textureUrl)]);
+  return Object.assign(buildRig(geo, anim, skin(texture)), { files: { geo, anim } });
+}
+
+/** Kreatur aus einer gemeinsamen Datei (modelle/mobs.mjs), mit Leuchtmaske, falls es eine gibt */
+export async function loadMob(base: string, glow: boolean): Promise<LoadedRig> {
+  const [files, texture, mask] = await Promise.all([getJSON<{ geo: GeoFile; anim: AnimFile }>(`${base}.json`), pixels(`${base}.png`), glow ? pixels(`${base}_glow.png`) : null]);
+  const material = skin(texture);
+  if (mask) { material.emissiveMap = mask; material.emissive.set(0xffffff); }
+  return Object.assign(buildRig(files.geo, files.anim, material), { files });
 }
 
 /** Baut das Modell aus bereits gelesenen Dateien. Ohne Netz und ohne Textur nutzbar (Tests, Vergleichsmodell). */
@@ -243,8 +254,7 @@ export function buildRig(geoFile: GeoFile, animFile: AnimFile, material: THREE.M
   for (const [full, a] of Object.entries(animFile.animations)) {
     const tracks = new Map<string, Track>();
     for (const [bone, ch] of Object.entries(a.bones ?? {})) {
-      tracks.set(bone, { rotation: parseKeys(ch.rotation, 'rotation', issues), position: parseKeys(ch.position, 'position', issues) });
-      if (ch.scale !== undefined) issues.add('Skalierungsspur');
+      tracks.set(bone, { rotation: parseKeys(ch.rotation, 'rotation', issues), position: parseKeys(ch.position, 'position', issues), scale: parseKeys(ch.scale, 'scale', issues) });
     }
     clips.set(full.split('.').pop()!, { length: a.animation_length ?? 1, loop: a.loop === true, tracks });
   }
@@ -289,6 +299,9 @@ export function buildRig(geoFile: GeoFile, animFile: AnimFile, material: THREE.M
       const o = b.index * 6;
       if (tr?.rotation?.length) { sample(tr.rotation, ct, tmp); delta[o] = tmp[0]; delta[o + 1] = tmp[1]; delta[o + 2] = tmp[2]; }
       if (tr?.position?.length) { sample(tr.position, ct, tmp); delta[o + 3] = tmp[0]; delta[o + 4] = tmp[1]; delta[o + 5] = tmp[2]; }
+      // Null würde die Normalen unbrauchbar machen: verschwindende Teile werden winzig statt null
+      if (tr?.scale?.length) { sample(tr.scale, ct, tmp); b.group.scale.set(Math.max(1e-3, tmp[0]), Math.max(1e-3, tmp[1]), Math.max(1e-3, tmp[2])); }
+      else b.group.scale.setScalar(1);
       b.group.rotation.set(b.restRot.x + delta[o] * RAD, b.restRot.y + delta[o + 1] * RAD, b.restRot.z + delta[o + 2] * RAD, 'ZYX');
       const e = explode * EXPLODE;
       b.group.position.set(b.restPos.x + delta[o + 3] * S + b.explode.x * e, b.restPos.y + delta[o + 4] * S + b.explode.y * e, b.restPos.z + delta[o + 5] * S + b.explode.z * e);

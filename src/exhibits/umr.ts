@@ -3,7 +3,9 @@ import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { damp, emissive, light, mesh, plinth, box } from './kit';
 import { button, el, note, readouts, row, segmented, slider } from '../ui/controls';
-import { buildRig, loadBedrock, type BedrockRig } from './bedrock';
+import { buildRig, loadBedrock, loadMob, type BedrockRig, type LoadedRig } from './bedrock';
+import { createHabitat, createPlayer, gameLight, inGameLight } from './habitat';
+import { MOBS, type Mob, type MobId } from './mobs';
 import { place } from '../world/models';
 import { chainOf, chainRotation, chainVerdict } from './chain';
 
@@ -29,25 +31,26 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   const root = new THREE.Group();
   const center = new THREE.Vector3(0, 0, -5.4);
 
-  // Labor-Architektur: Drehteller auf Betonsockel, mattierte Glasschirme dahinter
+  // Drehbarer Boden auf einem Sockel
   const base = plinth(mats, 4.2, 0.36, 4.2);
   base.position.copy(center);
   root.add(base);
   const turntable = new THREE.Group();
   turntable.position.set(center.x, 0.4, center.z);
   root.add(turntable);
-  // Eigenes, mattes Metall für den Drehteller: Das gebürstete Hallenmetall warf beim Drehen einen Glanz,
-  // der die Scheibe je nach Winkel fast weiss überstrahlte (gemessen: Helligkeit 80 bis 250 von 255).
-  // Die Scheibe liegt genau im Lichtkegel des Raumspots. Darum matt und dunkel (Anthrazit): Helle Flächen
-  // laufen dort ins Weiss, und das helle Modell hebt sich so besser ab.
-  const discMat = new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.55, metalness: 0.1, envMapIntensity: 0.5 });
-  const disc = mesh(new THREE.CylinderGeometry(1.75, 1.75, 0.06, 96), discMat);
-  disc.position.y = 0.03;
-  turntable.add(disc);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.76, 0.008, 6, 128), emissive(0xbff5e4, 2.2));
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.065;
-  turntable.add(ring);
+  // Boden aus Blöcken in echter Grösse (1 Block = 1 m) und eine graue Figur zum Vergleich
+  const habitat = createHabitat();
+  habitat.group.position.y = -0.035; // knapp über dem Sockel
+  habitat.set(MOBS[0].ground);
+  turntable.add(habitat.group);
+  const FLOOR = habitat.group.position.y + habitat.top;
+  const player = createPlayer();
+  // Sie steht fest auf einem Pfosten in der hinteren Ecke des Sockels und verdeckt darum nie die Kreatur
+  player.position.set(center.x - 1.76, 0.4 + FLOOR, center.z - 1.76);
+  player.rotation.y = 0.5;
+  const post = mesh(box(0.5, 0.4 + FLOOR - 0.36, 0.5), mats.concreteDark);
+  post.position.set(player.position.x, 0.36 + (0.4 + FLOOR - 0.36) / 2, player.position.z);
+  root.add(player, post);
   // Werkbank mit Messwerkzeugen
   const bench = mesh(box(2.6, 0.06, 0.8), mats.blackMetal);
   bench.position.set(4.3, 0.92, -7.6);
@@ -71,7 +74,7 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   const allMats = [skin, belly];
 
   const rig = new THREE.Group(); // Wurzelknochen
-  rig.position.y = 0.06;
+  rig.position.y = FLOOR;
   turntable.add(rig);
   const body = new THREE.Group();
   body.position.set(0, 0.78, 0);
@@ -179,15 +182,19 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   }
   axes.visible = false;
 
-  // ---------- Modell aus einem UMR-Arbeitsstand (Projektdateien) ----------
-  // Corrupted Silverfish: Geometrie V07, Textur V06, Animationen V08 (aus dem aktiven UMR-Worktree kopiert)
+  // ---------- Kreaturen aus dem Mod UMR (Projektdateien) ----------
+  // Silberfisch: Geometrie V07, Textur V06, Animationen V08; die anderen über modelle/mobs.mjs
   type Anim = 'idle' | 'walk' | 'attack';
   type View = 'material' | 'wire' | 'bones';
   type Compare = 'off' | 'bind' | 'held' | Anim;
-  type Rig = Awaited<ReturnType<typeof loadBedrock>>;
   type Mat = THREE.MeshStandardMaterial;
   const ANIM_LABEL: Record<Anim, string> = { idle: 'Ruhe', walk: 'Laufen', attack: 'Angriff' };
-  let real: Rig | null = null;
+  let mob: Mob = MOBS[0];
+  /** Bereits gewählt, aber vielleicht noch am Laden */
+  let wanted: Mob = mob;
+  let holder: THREE.Group | null = null;
+  let big = false;
+  let real: LoadedRig | null = null;
   /** Zweites, blasses Modell für den Vergleich; aus denselben Dateien gebaut */
   let ghost: BedrockRig | null = null;
   let looks: { solid: Mat; xray: Mat; tint: Mat; tintXray: Mat; child: Mat; childXray: Mat; ghost: Mat } | null = null;
@@ -212,68 +219,113 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   const tmp = new THREE.Vector3();
 
   const modelDir = `${import.meta.env.BASE_URL}models/umr/`;
-  loadBedrock(`${modelDir}silverfish_v07.geo.json`, `${modelDir}silverfish_v06.png`, `${modelDir}silverfish_v08.animation.json`)
-    .then((r) => {
-      real = r;
-      restQ = r.bones.map((b) => new THREE.Quaternion().setFromEuler(b.restRot));
-      parentOf = r.bones.map((b) => b.parent?.index ?? -1);
-      // Auf den Drehteller einpassen: im Spiel knapp einen Block lang, hier vergrössert
-      const holder = new THREE.Group();
-      holder.add(r.root);
-      const bb = new THREE.Box3().setFromObject(r.root);
-      const size = bb.getSize(new THREE.Vector3());
-      const k = 2.3 / Math.max(size.x, size.z);
-      holder.scale.setScalar(k);
-      holder.position.y = 0.065 - bb.min.y * k;
-      // Erst einblenden, wenn die Shader des Modells übersetzt sind; so lange bleibt der Würfel-Nachbau stehen
-      holder.visible = false;
-      turntable.add(holder);
+  /** Grösse: wie im Spiel, oder so gross, dass auch kleine Tiere die Bühne füllen */
+  function fit() {
+    if (!real || !holder) return;
+    holder.scale.setScalar(1);
+    const size = new THREE.Box3().setFromObject(real.root).getSize(new THREE.Vector3()).divide(turntable.getWorldScale(new THREE.Vector3()));
+    const k = big ? Math.max(mob.scale, 2.6 / Math.max(size.x, size.y, size.z)) : mob.scale;
+    holder.scale.setScalar(k);
+    axes.scale.setScalar(0.3 / k);
+    player.visible = !big;
+  }
+  /** Baut alle Darstellungen einer Kreatur auf und tauscht sie erst ein, wenn ihre Shader übersetzt sind */
+  async function show(next: Mob): Promise<void> {
+    wanted = next;
+    refreshMob();
+    const r = next.id === 'corrupted_silverfish'
+      ? await loadBedrock(`${modelDir}silverfish_v07.geo.json`, `${modelDir}silverfish_v06.png`, `${modelDir}silverfish_v08.animation.json`)
+      : await loadMob(`${modelDir}mobs/${next.id}`, next.glow);
+    const stage = new THREE.Group();
+    stage.position.y = FLOOR;
+    stage.visible = false;
+    stage.add(r.root);
 
-      // Jede Darstellung hat ihr eigenes Material. Ein Wechsel der Ansicht oder der Auswahl weist nur zu
-      // und erzeugt weder Materialien noch Shader.
-      const variant = (from: Mat, fn: (m: Mat) => void): Mat => { const m = from.clone(); fn(m); return m; };
-      const glow = (v: number) => (m: Mat) => { m.emissive.set(0xff9f57); m.emissiveIntensity = v; };
-      // alphaTest unter der Deckkraft, sonst verwirft der Shader das ganze halbtransparente Modell
-      const xray = variant(r.material, (m) => { m.transparent = true; m.opacity = 0.35; m.alphaTest = 0.15; });
-      looks = {
-        solid: r.material, xray,
-        tint: variant(r.material, glow(0.6)), tintXray: variant(xray, glow(0.6)),
-        child: variant(r.material, glow(0.14)), childXray: variant(xray, glow(0.14)),
-        // Das Vergleichsmodell liegt minimal hinter dem Hauptmodell: Wo beide Posen gleich sind, bleibt es verdeckt
-        ghost: variant(r.material, (m) => {
-          m.transparent = true; m.opacity = 0.5; m.alphaTest = 0.15; m.depthWrite = false; m.color.set(0x8fc7ff);
-          m.emissive.set(0x1c4a78); m.emissiveIntensity = 0.6;
-          m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 2;
-        })
-      };
-      ghost = buildRig(r.files.geo, r.files.anim, looks.ghost);
-      // Dieselben Würfelgeometrien wie das Hauptmodell: nichts wird beim ersten Einblenden neu hochgeladen
-      ghost.bones.forEach((b, i) => b.meshes.forEach((m, n) => { m.geometry.dispose(); m.geometry = r.bones[i].meshes[n].geometry; }));
-      ghost.root.traverse((o) => { o.castShadow = false; });
-      ghost.root.visible = false;
-      holder.add(ghost.root);
-      axes.scale.setScalar(0.3 / k);
+    // Jede Darstellung hat ihr eigenes Material. Ein Wechsel der Ansicht oder der Auswahl weist nur zu
+    // und erzeugt weder Materialien noch Shader.
+    inGameLight(r.material);
+    const variant = (from: Mat, fn: (m: Mat) => void): Mat => { const m = inGameLight(from.clone()); fn(m); return m; };
+    const glow = (v: number) => (m: Mat) => { m.emissiveMap = null; m.emissive.set(0xff9f57); m.emissiveIntensity = v; };
+    // alphaTest unter der Deckkraft, sonst verwirft der Shader das ganze halbtransparente Modell
+    const xray = variant(r.material, (m) => { m.transparent = true; m.opacity = 0.35; m.alphaTest = 0.15; });
+    const made = {
+      solid: r.material, xray,
+      tint: variant(r.material, glow(0.6)), tintXray: variant(xray, glow(0.6)),
+      child: variant(r.material, glow(0.14)), childXray: variant(xray, glow(0.14)),
+      // Das Vergleichsmodell liegt minimal hinter dem Hauptmodell: Wo beide Posen gleich sind, bleibt es verdeckt
+      ghost: variant(r.material, (m) => {
+        m.transparent = true; m.opacity = 0.5; m.alphaTest = 0.15; m.depthWrite = false; m.color.set(0x8fc7ff);
+        m.emissiveMap = null; m.emissive.set(0x1c4a78); m.emissiveIntensity = 0.6;
+        m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 2;
+      })
+    };
+    const twin = buildRig(r.files.geo, r.files.anim, made.ghost);
+    // Dieselben Würfelgeometrien wie das Hauptmodell: nichts wird beim ersten Einblenden neu hochgeladen
+    twin.bones.forEach((b, i) => b.meshes.forEach((m, n) => { m.geometry.dispose(); m.geometry = r.bones[i].meshes[n].geometry; }));
+    twin.root.traverse((o) => { o.castShadow = false; });
+    twin.root.visible = false;
+    stage.add(twin.root);
+    const drop = () => {
+      stage.removeFromParent();
+      r.bones.forEach((b) => b.meshes.forEach((m) => m.geometry.dispose()));
+      r.material.map?.dispose();
+      r.material.emissiveMap?.dispose();
+      Object.values(made).forEach((m) => m.dispose());
+    };
 
-      // Vorwärmen: Je ein winziges Objekt pro Shader-Variante liegt dauerhaft im Sockel. So übersetzt der
-      // Renderer alle Varianten, sobald das Modell erscheint, und nicht erst beim ersten Klick im Inspektor.
-      const warm = new THREE.Group();
-      const dot = new THREE.BoxGeometry(1e-5, 1e-5, 1e-5);
-      for (const m of [looks.solid, looks.xray, jointMat]) { const w = new THREE.Mesh(dot, m); w.receiveShadow = true; warm.add(w); }
-      warm.add(new THREE.LineSegments(dot, boneMat));
-      warm.position.y = -0.2;
-      warm.visible = false;
-      turntable.add(warm);
-      void Promise.all([env.prepare(holder), env.prepare(warm)]).then(() => { holder.visible = true; warm.visible = true; rig.visible = false; });
+    // Vorwärmen: Je ein winziges Objekt pro Shader-Variante liegt dauerhaft im Sockel. So übersetzt der
+    // Renderer alle Varianten, sobald das Modell erscheint, und nicht erst beim ersten Klick im Inspektor.
+    const warm = new THREE.Group();
+    const dot = new THREE.BoxGeometry(1e-5, 1e-5, 1e-5);
+    for (const m of [made.solid, made.xray, made.tint, jointMat]) { const w = new THREE.Mesh(dot, m); w.receiveShadow = true; warm.add(w); }
+    warm.add(new THREE.LineSegments(dot, boneMat));
+    warm.position.y = -0.2;
+    stage.add(warm);
+    turntable.add(stage);
+    await env.prepare(stage);
+    if (wanted !== next) { drop(); return; } // inzwischen wurde eine andere gewählt
 
-      setSkeleton(r.bones.map((b) => b.group), r.bones.filter((b) => b.parent).map((b) => [b.parent!.group, b.group] as [THREE.Object3D, THREE.Object3D]), 0.03);
-      r.play(anim);
-      applyView();
-      // Ein Direktlink kam, bevor das Modell geladen war
-      if (pendingPoint >= 0) { const i = pendingPoint; pendingPoint = -1; setTour(i); }
-      // War das Panel schon offen, als das Modell noch lud: jetzt den richtigen Inspektor zeigen
-      if (ui?.wrap.isConnected) { const w = ui.wrap; w.replaceChildren(); build(w); }
-    })
-    .catch((e) => console.warn('UMR-Modell nicht geladen, Würfel-Nachbau bleibt', e));
+    axes.removeFromParent();
+    dropMob();
+    dropMob = drop;
+    holder = stage;
+    real = r;
+    ghost = twin;
+    looks = made;
+    mob = next;
+    restQ = r.bones.map((b) => new THREE.Quaternion().setFromEuler(b.restRot));
+    parentOf = r.bones.map((b) => b.parent?.index ?? -1);
+    ANIM_LABEL.walk = next.walk ?? 'Laufen';
+    ANIM_LABEL.attack = next.attack ?? 'Angriff';
+    selectedBone = -1; chain = []; chainJoints.clear(); collapsed.clear();
+    compare = 'off'; held = null; tour = -1;
+    habitat.set(next.ground);
+    setSkeleton(r.bones.map((b) => b.group), r.bones.filter((b) => b.parent).map((b) => [b.parent!.group, b.group] as [THREE.Object3D, THREE.Object3D]), 0.03);
+    fit();
+    r.play(anim);
+    applyView();
+    stage.visible = true;
+    rig.visible = false;
+    refreshMob();
+    // Ein Direktlink kam, bevor das Modell geladen war
+    if (pendingPoint >= 0) { const i = pendingPoint; pendingPoint = -1; setTour(i); }
+    // War das Panel schon offen, als das Modell noch lud: jetzt den richtigen Inspektor zeigen
+    if (ui?.wrap.isConnected) { const w = ui.wrap; w.replaceChildren(); build(w); }
+  }
+  let dropMob: () => void = () => {};
+  function choose(id: MobId) {
+    const next = MOBS.find((m) => m.id === id)!;
+    if (next === wanted) return;
+    show(next).catch((e) => {
+      console.warn('Kreatur nicht geladen', e);
+      if (wanted !== next) return;
+      wanted = mob;
+      refreshMob();
+      env.toast(`${next.name} liess sich nicht laden`);
+    });
+  }
+  let refreshMob: () => void = () => {};
+  show(MOBS[0]).catch((e) => console.warn('UMR-Modell nicht geladen, Würfel-Nachbau bleibt', e));
 
   // Bedienelemente des offenen Panels; null, solange keines gebaut ist
   interface Ui {
@@ -357,7 +409,7 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       off: 'Kein Vergleich eingeblendet.',
       bind: 'Blau: die Bindepose, also das Modell ohne Animation. Wo beide Modelle gleich stehen, verdeckt das Hauptmodell das blaue.',
       held: held ? `Blau: die gemerkte Pose (${ANIM_LABEL[held.clip]}, ${held.time.toFixed(3)} s).` : '',
-      idle: 'Blau: die Animation «Ruhe», sie läuft gleichzeitig mit.', walk: 'Blau: die Animation «Laufen», sie läuft gleichzeitig mit.', attack: 'Blau: die Animation «Angriff», sie läuft gleichzeitig mit.'
+      idle: `Blau: die Animation «${ANIM_LABEL.idle}», sie läuft gleichzeitig mit.`, walk: `Blau: die Animation «${ANIM_LABEL.walk}», sie läuft gleichzeitig mit.`, attack: `Blau: die Animation «${ANIM_LABEL.attack}», sie läuft gleichzeitig mit.`
     }[c];
     refreshBone();
   }
@@ -416,6 +468,8 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
     }
   ];
   function setTour(i: number) {
+    // Die Erklärung spricht von Knochen des Silberfischs
+    if (i >= 0 && mob !== MOBS[0]) { pendingPoint = i; choose(MOBS[0].id); return; }
     tour = i;
     if (real && i >= 0) { TOUR[i].apply(); syncTimeline(); refreshLive(); }
     if (real && i < 0) { setCompare('off'); setExplode(0); setPaused(false); }
@@ -607,6 +661,7 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       if (bones.visible) syncBones();
     },
     buildControls(host) {
+      buildMob(host);
       const wrap = el('div', 'insp-wrap');
       host.append(wrap);
       build(wrap);
@@ -636,6 +691,38 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
     return s;
   }
 
+  /** Auswahl der Kreatur; bleibt beim Wechsel stehen, nur der Inspektor darunter wird neu aufgebaut */
+  function buildMob(host: HTMLElement) {
+    const s = section(host, 'Kreatur', `${MOBS.length} aus dem Mod UMR`);
+    const sel = el('select', 'select insp-select');
+    sel.setAttribute('aria-label', 'Kreatur wählen');
+    for (const m of MOBS) { const o = el('option', '', m.name); o.value = m.id; sel.append(o); }
+    sel.addEventListener('change', () => choose(sel.value as MobId));
+    s.append(sel);
+    const go = (d: number) => choose(MOBS[(MOBS.indexOf(wanted) + d + MOBS.length) % MOBS.length].id);
+    const nav = row(s);
+    button(nav, 'Vorige', () => go(-1));
+    button(nav, 'Nächste', () => go(1), 'primary');
+    const text = el('p', 'guide-text');
+    text.setAttribute('aria-live', 'polite');
+    s.append(text);
+    const facts = readouts(s, [{ key: 'kind', label: 'Gruppe' }, { key: 'hp', label: 'Lebenspunkte' }, { key: 'box', label: 'Trefferkasten (Blöcke)' }]);
+    const can = el('p', 'tiny');
+    s.append(can);
+    segmented<'game' | 'big'>(s, 'Grösse', [{ value: 'game', label: 'Wie im Spiel' }, { value: 'big', label: 'Vergrössert' }], big ? 'big' : 'game', (v) => { big = v === 'big'; fit(); });
+    segmented<'game' | 'hall'>(s, 'Licht', [{ value: 'game', label: 'Wie im Spiel' }, { value: 'hall', label: 'Ausstellung' }], gameLight.value ? 'game' : 'hall', (v) => { gameLight.value = v === 'game' ? 1 : 0; });
+    s.append(el('p', 'tiny', 'Ein Block ist einen Meter breit. Die graue Figur ist so gross wie eine Spielfigur (1,8 Blöcke). Die Blöcke sind eigene Zeichnungen.'));
+    refreshMob = () => {
+      sel.value = wanted.id;
+      text.textContent = wanted.text;
+      facts('kind', wanted.kind);
+      facts('hp', String(wanted.hp));
+      facts('box', wanted.box.map((v) => String(v).replace('.', ',')).join(' × '));
+      can.textContent = `Fähigkeiten: ${wanted.can}.`;
+    };
+    refreshMob();
+  }
+
   function build(wrap: HTMLElement) {
     ui = { wrap };
     const u = ui;
@@ -663,7 +750,7 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
 
     // --- Wiedergabe
     const pb = section(wrap, 'Wiedergabe');
-    u.animSeg = segmented<Anim>(pb, 'Animation', [{ value: 'idle', label: 'Ruhe' }, { value: 'walk', label: 'Laufen' }, { value: 'attack', label: 'Angriff' }], anim, (v) => setAnim(v));
+    u.animSeg = segmented<Anim>(pb, 'Animation', (['idle', 'walk', 'attack'] as Anim[]).map((value) => ({ value, label: ANIM_LABEL[value] })), anim, (v) => setAnim(v));
     const tr = el('div', 'ctl-row transport');
     pb.append(tr);
     const back = button(tr, '◀ Bild', () => step(-1));
@@ -816,10 +903,10 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       clips.append(rowEl);
     }
     mi.append(clips, el('p', 'tiny', '↻ = Schleife. Bilder: Länge geteilt durch den kleinsten Abstand zweier Schlüsselbilder.'));
-    note(mi, 'Modell aus einem UMR-Arbeitsstand, gerendert mit einem eigenen Bedrock-Loader für Three.js, grösser als im Spiel; kann vom aktuellen Mod-Stand abweichen.');
+    note(mi, 'Modell, Textur und Animationen aus dem Mod UMR (Stand 17. Dezember 2026), gerendert mit einem eigenen Bedrock-Loader für Three.js.');
     note(mi, r.unsupported.length
       ? `Der Loader stellt nicht alles dar. Übersprungen: ${r.unsupported.join(', ')}.`
-      : 'Loader: Knochen mit Pivots, Würfel mit UV je Fläche, Rotations- und Positionsschlüssel, lineare Interpolation. Diese Dateien enthalten nichts, was er überspringen müsste. Molang-Ausdrücke würde er melden und nie ausführen.');
+      : 'Loader: Knochen mit Pivots, Würfel mit UV je Fläche, Schlüssel für Drehung, Verschiebung und Grösse, lineare Interpolation. Diese Dateien enthalten nichts, was er überspringen müsste. Molang-Ausdrücke würde er melden und nie ausführen.');
 
     building = true;
     setCompare(compare);

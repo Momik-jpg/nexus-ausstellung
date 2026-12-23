@@ -18,3 +18,8 @@ for (const [depth, n, a, b] of REF) {
 }
 assert.ok(Math.abs(mae(fresh, fitLinear(train)) - 25.06) < 0.01, String(mae(fresh, fitLinear(train))));
 console.log('ok Baum und lineare Regression stimmen mit scikit-learn überein');
+
+// Das Modell des Projekts (LB259, validate_model.py): vier Merkmale, Tiefe 6, mittlerer Fehler auf sechs neuen Ländern 16,698 Mt
+const four = d.zeilen.map(([c, , pop, , y, gdp, energy, methane]) => ({ c, x: [pop, gdp, energy, methane], y }));
+const full = fitTree(four.filter((r) => !d.neu.includes(r.c)), 6), miss = mae(four.filter((r) => d.neu.includes(r.c)), (x) => predictTree(full, x));
+assert.ok(Math.abs(miss - 16.698) < 0.05, String(miss));

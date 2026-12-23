@@ -4,32 +4,34 @@ import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, contactShadow, light, mesh, box, glowPlane } from './kit';
 import { button, note, readouts, row } from '../ui/controls';
 import { place } from '../world/models';
-import { parseStoredNumber, readString, write } from '../core/storage';
+import { parseStoredNumber, readJSON, readString, write } from '../core/storage';
+import { autopilot, COOLDOWN, createStar, H, moveStars, newRun, SHIP_H, SHIP_W, stepRun, W } from './orbit-rules';
 
-// Web-Nachbau von Orbit Defender (C#, MonoGame): gleiche Spielregeln, Masse, Farben und Texte wie im Original,
-// neu geschrieben für den Browser. Alles besteht aus Rechtecken, auch die Schrift (5 × 7 Pixel).
-interface Star { x: number; y: number; s: number; v: number }
-interface Rock { x: number; y: number; size: number; vx: number; vy: number }
-interface Shot { x: number; y: number }
-
-const W = 1280, H = 720;
-const SHIP_W = 56, SHIP_H = 34, SHIP_SPEED = 430, SHOT_SPEED = 650, COOLDOWN = 0.22;
-// Eigener Schlüssel: Punkte aus dem früheren Minispiel zählten anders
-const HS_KEY = 'nexus.orbit.highscore.v2';
+// Web-Nachbau von Orbit Defender (C#, MonoGame). Die Regeln stehen in orbit-rules.ts, hier Bild, Schrift (5 × 7 Pixel) und
+// Bedienung. Abweichung vom Original: Die Schrift ist grösser, weil der Bildschirm im Raum weiter weg steht als ein Monitor.
+/** Rekord aus der ersten Fassung (eine Zahl); wird in die Bestenliste übernommen */
+const HS_KEY = 'nexus.orbit.highscore.v2', LIST_KEY = 'nexus.orbit.highscores';
+interface Best { score: number; level: number }
+function loadBest(): Best[] {
+  const v = readJSON<unknown>(LIST_KEY, null);
+  if (Array.isArray(v)) return v.filter((e): e is Best => !!e && Number.isFinite(e.score) && Number.isFinite(e.level) && e.score > 0).map(({ score, level }) => ({ score: Math.floor(score), level: Math.floor(level) })).sort((a, b) => b.score - a.score).slice(0, 10);
+  const old = parseStoredNumber(readString(HS_KEY), 0, 0, 1e9);
+  return old ? [{ score: old, level: Math.floor(old / 350) + 1 }] : [];
+}
 
 const GLYPHS: Record<string, string> = {
   A: '0E11111F111111', B: '1E11111E11111E', C: '0E11101010110E', D: '1E11111111111E', E: '1F10101E10101F', F: '1F10101E101010', G: '0E11101713110F',
-  H: '1111111F111111', I: '0E04040404040E', J: '0702020202120C', K: '11121418141211', L: '1010101010101F', M: '111B1515111111', N: '11191513111111',
+  H: '1111111F111111', I: '1F04040404041F', J: '0702020202120C', K: '11121418141211', L: '1010101010101F', M: '111B1515111111', N: '11191513111111',
   O: '0E11111111110E', P: '1E11111E101010', Q: '0E11111115120D', R: '1E11111E141211', S: '0F10100E01011E', T: '1F040404040404', U: '1111111111110E',
   V: '11111111110A04', W: '1111111515150A', X: '11110A040A1111', Y: '11110A04040404', Z: '1F01020408101F', 0: '0E11131519110E', 1: '040C040404040E',
   2: '0E11010204081F', 3: '1F02040201110E', 4: '02060A121F0202', 5: '1F101E0101110E', 6: '0608101E11110E', 7: '1F010204080808', 8: '0E11110E11110E',
-  9: '0E11110F01020C', '.': '0000000000000C'
+  9: '0E11110F01020C', '.': '00000000000404'
 };
 
 /** Pixelschrift; align 0 = links, 0.5 = zentriert */
 function pixelText(g: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, color: string, align = 0): void {
   g.fillStyle = color;
-  let cx = Math.round(x - (text.length * 6 - 1) * px * align);
+  let cx = Math.round((x - (text.length * 6 - 1) * px * align) / px) * px;
   for (const ch of text) {
     const hex = GLYPHS[ch];
     if (hex) for (let r = 0; r < 7; r++) {
@@ -144,111 +146,83 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   }
 
   // ---------- Spiel ----------
-  let mode: 'attract' | 'play' | 'over' = 'attract';
-  let x = W / 2, y = 630, score = 0, lives = 3, cooldown = 0, spawn = 0, time = 0;
-  let rocks: Rock[] = [];
-  let shots: Shot[] = [];
+  // 'attract' führt das Spiel vor und zeigt dazwischen das Menü des Originals
+  let mode: 'attract' | 'play' | 'pause' | 'over' = 'attract', run = newRun(), rank = -1, show = 0;
+  const DEMO = 26, MENU = 9;
   const held = { left: false, right: false, up: false, down: false, fire: false };
-  const stars: Star[] = Array.from({ length: 90 }, (_, i) => ({ x: (i * 9301 + 49297) % W, y: (i * 23327 + 1234) % H, s: 1 + (i % 3), v: 20 + (i * 37) % 70 }));
-  // Ein veränderter Eintrag («abc») ergab früher NaN: Der Rekord zeigte «NaN» und liess sich nie mehr überbieten
-  let high = parseStoredNumber(readString(HS_KEY), 0, 0, 1e9);
+  const stars = Array.from({ length: 90 }, () => createStar(true));
+  let best = loadBest();
   let out: (k: string, v: string) => void = () => {};
   let drawAcc = 0;
-  const level = () => Math.floor(score / 350) + 1;
-
-  const reset = () => { score = 0; lives = 3; rocks = []; shots = []; spawn = 0.4; time = 0; cooldown = 0; x = W / 2; y = 630; };
-  const start = () => { reset(); mode = 'play'; env.toast('WASD oder Pfeile fliegen, Leertaste schiesst'); };
-
-  const loseLife = () => {
-    if (mode !== 'play') return;
-    lives--;
-    env.toast(lives > 0 ? `Noch ${lives} Leben` : 'Run beendet');
-    if (lives > 0) return;
-    mode = 'over';
-    if (score > high) { high = score; write(HS_KEY, String(high)); }
-  };
+  const start = () => { run = newRun(); mode = 'play'; env.toast('WASD oder Pfeile fliegen, Leertaste schiesst, P macht Pause'); };
 
   const step = (dt: number) => {
-    for (const s of stars) { s.y += s.v * dt; if (s.y > H) s.y -= H; }
-    if (mode === 'over') return;
-    time += dt;
-    let dx = 0, dy = 0, shoot = false;
-    if (mode === 'play') {
-      dx = +held.right - +held.left; dy = +held.down - +held.up; shoot = held.fire;
-    } else {
-      // Vorführung: zielt auf den tiefsten Asteroiden
-      const aim = rocks.reduce<Rock | null>((best, r) => (!best || r.y > best.y ? r : best), null);
-      if (aim) { const d = aim.x + aim.size / 2 + aim.vx * 0.5 - x; dx = Math.abs(d) < 8 ? 0 : Math.sign(d); shoot = Math.abs(d) < 26; }
+    moveStars(stars, dt);
+    if (mode === 'over' || mode === 'pause') return;
+    if (mode === 'attract') {
+      show = (show + dt) % (DEMO + MENU);
+      if (show > DEMO) return;
+      stepRun(run, autopilot(run), dt);
+      if (run.lives <= 0) run = newRun();
+      return;
     }
-    const n = Math.hypot(dx, dy) || 1;
-    x = Math.min(W - SHIP_W / 2, Math.max(SHIP_W / 2, x + dx / n * SHIP_SPEED * dt));
-    y = Math.min(H - SHIP_H / 2, Math.max(SHIP_H / 2, y + dy / n * SHIP_SPEED * dt));
-    cooldown = Math.max(0, cooldown - dt);
-    if (shoot && cooldown <= 0) { shots.push({ x: x - 3, y: y - SHIP_H / 2 - 18 }); cooldown = COOLDOWN; }
-    for (const s of shots) s.y -= SHOT_SPEED * dt;
-    const L = level();
-    spawn -= dt;
-    if (spawn <= 0) {
-      spawn = Math.max(0.32, 1.1 - 0.08 * (L - 1));
-      const size = 30 + Math.random() * 52;
-      rocks.push({ x: Math.random() * (W - size), y: -size, size, vx: (Math.random() - 0.5) * 90, vy: 125 * (1 + 0.13 * (L - 1)) + 25 + Math.random() * 70 });
-    }
-    for (const r of rocks) { r.x += r.vx * dt; r.y += r.vy * dt; if (r.x < 0 || r.x > W - r.size) { r.vx = -r.vx; r.x = Math.min(W - r.size, Math.max(0, r.x)); } }
-    const gone = new Set<Rock | Shot>();
-    for (const r of rocks) {
-      for (const s of shots) if (!gone.has(s) && !gone.has(r) && s.x < r.x + r.size && s.x + 6 > r.x && s.y < r.y + r.size && s.y + 18 > r.y) {
-        gone.add(r); gone.add(s);
-        score += Math.round(14 + 0.58 * r.size + 4 * (L - 1));
-      }
-      if (gone.has(r)) continue;
-      const hit = x - SHIP_W / 2 < r.x + r.size && x + SHIP_W / 2 > r.x && y - SHIP_H / 2 < r.y + r.size && y + SHIP_H / 2 > r.y;
-      // Ein Treffer und ein durchgelassener Asteroid kosten je ein Leben
-      if (hit || r.y > H) { gone.add(r); loseLife(); }
-    }
-    rocks = rocks.filter((r) => !gone.has(r));
-    shots = shots.filter((s) => !gone.has(s) && s.y > -18);
+    const lost = stepRun(run, { dx: +held.right - +held.left, dy: +held.down - +held.up, fire: held.fire }, dt);
+    if (!lost) return;
+    env.toast(run.lives > 0 ? `Noch ${run.lives} Leben` : 'Run beendet');
+    if (run.lives > 0) return;
+    mode = 'over';
+    const entry = { score: run.score, level: run.level };
+    if (run.score > 0) best = [...best, entry].sort((a, b) => b.score - a.score).slice(0, 10);
+    rank = best.indexOf(entry);
+    if (rank >= 0) write(LIST_KEY, best);
   };
 
   const draw = () => {
-    const g = screen.ctx;
+    const g = screen.ctx, rect = (x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(Math.trunc(x), Math.trunc(y), Math.trunc(w), Math.trunc(h)); };
+    const center = (t: string, y: number, px: number, c: string) => pixelText(g, t, W / 2, y, px, c, 0.5);
+    const list = (y: number, n: number) => { if (!best.length) center('NOCH KEINE EINTRAEGE', y, 4, '#c8d3e0'); best.slice(0, n).forEach((e, i) => center(`${i + 1}. ${e.score} P  L${e.level}`, y + i * 36, 4, mode === 'over' && i === rank ? '#aaffdc' : '#c8d3e0')); };
+    const menu = mode === 'attract' && show > DEMO;
     g.setTransform(RES, 0, 0, RES, 0, 0);
-    g.fillStyle = '#070b12'; g.fillRect(0, 0, W, H);
-    g.fillStyle = '#0b111d'; g.fillRect(0, 0, W, H / 5);
-    g.fillStyle = '#0c1822'; g.fillRect(0, H - 90, W, 90);
-    g.fillStyle = '#d5dbe2';
-    for (const s of stars) g.fillRect(s.x, s.y, s.s, s.s);
-    if (mode !== 'over') {
-      g.fillStyle = '#5ceac7';
-      for (const s of shots) g.fillRect(s.x, s.y, 6, 18);
-      for (const r of rocks) {
-        g.fillStyle = '#996f56'; g.fillRect(r.x, r.y, r.size, r.size);
-        g.fillStyle = '#e2bc99'; g.fillRect(r.x + r.size * 0.28, r.y + r.size * 0.28, r.size * 0.44, r.size * 0.44);
-      }
-      const l = x - SHIP_W / 2, t = y - SHIP_H / 2;
-      g.fillStyle = '#4aa2f2'; g.fillRect(l, t + 15, 17, 19); g.fillRect(l + SHIP_W - 17, t + 15, 17, 19);
-      g.fillStyle = '#d9ecff'; g.fillRect(x - 8.5, t, 17, SHIP_H);
-      g.fillStyle = '#7ad5ff'; g.fillRect(x - 4, t + 7, 8, 10);
+    rect(0, 0, W, H, '#070b12');
+    rect(0, 0, W, H * 0.2, '#0b111d');
+    rect(0, H - 90, W, 90, '#0c1822');
+    for (const s of stars) { const v = Math.round(s.light * 255); rect(s.x, s.y, s.size, s.size, `rgb(${v} ${v} ${v})`); }
+    if (menu) {
+      center('ORBIT DEFENDER', 56, 8, '#9ce2ff');
+      center('ARCADE IM WELTRAUM', 136, 4, '#ffffff');
+      center('IM PANEL SPIELEN WAEHLEN', 188, 4, '#aaffdc');
+      center('WASD ODER PFEILE  SPACE SCHIESSEN  P PAUSE', 236, 4, '#c8d3e0');
+      center('TOP 10 HIGHSCORES', 300, 4, '#ffdfa5');
+      list(348, 10);
+      screen.tex.needsUpdate = true;
+      return;
     }
-    if (mode === 'play') {
-      pixelText(g, `SCORE ${score}  LIVES ${lives}  LEVEL ${level()}  TIME ${time.toFixed(1)}`, 24, 22, 3, '#ffffff');
-      g.fillStyle = '#2e3d4f'; g.fillRect(24, 56, 170, 10);
-      g.fillStyle = '#5ceac7'; g.fillRect(24, 56, 170 * (1 - cooldown / COOLDOWN), 10);
-    } else if (mode === 'attract') {
-      pixelText(g, 'ORBIT DEFENDER', W / 2, 118, 8, '#9ce2ff', 0.5);
-      pixelText(g, 'ARCADE IM WELTRAUM', W / 2, 206, 3, '#ffffff', 0.5);
-      pixelText(g, 'IM PANEL SPIELEN WAEHLEN', W / 2, 260, 3, '#93f0b4', 0.5);
-      pixelText(g, 'WASD ODER PFEILE  SPACE SCHIESSEN', W / 2, 300, 3, '#c8d2dc', 0.5);
-      if (high) pixelText(g, `HIGHSCORE ${high}`, W / 2, 350, 3, '#ffe0a0', 0.5);
-    } else {
-      pixelText(g, 'RUN BEENDET', W / 2, 200, 8, '#9ce2ff', 0.5);
-      pixelText(g, `SCORE ${score}  LEVEL ${level()}`, W / 2, 300, 4, '#ffffff', 0.5);
-      pixelText(g, 'IM PANEL SPIELEN WAEHLEN', W / 2, 370, 3, '#93f0b4', 0.5);
+    const { x, y } = run;
+    rect(x - SHIP_W * 0.5, y - SHIP_H * 0.2, SHIP_W * 0.32, SHIP_H * 0.58, '#4aa2f2'); rect(x + SHIP_W * 0.18, y - SHIP_H * 0.2, SHIP_W * 0.32, SHIP_H * 0.58, '#4aa2f2');
+    rect(x - SHIP_W * 0.16, y - SHIP_H * 0.5, SHIP_W * 0.32, SHIP_H, '#d9ecff');
+    rect(x - SHIP_W * 0.1, y - SHIP_H * 0.37, SHIP_W * 0.2, SHIP_H * 0.28, '#7ad5ff');
+    for (const s of run.shots) rect(s.x - 3, s.y, 6, 18, '#5ceac7');
+    for (const r of run.rocks) {
+      const n = Math.trunc(r.size);
+      rect(r.x - n * 0.5, r.y - n * 0.5, n, n, '#996f56'); rect(r.x - n * 0.22, r.y - n * 0.22, n * 0.44, n * 0.44, '#e2bc99');
+    }
+    pixelText(g, `SCORE ${run.score}  LIVES ${run.lives}  LEVEL ${run.level}  TIME ${run.time.toFixed(1)}`, 24, 20, 4, '#ffffff');
+    rect(24, 60, 232, 12, '#2e3d4f'); rect(24, 60, 232 * (1 - run.cooldown / COOLDOWN), 12, '#5ceac7');
+    if (mode === 'attract') center('VORFUEHRUNG  IM PANEL SPIELEN WAEHLEN', H - 48, 4, '#aaffdc');
+    if (mode === 'pause' || mode === 'over') { g.fillStyle = `rgb(4 5 8 / ${mode === 'pause' ? 0.55 : 0.6})`; g.fillRect(0, 0, W, H); }
+    if (mode === 'pause') { center('PAUSE', 316, 8, '#ffffff'); center('P FORTSETZEN', 404, 4, '#aaffdc'); }
+    if (mode === 'over') {
+      center('RUN BEENDET', 180, 8, '#ffbfbf');
+      center(`SCORE ${run.score}  LEVEL ${run.level}`, 268, 4, '#ffffff');
+      center(rank >= 0 ? 'HIGHSCORE GESPEICHERT' : run.score ? 'NICHT IN DEN TOP 10' : 'NOCH KEINE PUNKTE', 312, 4, '#a4d6ff');
+      center('IM PANEL SPIELEN WAEHLEN', 356, 4, '#aaffdc');
+      list(424, 6);
     }
     screen.tex.needsUpdate = true;
   };
-  reset();
   // Die Vorführung beginnt mitten im Flug statt vor leerem Himmel
-  for (let i = 0; i < 120; i++) step(1 / 30);
+  for (let i = 0; i < 240; i++) step(1 / 30);
+  show = 0;
   draw();
 
   const KEYS: Record<string, keyof typeof held> = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down', ' ': 'fire' };
@@ -270,17 +244,18 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
     view: new THREE.Vector3(-1.2, 2.2, 1.6),
     light: light([0, 6.9, -4.6], [0, 0, -6], 0xeaf2ff, 70, 0.5),
     update(dt, _t, active) {
-      if (!active && mode === 'play') return; // pausiert, solange man nicht im Raum ist
+      if (!active && mode === 'play') return; // steht still, solange man nicht im Raum ist
       step(Math.min(dt, 0.05));
       if (mode === 'over' && !active) mode = 'attract';
       drawAcc += dt;
       // Im Spiel 30 Bilder pro Sekunde, in der Vorführung und ausserhalb des Raums 15
       if (drawAcc > (mode === 'play' && active ? 1 / 30 : 1 / 15)) { drawAcc = 0; draw(); }
       if (lever) { lever.rotation.z = (+held.left - +held.right) * 0.22; lever.rotation.x = (+held.down - +held.up) * 0.22; }
-      out('score', mode === 'attract' ? '–' : String(score));
-      out('level', mode === 'attract' ? '–' : String(level()));
-      out('high', String(high));
-      out('lives', mode === 'play' ? String(lives) : '–');
+      const own = mode !== 'attract';
+      out('score', own ? String(run.score) : '–');
+      out('level', own ? String(run.level) : '–');
+      out('high', String(best[0]?.score ?? 0));
+      out('lives', own ? String(run.lives) : '–');
     },
     buildControls(host) {
       button(host, 'Spielen', start, 'primary');
@@ -291,12 +266,16 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
         { key: 'score', label: 'Punkte', value: '–' },
         { key: 'lives', label: 'Leben', value: '–' },
         { key: 'level', label: 'Level', value: '1' },
-        { key: 'high', label: 'Rekord (lokal)', value: String(high) }
+        { key: 'high', label: 'Rekord (lokal)', value: String(best[0]?.score ?? 0) }
       ]);
-      note(host, 'Tastatur: WASD oder Pfeiltasten fliegen, Leertaste schiesst. Regeln, Masse und Farben folgen dem C#-Original; dieser Nachbau läuft im Browser und speichert den Rekord nur hier.');
+      note(host, 'Tastatur: WASD oder Pfeiltasten fliegen, Leertaste schiesst, P macht Pause. Regeln, Masse und Farben sind aus dem C#-Original übertragen; nur die Schrift ist grösser. Die Bestenliste liegt nur in diesem Browser.');
     },
-    onLeave() { release(); if (mode === 'play') mode = 'attract'; },
+    onLeave() { release(); if (mode === 'play' || mode === 'pause') { mode = 'attract'; run = newRun(); show = 0; } },
     key(e, down) {
+      if ((mode === 'play' || mode === 'pause') && e.key.toLowerCase() === 'p') {
+        if (down && !e.repeat) { release(); mode = mode === 'play' ? 'pause' : 'play'; }
+        return true;
+      }
       if (mode !== 'play') return false;
       const k = KEYS[e.key.toLowerCase()];
       if (!k) return false;

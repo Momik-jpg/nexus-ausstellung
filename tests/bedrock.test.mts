@@ -1,8 +1,9 @@
 // Prüft, dass der Modell-Loader Dateiinhalte nur als Daten liest. Ausführen: npm test
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { buildRig, parseKeys, type AnimFile, type GeoFile } from '../src/exhibits/bedrock.ts';
+import { MOBS } from '../src/exhibits/mobs.ts';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name); };
@@ -117,4 +118,24 @@ t('Explosionsansicht: bei 0 unverändert, bei 1 rücken Würfel auseinander, zur
   near(spread(), closed, 1e-9);
   for (const b of rig.bones) near(b.group.position.distanceTo(b.restPos), 0, 1e-12);
 });
+// ---- Weitere Kreaturen in Raum 01
+for (const id of MOBS.map((m) => m.id).filter((m) => m !== 'corrupted_silverfish')) {
+  t(`${id}: drei Clips, nichts übersprungen, alle Knochen vorhanden, Bilder zur Angabe passend`, () => {
+    const { geo, anim } = read(`mobs/${id}.json`) as { geo: GeoFile; anim: AnimFile };
+    const mob = MOBS.find((m) => m.id === id)!, rig = buildRig(geo, anim, new THREE.MeshStandardMaterial());
+    const names = new Set(rig.bones.map((b) => b.name)), issues = new Set<string>();
+    assert.ok(rig.cubeCount > 20);
+    for (const clip of ['idle', 'walk', 'attack']) assert.ok(rig.info(clip)!.animated.length > 0, clip);
+    for (const a of Object.values(anim.animations)) for (const [bone, ch] of Object.entries(a.bones ?? {})) {
+      assert.ok(names.has(bone), `Knochen ${bone} fehlt`);
+      for (const kind of ['rotation', 'position', 'scale'] as const) parseKeys((ch as Record<string, unknown>)[kind], kind, issues);
+    }
+    assert.deepEqual([...issues], []);
+    const file = (name: string) => new URL(`../public/models/umr/mobs/${name}`, import.meta.url);
+    // Breite und Höhe stehen im Kopf der PNG-Datei
+    const png = readFileSync(file(`${id}.png`));
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], rig.textureSize);
+    assert.equal(existsSync(file(`${id}_glow.png`)), mob.glow);
+  });
+}
 console.log(`${n} Prüfungen bestanden`);

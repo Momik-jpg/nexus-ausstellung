@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, light, mesh, box } from './kit';
-import { button, el, group, list, note, segmented } from '../ui/controls';
+import { el, group, list, note, segmented, slider } from '../ui/controls';
+import { drawPhone, H, NAV_Y, phoneKey, sampleExams, TABS, W, type Exam, type Scheme, type Tab } from './phone';
 import { createClock } from './clock';
 import { readJSON, STORAGE_FAILED, write } from '../core/storage';
 
-interface Exam { id: string; name: string; at: number; }
 const KEY = 'nexus.countdown.exams';
 /** Mitte der ersten Kalenderspalte */
 const CAL_X = 1.9;
@@ -26,6 +26,9 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
   const { mats } = env;
   const root = new THREE.Group();
   let exams = load();
+  // Ohne eigene Prüfungen zeigt das Handy drei erfundene; gespeichert werden sie nicht
+  const samples = sampleExams(Date.now());
+  const shown = () => (exams.length ? exams : samples);
 
   // Übergrosses Handy mit der Oberfläche der App
   const PW = 1.9, PH = 4.12, R = 0.24;
@@ -40,7 +43,7 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
   const keys = mesh(box(0.03, 0.5, 0.06), mats.metal);
   keys.position.set(PW / 2 + 0.03, 3.1, -5.54);
   root.add(keys);
-  const disp = canvasScreen(720, 1600);
+  const disp = canvasScreen(W, H);
   disp.tex.generateMipmaps = true;
   disp.tex.minFilter = THREE.LinearMipmapLinearFilter;
   disp.tex.anisotropy = 8;
@@ -90,7 +93,7 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
       const day = i - first + 1;
       const cx = CAL_X + (i % 7) * DAY_W, cy = CAL_Y - Math.floor(i / 7) * DAY_H;
       if (day < 1 || day > days) { tiles.setMatrixAt(i, hidden); inlays.setMatrixAt(i, hidden); continue; }
-      const has = exams.some((e) => { const d = new Date(e.at); return d.getFullYear() === y && d.getMonth() === mo && d.getDate() === day; });
+      const has = shown().some((e) => { const d = new Date(e.at); return d.getFullYear() === y && d.getMonth() === mo && d.getDate() === day; });
       m4.makeTranslation(cx, cy, -10.94);
       tiles.setMatrixAt(i, m4);
       const isToday = today.getFullYear() === y && today.getMonth() === mo && today.getDate() === day;
@@ -111,87 +114,18 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
   };
 
   const save = () => { if (!write(KEY, exams)) env.toast(STORAGE_FAILED); };
-  const next = () => exams.filter((e) => e.at > Date.now()).sort((a, b) => a.at - b.at)[0] ?? null;
+  const next = () => shown().filter((e) => e.at > Date.now()).sort((a, b) => a.at - b.at)[0] ?? null;
 
-  // Farben der App (helles und dunkles Schema)
-  const SCHEMES = {
-    dark: { bg: '#171b20', card: '#22272e', text: '#e9edf2', soft: '#a9b3bf', accent: '#b6cbe2', chip: '#33404e', button: '#465566', onButton: '#ffffff', line: '#3b444e' },
-    light: { bg: '#f3f5f7', card: '#ffffff', text: '#20252b', soft: '#5b6570', accent: '#405a78', chip: '#e8edf3', button: '#405a78', onButton: '#ffffff', line: '#c5ced8' }
-  };
-  let scheme: keyof typeof SCHEMES = 'dark';
-  /** «in 23 Std 59 Min» wie in der App */
-  const until = (at: number) => {
-    const min = Math.max(0, Math.floor((at - Date.now()) / 60000)), d = Math.floor(min / 1440), h = Math.floor(min / 60) % 24, m = min % 60;
-    return d ? `in ${d} ${d === 1 ? 'Tag' : 'Tagen'} ${h} Std` : h ? `in ${h} Std ${m} Min` : `in ${m} Min`;
-  };
-  let drawn = '';
-  const draw = (force = false) => {
-    const n = next();
-    const later = n ? exams.filter((e) => e.at > n.at).sort((a, b) => a.at - b.at) : [];
-    // Nur neu zeichnen, wenn sich ein angezeigter Text ändert
-    const key = JSON.stringify([scheme, n && [n.id, until(n.at)], later.slice(0, 2).map((e) => [e.id, until(e.at)])]);
-    if (!force && key === drawn) return;
+  let tab: Tab = 'exams', scheme: Scheme = 'dark', grade = 5, drawn = '';
+  const draw = () => {
+    const state = { tab, scheme, grade, exams: shown(), now: Date.now() }, key = phoneKey(state);
+    if (key === drawn) return;
     drawn = key;
-    const c = SCHEMES[scheme], g = disp.ctx;
-    const text = (s: string, x: number, y: number, size: number, color: string, weight = 400, align: CanvasTextAlign = 'left') => { g.font = `${weight} ${size}px "IBM Plex Sans"`; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y); };
-    const fill = (x: number, y: number, w: number, h: number, r: number, color: string, border?: string) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = color; g.fill(); if (border) { g.strokeStyle = border; g.lineWidth = 2; g.stroke(); } };
-    const dial = (x: number, y: number, r: number, color: string) => { g.strokeStyle = color; g.lineWidth = 4; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.moveTo(x, y - r * 0.55); g.lineTo(x, y); g.lineTo(x + r * 0.4, y + r * 0.3); g.stroke(); };
-    const short = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
-    const when = (at: number) => new Date(at).toLocaleString('de-CH', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-    g.clearRect(0, 0, 720, 1600);
-    g.save();
-    g.beginPath(); g.roundRect(0, 0, 720, 1600, 76); g.clip();
-    g.fillStyle = c.bg; g.fillRect(0, 0, 720, 1600);
-    g.fillStyle = c.card; g.fillRect(0, 0, 720, 130);
-    text('Prüfungen', 40, 88, 40, c.text, 600);
-    text('Deine Prüfungen', 32, 200, 39, c.text, 600);
-    text('Termine finden und Lernen planen', 32, 244, 25, c.soft);
-    fill(28, 270, 664, 330, 16, c.card);
-    fill(50, 302, 620, 92, 10, c.bg, c.soft);
-    g.strokeStyle = c.soft; g.lineWidth = 5; g.beginPath(); g.arc(90, 344, 12, 0, Math.PI * 2); g.moveTo(99, 353); g.lineTo(110, 364); g.stroke();
-    text('Suchen', 142, 359, 29, c.soft);
-    const total = (n ? 1 : 0) + later.length;
-    text(`${total} ${total === 1 ? 'Prüfung' : 'Prüfungen'}`, 50, 452, 24, c.soft, 500);
-    text('Filter', 670, 452, 26, c.accent, 600, 'right');
-    ['Alle', '7 Tage', '30 Tage', '90 Tage'].forEach((s, i) => {
-      const x = 50 + [0, 146, 296, 460][i], w = [130, 134, 148, 148][i];
-      fill(x, 492, w, 80, 8, i ? c.card : c.chip, i ? c.soft : undefined);
-      text(s, x + w / 2, 541, 25, c.text, 500, 'center');
-    });
-    fill(28, 626, 664, 486, 16, c.card, c.line);
-    text('Nächste Prüfung', 56, 694, 26, c.accent, 600);
-    if (n) {
-      text(short(n.name, 22), 56, 800, 42, c.text, 600);
-      dial(72, 852, 15, c.soft); text(when(n.at), 104, 861, 26, c.soft);
-      fill(56, 918, 608, 76, 10, c.chip); dial(96, 956, 16, c.text); text(until(n.at), 134, 967, 32, c.text, 600);
-      fill(56, 1012, 608, 80, 10, c.button); text('Lernen planen', 360, 1062, 28, c.onButton, 600, 'center');
-    } else {
-      text('Keine Prüfung', 56, 800, 42, c.text, 600);
-      text('Im Panel eine Prüfung eintragen.', 56, 852, 27, c.soft);
-    }
-    later.slice(0, 2).forEach((e, i) => {
-      const y = 1138 + i * 140;
-      fill(28, y, 664, 124, 16, c.card, c.line);
-      text(short(e.name, 24), 56, y + 54, 31, c.text, 600);
-      text(`${when(e.at)}  ·  ${until(e.at)}`, 56, y + 96, 23, c.soft);
-    });
-    if (!later.length) { fill(28, 1138, 664, 72, 12, c.card); text('Keine weiteren Prüfungen im aktuellen Filter.', 50, 1183, 25, c.soft); }
-    g.fillStyle = c.card; g.fillRect(0, 1452, 720, 148);
-    g.fillStyle = c.accent; g.fillRect(0, 1450, 145, 4);
-    ['Prüfungen', 'Plan', 'Agenda', 'Noten', 'Optionen'].forEach((s, i) => {
-      const x = 72 + i * 144, col = i ? c.soft : c.accent;
-      g.strokeStyle = col; g.lineWidth = 4; g.beginPath();
-      if (i === 0) { g.moveTo(x - 20, 1494); g.lineTo(x, 1483); g.lineTo(x + 20, 1494); g.lineTo(x, 1505); g.closePath(); g.moveTo(x - 11, 1501); g.lineTo(x - 11, 1512); g.lineTo(x + 11, 1512); g.lineTo(x + 11, 1501); }
-      else if (i === 1) { g.arc(x, 1497, 16, 0, Math.PI * 2); g.moveTo(x, 1487); g.lineTo(x, 1498); g.lineTo(x + 8, 1503); }
-      else if (i === 2) { g.rect(x - 15, 1484, 30, 28); g.moveTo(x - 15, 1493); g.lineTo(x + 15, 1493); }
-      else if (i === 3) { g.rect(x - 15, 1482, 30, 30); g.moveTo(x - 7, 1491); g.lineTo(x + 7, 1491); g.moveTo(x - 7, 1503); g.lineTo(x + 7, 1503); }
-      else { g.arc(x, 1497, 6, 0, Math.PI * 2); g.moveTo(x + 15, 1497); g.arc(x, 1497, 15, 0, Math.PI * 2); }
-      g.stroke();
-      text(s, x, 1548, 21, col, i ? 400 : 600, 'center');
-    });
-    g.restore();
+    drawPhone(disp.ctx, state);
     disp.tex.needsUpdate = true;
   };
+  /** Ansicht wechseln, ob im Panel oder mit einem Klick auf die untere Leiste des Handys */
+  let showTab: (t: Tab) => void = (t) => { tab = t; draw(); };
 
   let listEl: HTMLOListElement | null = null;
   const refresh = () => {
@@ -228,7 +162,18 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
       if (acc >= 0.25) { acc = 0; draw(); }
     },
     buildControls(host) {
-      segmented<'dark' | 'light'>(host, 'Darstellung der App', [{ value: 'dark', label: 'Dunkel' }, { value: 'light', label: 'Hell' }], scheme, (v) => { scheme = v; draw(); });
+      const tabs = el('div'), gradeBox = el('div');
+      host.append(tabs, gradeBox);
+      showTab = (t) => {
+        tab = t;
+        tabs.replaceChildren();
+        segmented<Tab>(tabs, 'Ansicht der App', TABS, tab, (v) => { tab = v; gradeBox.hidden = v !== 'grades'; draw(); });
+        gradeBox.hidden = t !== 'grades';
+        draw();
+      };
+      slider(gradeBox, 'Dritte Note', 1, 6, 0.25, grade, (v) => { grade = v; draw(); }, (v) => v.toFixed(2));
+      showTab(tab);
+      segmented<Scheme>(host, 'Darstellung der App', [{ value: 'dark', label: 'Dunkel' }, { value: 'light', label: 'Hell' }], scheme, (v) => { scheme = v; draw(); });
       const g = group(host, 'Prüfung eintragen');
       const form = el('form', 'form');
       const nameId = `cd-name`, dateId = `cd-date`;
@@ -255,12 +200,16 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
       });
       g.append(form);
       listEl = list(host, 'ctl-items');
-      if (!exams.length) button(host, 'Beispiel in 3 Wochen eintragen', () => {
-        exams.push({ id: crypto.randomUUID(), name: 'Beispielprüfung', at: Date.now() + 21 * 86400000 });
-        save(); refresh();
-      });
-      note(host, 'Gespeichert wird nur lokal in deinem Browser (localStorage). Das Handy zeigt die Startseite der Android-App, nachgebaut für den Browser; Suche, Stundenplan, Noten und Widgets gibt es nur in der App.');
+      note(host, 'Gespeichert wird nur lokal in deinem Browser (localStorage). Ohne eigene Prüfungen zeigt das Handy erfundene Beispiele; Stundenplan und Noten sind immer Beispiele. Die vier Ansichten sind nach der Android-App nachgebaut und lassen sich auch mit einem Klick auf die Leiste unten am Handy wechseln. Suche, Kalenderabgleich und Widgets gibt es nur in der App.');
       refresh();
+    },
+    pointer(ray, type) {
+      if (type !== 'down') return false;
+      const uv = ray.intersectObject(face)[0]?.uv;
+      if (!uv || (1 - uv.y) * H < NAV_Y) return false;
+      const t = TABS[Math.floor(uv.x * 5)];
+      if (t) showTab(t.value); else env.toast('Die Optionen gibt es nur in der App.');
+      return true;
     }
   };
 }

@@ -4,13 +4,10 @@ import type { Exhibit, ExhibitEnv } from './types';
 import { box, canvasScreen, hitPlaneY, light, mesh, grain } from './kit';
 import { el, group, list, note, readouts, segmented, slider } from '../ui/controls';
 import { model } from '../world/models';
+import { clockText, drawControl, MANUAL, nextBoundary, SCHEDULE, SH, SW, type Entry, type Hit, type Page, type Zone } from './control';
 
 // Nachbau von «Classroom Internet Control»: Lehrpersonen schalten das Internet je Schulzimmer, von Hand oder nach
 // Zeitplan, und jede Änderung steht im Audit-Log. Oberfläche und Farben folgen dem Dashboard des Projekts, neu gezeichnet.
-
-const GREEN = '#0f7d6c', RED = '#b63a2b';
-interface Zone { name: string; info: string; use: string; online: boolean; source: string; from: number; to: number; x: number }
-const clockText = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
 export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
   const { mats } = env;
@@ -18,15 +15,15 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
 
   // Beispieldaten: drei Zimmer mit je einer Sperrzeit
   const zones: Zone[] = [
-    { name: 'Zimmer A1', info: 'VLAN 110', use: 'Informatikraum', online: true, source: 'Initialisierung', from: 8 * 60, to: 9 * 60 + 30, x: -3.85 },
-    { name: 'Zimmer A2', info: 'VLAN 111', use: 'Mathematik', online: true, source: 'Initialisierung', from: 10 * 60, to: 11 * 60 + 30, x: 0 },
-    { name: 'Zimmer A3', info: 'VLAN 112', use: 'Sprachen', online: true, source: 'Initialisierung', from: 13 * 60 + 30, to: 15 * 60, x: 3.85 }
+    { name: 'Zimmer A1', subnet: '10.10.110.0/24', vlan: 110, use: 'Informatikraum', online: true, source: 'Initialisierung', changed: 420, manualUntil: null, from: 8 * 60, to: 9 * 60 + 30, x: -3.85 },
+    { name: 'Zimmer A2', subnet: '10.10.111.0/24', vlan: 111, use: 'Mathematik', online: true, source: 'Initialisierung', changed: 420, manualUntil: null, from: 10 * 60, to: 11 * 60 + 30, x: 0 },
+    { name: 'Zimmer A3', subnet: '10.10.112.0/24', vlan: 112, use: 'Sprachen', online: true, source: 'Initialisierung', changed: 420, manualUntil: null, from: 13 * 60 + 30, to: 15 * 60, x: 3.85 }
   ];
-  const audit: { at: number; zone: string; online: boolean; source: string }[] = [];
+  const audit: Entry[] = [];
   let time = 7 * 60 + 30;
 
   // ---------- Wandbildschirm mit dem Dashboard ----------
-  const SW = 1600, SH = 860, sw = 6.2, sh = sw * SH / SW;
+  const sw = 6.2, sh = sw * SH / SW;
   const screen = canvasScreen(SW, SH);
   const frame = mesh(box(sw + 0.16, sh + 0.16, 0.1), mats.blackMetal);
   frame.position.set(1.3, 4.3, -10.9);
@@ -38,42 +35,8 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
   face.position.set(1.3, 4.3, -10.84);
   root.add(frame, face);
 
-  const drawScreen = () => {
-    const g = screen.ctx;
-    const text = (s: string, x: number, y: number, size: number, color: string, weight = 400) => { g.font = `${weight} ${size}px "IBM Plex Sans"`; g.fillStyle = color; g.fillText(s, x, y); };
-    const pill = (x: number, y: number, w: number, h: number, color: string, r = h / 2) => { g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
-    g.fillStyle = '#eef4f3'; g.fillRect(0, 0, SW, SH);
-    g.fillStyle = '#0e2433'; g.fillRect(0, 0, 330, SH);
-    text('Classroom Control', 30, 64, 31, '#ffffff', 600);
-    pill(24, 98, 282, 54, '#1d4a50', 14);
-    ['Dashboard', 'Mein Konto', 'Audit'].forEach((s, i) => text(s, 44, 133 + i * 62, 24, i ? '#b9c7cd' : '#ffffff', i ? 400 : 600));
-    text('Schulzimmer', 380, 78, 44, '#10232f', 600);
-    text(`${clockText(time)} Uhr`, 1420, 76, 32, '#48606b', 500);
-    zones.forEach((z, i) => {
-      const x = 380 + i * 395;
-      pill(x, 112, 372, 410, '#ffffff', 22);
-      text(z.name, x + 28, 170, 34, '#10232f', 600);
-      text(`${z.info} · ${z.use}`, x + 28, 208, 21, '#5b707a');
-      pill(x + 28, 234, 268, 44, z.online ? '#dcefeb' : '#f6dfdb');
-      text(z.online ? 'INTERNET FREIGEGEBEN' : 'INTERNET GESPERRT', x + 46, 264, 18, z.online ? GREEN : RED, 600);
-      text(`Quelle: ${z.source}`, x + 28, 318, 21, '#5b707a');
-      pill(x + 28, 344, 150, 52, GREEN); text('Internet ein', x + 47, 378, 20, '#ffffff', 600);
-      pill(x + 190, 344, 150, 52, RED); text('Internet aus', x + 208, 378, 20, '#ffffff', 600);
-      text('Zeitplan, täglich', x + 28, 446, 20, '#5b707a');
-      text(`${clockText(z.from)}–${clockText(z.to)} gesperrt`, x + 28, 480, 25, '#10232f', 600);
-    });
-    pill(380, 548, 1162, 284, '#ffffff', 22);
-    text('Audit-Log', 408, 598, 28, '#10232f', 600);
-    if (!audit.length) text('Noch keine Änderung', 408, 650, 23, '#5b707a');
-    audit.slice(-4).reverse().forEach((a, i) => {
-      const y = 650 + i * 46;
-      text(clockText(a.at), 408, y, 23, '#5b707a', 500);
-      text(a.zone, 520, y, 23, '#10232f', 600);
-      text(a.online ? 'Internet freigegeben' : 'Internet gesperrt', 690, y, 23, a.online ? GREEN : RED, 600);
-      text(a.source, 1010, y, 23, '#5b707a');
-    });
-    screen.tex.needsUpdate = true;
-  };
+  let page: Page = 'dashboard', openRoom = 0, hitAt: (x: number, y: number) => Hit | null = () => null;
+  const drawScreen = () => { hitAt = drawControl(screen.ctx, page, zones, openRoom, audit, time); screen.tex.needsUpdate = true; };
 
   // ---------- Drei Schulzimmer ----------
   const seats: { x: number; z: number; zone: number }[] = [];
@@ -115,7 +78,7 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
     g.fillStyle = '#c8ced1'; g.font = '600 20px "IBM Plex Sans"'; g.textAlign = 'center'; g.fillText('Kein Internet', 384, 124);
   }
   const lid = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(-14));
-  const page = (offline: number) => {
+  const laptopPage = (offline: number) => {
     const geo = new THREE.PlaneGeometry(0.335, 0.21), uv = geo.attributes.uv as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) / 2 + offline / 2);
     const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ map: pages.tex, color: new THREE.Color(0.8, 0.8, 0.8) }), seats.length);
@@ -123,11 +86,11 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
     root.add(m);
     return m;
   };
-  const online = page(0), offline = page(1);
+  const online = laptopPage(0), offline = laptopPage(1);
 
   // Netzwerk: Leitung vom Wandbildschirm in jedes Zimmer; laufende Pakete nur bei freigegebenem Internet
   const Y = 0.02, BACK = -10.55;
-  const linkMats = zones.map(() => new THREE.MeshBasicMaterial({ color: GREEN }));
+  const linkMats = zones.map(() => new THREE.MeshBasicMaterial({ color: 0x1c9a86 }));
   const rugMats = zones.map(() => new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   const packets = new THREE.InstancedMesh(box(0.05, 0.03, 0.16), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x9fe6d6) }), zones.length * 5);
   packets.frustumCulled = false;
@@ -177,20 +140,22 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
     sync();
     out('open', `${zones.filter((z) => z.online).length} von ${zones.length}`);
     out('devices', `${seats.filter((s) => zones[s.zone].online).length} von ${seats.length}`);
-    logEl?.replaceChildren(...audit.slice(-6).reverse().map((a) => el('li', 'item', `${clockText(a.at)} · ${a.zone} · ${a.online ? 'freigegeben' : 'gesperrt'} · ${a.source}`)));
+    logEl?.replaceChildren(...audit.slice(-6).reverse().map((a) => el('li', 'item', `${clockText(a.at)} · ${zones[a.zone].name} · ${a.online ? 'freigegeben' : 'gesperrt'} · ${a.source}`)));
   };
   const set = (k: number, on: boolean, source: string, when = time) => {
     const z = zones[k];
     if (z.online === on) return;
-    z.online = on; z.source = source;
-    audit.push({ at: when, zone: z.name, online: on, source });
+    z.online = on; z.source = source; z.changed = when;
+    // Eine manuelle Schaltung gilt bis zum nächsten Zeitplanpunkt, wie im Projekt
+    z.manualUntil = source === MANUAL ? nextBoundary(z, when) : null;
+    audit.push({ at: when, zone: k, online: on, source });
     if (audit.length > 50) audit.shift();
   };
   /** Uhr vorstellen: jeder Zeitplanpunkt dazwischen schaltet. Zurückstellen ändert nur die Uhr. */
   const moveTo = (to: number) => {
     const events = zones.flatMap((z, k) => [{ at: z.from, k, on: false }, { at: z.to, k, on: true }]).filter((e) => e.at > time && e.at <= to).sort((a, b) => a.at - b.at);
     time = to;
-    for (const e of events) set(e.k, e.on, 'Zeitplan', e.at);
+    for (const e of events) { set(e.k, e.on, SCHEDULE, e.at); zones[e.k].manualUntil = null; }
     show();
   };
   // Beim Eintreten ist es 08:30: Der Zeitplan hat Zimmer A1 gerade gesperrt
@@ -213,21 +178,31 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
       packets.instanceMatrix.needsUpdate = true;
     },
     buildControls(host) {
-      const switches = zones.map((z, k) => segmented<'on' | 'off'>(host, z.name, [{ value: 'on', label: 'Internet ein' }, { value: 'off', label: 'Internet aus' }], z.online ? 'on' : 'off', (v) => { set(k, v === 'on', 'Lehrperson'); show(); }));
-      sync = () => switches.forEach((s, k) => s.set(zones[k].online ? 'on' : 'off'));
+      const views = segmented<Page>(host, 'Ansicht am Wandbildschirm', [{ value: 'dashboard', label: 'Übersicht' }, { value: 'room', label: 'Zimmer' }, { value: 'audit', label: 'Audit-Log' }], page, (v) => { page = v; show(); });
+      const switches = zones.map((z, k) => segmented<'on' | 'off'>(host, z.name, [{ value: 'on', label: 'Internet ein' }, { value: 'off', label: 'Internet aus' }], z.online ? 'on' : 'off', (v) => { set(k, v === 'on', MANUAL); openRoom = k; show(); }));
+      sync = () => { views.set(page); switches.forEach((s, k) => s.set(zones[k].online ? 'on' : 'off')); };
       slider(host, 'Uhrzeit (Zeitplan schaltet mit)', 7 * 60, 17 * 60, 5, time, moveTo, clockText);
       out = readouts(host, [{ key: 'open', label: 'Zimmer mit Internet' }, { key: 'devices', label: 'Laptops online' }]);
       logEl = list(group(host, 'Audit-Log'), 'ctl-items');
-      note(host, 'Ein Klick auf ein Zimmer im Raum schaltet ebenfalls um. Zimmer, Zeiten und Geräte sind Beispieldaten; hier wird kein echtes Netzwerk gesteuert. Auch der Hackathon-Prototyp läuft im Normalfall nur als Trockenlauf.');
+      note(host, 'Ein Klick auf ein Zimmer im Raum schaltet ebenfalls um, und die Knöpfe auf dem Wandbildschirm funktionieren auch. Zimmer, Zeiten und Geräte sind Beispieldaten; hier wird kein echtes Netzwerk gesteuert. Auch der Hackathon-Prototyp läuft im Normalfall nur als Trockenlauf.');
       show();
     },
     pointer(ray, type) {
       if (type !== 'down') return false;
+      const uv = ray.intersectObject(face)[0]?.uv;
+      if (uv) {
+        const hit = hitAt(uv.x * SW, (1 - uv.y) * SH);
+        if (!hit) return false;
+        if (hit.type === 'set') set(hit.zone, hit.on, MANUAL);
+        else if (hit.type === 'room') { page = 'room'; openRoom = hit.zone; } else page = hit.page;
+        show();
+        return true;
+      }
       const p = hitPlaneY(ray, root, 0.4);
       if (!p || p.z > -2.1 || p.z < -9.1) return false;
       const k = zones.findIndex((z) => Math.abs(p.x - z.x) < 1.65);
       if (k < 0) return false;
-      set(k, !zones[k].online, 'Lehrperson');
+      set(k, !zones[k].online, MANUAL);
       show();
       return true;
     }

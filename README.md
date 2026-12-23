@@ -37,7 +37,7 @@ Browsertest und die Veröffentlichung.
 - **Rendering:** Three.js r180 auf WebGL 2, PBR-Materialien (`MeshStandardMaterial` / `MeshPhysicalMaterial` mit Transmission, Anisotropie und Clearcoat). Die Umgebungsreflexionen kommen aus einem PMREM.
 - **Oberflächen** (`src/world/materials.ts`): Beton und Estrich sind fotogescannte PBR-Texturen von Poly Haven (CC0, siehe `public/textures/CREDITS.txt`), als WebP in zwei Grössen (Stufe Niedrig und Mobilgeräte laden die kleine). Schalungsfugen, Ankerlöcher und Estrichfugen legt der Browser zur Laufzeit darüber; ein Shader-Zusatz variiert die Farbe grossräumig in Weltkoordinaten, damit sich die Kacheln nicht sichtbar wiederholen, und dunkelt Wände zum Boden hin ab. Fällt der Download aus, nutzt die App die prozeduralen Texturen aus `src/world/textures.ts`. Metall bleibt prozedural.
 - **Modelle der Exponate** (`modelle/`, `src/world/models.ts`): Serverracks, Roboter, Standuhr, Tresortür, Spielautomaten, Theaterfiguren und Möbel sind mit den Werkzeugen Sculta und Bob gebaut (Quellen, Bauanleitung und Regeln in `modelle/README.md`). Alle zusammen sind eine Datei von 1,4 MB, je Modell und Material ein Zeichenaufruf. Fällt der Download aus, stehen einfache Formen an ihrer Stelle.
-- **Bauteile:** Bauteile der Räume haben gefaste Kanten (`RoundedBoxGeometry`), Sockel einen weichen Kontaktschatten. Im UMR-Raum steht der Corrupted Silverfish aus einem UMR-Arbeitsstand; Geometrie, Textur und Animationen liegen unter `public/models/umr/` (frühere Kopie aus dem UMR-Worktree, Animationen gekürzt auf Ruhe, Laufen, Angriff). Stand 2. Dezember 2026: Textur identisch mit dem Worktree, Geometrie und Animationsdatei weichen inhaltlich ab.
+- **Bauteile:** Bauteile der Räume haben gefaste Kanten (`RoundedBoxGeometry`), Sockel einen weichen Kontaktschatten. Im UMR-Raum stehen acht Kreaturen der Mod; Geometrie, Texturen und Animationen liegen unter `public/models/umr/` (Herkunft in `HERKUNFT.txt`, neu holen mit `node modelle/mobs.mjs`), gekürzt auf je drei Animationen.
 - **Umgebungsverdeckung:** Ab Stufe Hoch dunkelt ein GTAO-Pass Ecken, Fugen und Kontaktstellen ab; Glas und Lichtschächte sind davon ausgenommen.
 - **Räume:** Im Arcade-Raum stehen zwei Spielautomaten, deren Bildschirme das laufende Minispiel zeigen; der Lichtschein der Bildschirmwand und das Streiflicht an der Archivwand im Version Vault sind leuchtende Flächen mit weichem Rand, keine echten Flächenlichter (seit dem 3. Dezember 2026, damit beim Betreten keine Shader neu übersetzt werden).
 - **Vorplatz:** Dämmerungshimmel als eigener Shader, Wasserbecken mit leicht bewegter Oberfläche und beleuchtetem Steg, Wandstrahler auf der Fassade (als additive Lichtverläufe, ohne echte Lichtquellen) und ein Eingangsschild.
@@ -70,16 +70,16 @@ Browsertest und die Veröffentlichung.
 
 | # | Projekt | Raum | Demo |
 |---|---|---|---|
-| 01 | Useless Mobs Reworked | Creature Laboratory | Echtes Mod-Modell (Corrupted Silverfish, 23 Knochen, 69 Würfel) mit den GeckoLib-Animationen Ruhe, Laufen und Angriff, geladen mit eigenem Bedrock-Loader (`src/exhibits/bedrock.ts`); Drahtgitter- und Knochenansicht, GitHub live |
+| 01 | Useless Mobs Reworked | Creature Laboratory | Acht Kreaturen der Mod mit je drei GeckoLib-Animationen, in Spielgrösse auf Blöcken (`src/exhibits/habitat.ts`), geladen mit eigenem Bedrock-Loader (`src/exhibits/bedrock.ts`); Drahtgitter- und Knochenansicht, GitHub live |
 | 02 | Project Ferrum | Performance Core | Benchmark im Web Worker: Objekte gegen Typed Arrays, gemessen auf dem eigenen Gerät |
 | 03 | AgentDock | Intelligence Network | Scheduler mit «geringste Last» oder «reihum», die Agenten sind simuliert |
-| 04 | Orbit Defender | Arcade Chamber | Spielbarer Nachbau nach den Regeln des C#-Originals, Rekord lokal gespeichert |
+| 04 | Orbit Defender | Arcade Chamber | Spielbarer Nachbau mit den Regeln des C#-Originals (`src/exhibits/orbit-rules.ts`), Bestenliste lokal gespeichert |
 | 05 | ASA & AI Home Server | Infrastructure Room | Dienste werden per First-Fit auf Racks verteilt |
-| 06 | Prüfungs-Countdown | Time Monolith | Handy mit der Startseite der App, Kalenderrelief, Prüfungen gespeichert in localStorage |
-| 07 | Classroom Internet | Control Room | Internet je Schulzimmer schalten, von Hand oder nach Zeitplan, mit Audit-Log |
-| 08 | LB259 Machine Learning | Learning Table | Entscheidungsbaum und lineare Regression, trainiert im Browser auf den 1000 Datenzeilen des Projekts (`public/data/co2.json`, Our World in Data, CC BY) |
+| 06 | Prüfungs-Countdown | Time Monolith | Handy mit Prüfungen, Plan, Agenda und Noten nach der App (`src/exhibits/phone.ts`), Kalenderrelief, Prüfungen gespeichert in localStorage |
+| 07 | Classroom Internet | Control Room | Internet je Schulzimmer schalten, von Hand oder nach Zeitplan; Übersicht, Zimmeransicht und Audit-Log (`src/exhibits/control.ts`) |
+| 08 | LB259 Machine Learning | Learning Table | Erklärung in drei Schritten, dazu Entscheidungsbaum und lineare Regression, trainiert im Browser auf den 1000 Datenzeilen des Projekts (`public/data/co2.json`, Our World in Data, CC BY) |
 | 09 | Create Vanilla Plus | Armory | Waffen, Rüstungen und Trophäe aus der Mod UMR (`public/models/umr/HERKUNFT.txt`) |
-| 10 | Befund | Version Vault | Versionen mit SHA-256-Hash sichern und wiederherstellen (lokal) |
+| 10 | Befund | Version Vault | Versionsarchiv nach Befund (`src/exhibits/archive.ts`), Versionen mit SHA-256-Hash sichern und wiederherstellen (lokal) |
 | 11 | Umbra | Shadow Theatre | Die Lampe folgt dem Zeiger, die Schatten werden in Echtzeit berechnet |
 
 ## Grenzen (auch in der App unter «Grenzen»)
