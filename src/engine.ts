@@ -24,6 +24,7 @@ import { createMaterials } from './world/materials';
 import { buildHall, setDustPixelRatio, type Bay } from './world/hall';
 import { preloadModels } from './world/models';
 import { preloadGear } from './world/gear';
+import { preloadVehicles } from './world/vehicles';
 import { loadInterior } from './world/interior';
 import { HALL_OBSTACLES, HALL_PACKS } from './world/greenery';
 import { veilOpacity } from './world/placement';
@@ -156,7 +157,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   ui.setLoading('Modelle werden geladen');
   // Einrichtungen, die gleich im Blick sind: die ersten vier Räume und der Raum aus der Adresse
   const first = PROJECTS.filter((p, i) => i < 4 || p.id === location.hash.slice(1)).map((p) => p.id);
-  await Promise.race([Promise.all([preloadModels(), preloadGear(), ...[...HALL_PACKS, ...first].map(loadInterior)]), new Promise<void>((r) => window.setTimeout(r, 6000))]);
+  await Promise.race([Promise.all([preloadModels(), preloadGear(), preloadVehicles(), ...[...HALL_PACKS, ...first].map(loadInterior)]), new Promise<void>((r) => window.setTimeout(r, 6000))]);
 
   ui.setLoading('Halle wird gebaut');
   await nextFrame();

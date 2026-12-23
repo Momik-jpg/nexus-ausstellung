@@ -72,13 +72,13 @@ Browsertest und die Veröffentlichung.
 |---|---|---|---|
 | 01 | Useless Mobs Reworked | Creature Laboratory | Acht Kreaturen der Mod mit je drei GeckoLib-Animationen, in Spielgrösse auf Blöcken (`src/exhibits/habitat.ts`), geladen mit eigenem Bedrock-Loader (`src/exhibits/bedrock.ts`); Drahtgitter- und Knochenansicht, GitHub live |
 | 02 | Project Ferrum | Performance Core | Benchmark im Web Worker: Objekte gegen Typed Arrays, gemessen auf dem eigenen Gerät |
-| 03 | AgentDock | Intelligence Network | Scheduler mit «geringste Last» oder «reihum», die Agenten sind simuliert |
+| 03 | AgentDock | Intelligence Network | Wandbildschirm nach der App (`src/exhibits/dock.ts`): Agenten antworten nur mit einer Freigabe, die nach Zeit und Anzahl abläuft; Verteilung nach «geringste Last» oder «reihum». Agenten und Chats sind erfunden |
 | 04 | Orbit Defender | Arcade Chamber | Spielbarer Nachbau mit den Regeln des C#-Originals (`src/exhibits/orbit-rules.ts`), Bestenliste lokal gespeichert |
-| 05 | ASA & AI Home Server | Infrastructure Room | Dienste werden per First-Fit auf Racks verteilt |
+| 05 | ASA & AI Home Server | Infrastructure Room | Echte, gekürzte Änderungen am ARK-Server Schritt für Schritt einspielen, mit Prüfung gegen veraltete Dateien (`src/exhibits/ini.ts`); Dienste werden per First-Fit auf Racks verteilt |
 | 06 | Prüfungs-Countdown | Time Monolith | Handy mit Prüfungen, Plan, Agenda und Noten nach der App (`src/exhibits/phone.ts`), Kalenderrelief, Prüfungen gespeichert in localStorage |
 | 07 | Classroom Internet | Control Room | Internet je Schulzimmer schalten, von Hand oder nach Zeitplan; Übersicht, Zimmeransicht und Audit-Log (`src/exhibits/control.ts`) |
 | 08 | LB259 Machine Learning | Learning Table | Erklärung in drei Schritten, dazu Entscheidungsbaum und lineare Regression, trainiert im Browser auf den 1000 Datenzeilen des Projekts (`public/data/co2.json`, Our World in Data, CC BY) |
-| 09 | Create Vanilla Plus | Armory | Waffen, Rüstungen und Trophäe aus der Mod UMR (`public/models/umr/HERKUNFT.txt`) |
+| 09 | Create Vanilla Plus | Armory | Fünf Fahrzeuge mit Anbaugeräten aus der eigenen Mod des Modpacks auf einer Drehbühne (`src/world/vehicles.ts`, `public/models/cvp/HERKUNFT.txt`); Waffen, Rüstungen und Trophäe aus der Mod UMR (`public/models/umr/HERKUNFT.txt`) |
 | 10 | Befund | Version Vault | Versionsarchiv nach Befund (`src/exhibits/archive.ts`), Versionen mit SHA-256-Hash sichern und wiederherstellen (lokal) |
 | 11 | Umbra | Shadow Theatre | Die Lampe folgt dem Zeiger, die Schatten werden in Echtzeit berechnet |
 

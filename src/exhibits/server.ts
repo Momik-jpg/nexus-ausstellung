@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { canvasScreen, light, mesh, box, touchSpots } from './kit';
-import { el, group, note, readouts } from '../ui/controls';
+import { canvasScreen, damp, light, mesh, box, touchSpots } from './kit';
+import { button, el, group, note, readouts, row } from '../ui/controls';
 import { model, place } from '../world/models';
+import { apply, BASE, check, OLD, STEPS, tokens } from './ini';
 
 interface Service { id: string; name: string; units: number; color: THREE.Color; on: boolean; }
 
@@ -115,7 +116,8 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
   }
 
   const services: Service[] = [
-    { id: 'asa', name: 'Gameserver (ASA)', units: 4, color: new THREE.Color(0.55, 1, 0.75), on: true },
+    { id: 'asa', name: 'ARK-Server (ASA)', units: 4, color: new THREE.Color(0.55, 1, 0.75), on: true },
+    { id: 'mc', name: 'Minecraft mit Modpack', units: 3, color: new THREE.Color(0.95, 0.9, 0.4), on: true },
     { id: 'ai', name: 'Lokale KI-Modelle', units: 4, color: new THREE.Color(0.78, 0.72, 1), on: false },
     { id: 'db', name: 'Datenbanken', units: 2, color: new THREE.Color(1, 0.8, 0.45), on: true },
     { id: 'ct', name: 'Container', units: 3, color: new THREE.Color(0.5, 0.78, 1), on: true },
@@ -159,6 +161,90 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
   allocate();
   drawStatus();
 
+  // ---------- Wandbildschirm: Konfiguration des ARK-Servers in kleinen, geprüften Schritten ----------
+  const W = 1600, H = 900, sw = 4.4, sh = sw * H / W;
+  const wall = canvasScreen(W, H);
+  wall.tex.generateMipmaps = true;
+  wall.tex.minFilter = THREE.LinearMipmapLinearFilter;
+  wall.tex.anisotropy = 8;
+  const frame = mesh(box(sw + 0.14, sh + 0.14, 0.12), mats.blackMetal);
+  frame.position.set(1.95, 5.75, -10.6);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), new THREE.MeshBasicMaterial({ map: wall.tex, color: new THREE.Color(1.1, 1.1, 1.1) }));
+  face.position.set(1.95, 5.75, -10.535);
+  root.add(frame, face);
+  for (const x of [0.4, 3.5]) { const arm = mesh(box(0.12, 0.5, 0.36), mats.metal, false); arm.position.set(x, 5.75, -10.82); root.add(arm); }
+
+  const PHASES = ['Sichern', 'Ändern', 'Prüfen', 'Neustart'];
+  /** Laufender Vorgang: Schritt und Zeit in Sekunden, null = Ruhe */
+  let config = [...BASE], fresh = new Set<string>(), doneSteps = 0, run: { t: number; shown: number } | null = null, refused: string[] | null = null, power = 1;
+  let backups: string[][] = [], stepBtn: HTMLButtonElement | null = null;
+  const drawWall = () => {
+    const g = wall.ctx, mono = '"IBM Plex Mono"', sans = '"IBM Plex Sans"';
+    const text = (s: string, x: number, y: number, size: number, color: string, weight = 400, font = sans) => { g.font = `${weight} ${size}px ${font}`; g.fillStyle = color; g.fillText(s, x, y); };
+    g.fillStyle = '#1a232e'; g.fillRect(0, 0, W, H);
+    text('ARK-Server: GameUserSettings.ini', 48, 72, 42, '#eaf1f8', 600);
+    text(`${tokens(config).filter((x) => x && !x.startsWith('[')).length} Schlüssel · ${backups.length} ${backups.length === 1 ? 'Sicherung' : 'Sicherungen'}`, 1130, 70, 28, '#8fa3b5');
+    // Links die Datei mit den neuen Zeilen, rechts die Schritte
+    g.fillStyle = '#26323f'; g.fillRect(48, 104, 860, 748);
+    const ids = tokens(config), first = Math.max(0, config.length - 19);
+    config.slice(first).forEach((l, i) => {
+      const id = ids[first + i], y = 142 + i * 38, neu = id !== null && fresh.has(id);
+      if (neu) { g.fillStyle = '#225243'; g.fillRect(48, y - 28, 860, 38); text('+', 62, y, 27, '#7fe0b4', 500, mono); }
+      text(l, 92, y, 27, l.startsWith('[') ? '#9fc4ff' : neu ? '#d6f5e6' : '#aebccb', l.startsWith('[') ? 500 : 400, mono);
+    });
+    STEPS.forEach((s, i) => {
+      const y = 104 + i * 74, on = i === doneSteps - 1 || (run !== null && i === doneSteps);
+      g.fillStyle = on ? '#38506a' : '#26323f'; g.fillRect(940, y, 612, 64);
+      text(i < doneSteps ? '✓' : String(i + 1), 964, y + 43, 30, i < doneSteps ? '#7fe0b4' : '#8fa3b5', 600);
+      text(s.name, 1012, y + 43, 30, i < doneSteps || on ? '#eaf1f8' : '#8fa3b5', on ? 600 : 400);
+    });
+    PHASES.forEach((p, i) => {
+      const x = 940 + i * 155, ok = run ? i < run.shown : doneSteps > 0 && !refused;
+      g.fillStyle = ok ? '#7fe0b4' : '#445568'; g.fillRect(x, 506, 147, 10);
+      text(p, x, 552, 27, ok ? '#d6f5e6' : '#8fa3b5', 600);
+    });
+    if (refused) {
+      g.fillStyle = '#5c2f2c'; g.fillRect(940, 590, 612, 262);
+      text('Alte Datei abgelehnt', 966, 640, 34, '#ffb4a8', 600);
+      text(`${refused.length} Zeilen würden verschwinden, etwa:`, 966, 684, 27, '#f0d2cc');
+      refused.slice(0, 4).forEach((k, i) => text(`− ${k.replace(/^.*\./, '')}`, 966, 726 + i * 36, 25, '#f0d2cc', 400, mono));
+    } else {
+      g.fillStyle = '#26323f'; g.fillRect(940, 590, 612, 262);
+      ['Nur die neue Serverdatei gilt.', 'Eine Änderung nach der anderen,', 'jede mit Sicherung, Prüfung', 'und eigenem Startversuch.'].forEach((s, i) => text(s, 966, 644 + i * 52, 32, '#c9d6e3', i ? 400 : 600));
+    }
+    wall.tex.needsUpdate = true;
+  };
+  const nextStep = () => {
+    if (run) return;
+    refused = null;
+    fresh = new Set();
+    if (doneSteps === STEPS.length) { doneSteps = 0; config = [...BASE]; backups = []; if (stepBtn) stepBtn.textContent = 'Nächste Änderung'; drawWall(); return; }
+    run = { t: 0, shown: 0 };
+    drawWall();
+  };
+  const tryOld = () => {
+    if (run) return;
+    const c = check(config, OLD);
+    refused = c.missing;
+    fresh = new Set();
+    drawWall();
+    env.toast(`Abgelehnt: ${c.missing.length} Zeilen würden fehlen`);
+  };
+  /** Ein Schritt läuft durch die vier Phasen; geändert und geprüft wird wirklich */
+  const advance = (dt: number) => {
+    if (!run) return;
+    run.t += dt;
+    const shown = Math.min(PHASES.length, Math.floor(run.t / 0.9));
+    if (shown === run.shown) return;
+    run.shown = shown;
+    if (shown === 1) backups.push([...config]);
+    if (shown === 2) { const had = new Set(tokens(config)); config = apply(config, STEPS[doneSteps]); fresh = new Set([...tokens(config).filter((x): x is string => x !== null && !had.has(x)), ...Object.keys(STEPS[doneSteps].set ?? {})]); }
+    if (shown === 3 && !check(backups[backups.length - 1], config).ok) { config = backups.pop()!; run = null; env.toast('Prüfung fehlgeschlagen, Sicherung zurückgespielt'); drawWall(); return; }
+    if (shown === 4) { run = null; doneSteps++; if (stepBtn && doneSteps === STEPS.length) stepBtn.textContent = 'Von vorn'; }
+    drawWall();
+  };
+  drawWall();
+
   let out: (k: string, v: string) => void = () => {};
   let acc = 0, clock = 0;
   const c = new THREE.Color();
@@ -172,7 +258,7 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
     drawStatus();
   };
   // Am Gestell: Ein belegter Einschub schaltet seinen Dienst aus, ein leerer den nächsten ausgeschalteten ein
-  const spots = touchSpots(root, rackX.map((x, r) => ({
+  const spots = touchSpots(root, [{ at: [1.95, 5.75, -10.5], size: [sw, sh, 0.3], act: nextStep }, ...rackX.map((x, r) => ({
     at: [x, 1.2, -7.1] as [number, number, number], size: [0.8, 2.3, 1.2] as [number, number, number],
     act: (p: THREE.Vector3) => {
       const u = THREE.MathUtils.clamp(Math.round((p.y - 0.25) / 0.135), 0, UNITS - 1);
@@ -181,20 +267,23 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
       setService(s, !s.on);
       env.toast(`${s.name}: ${s.on ? 'eingeschaltet' : 'ausgeschaltet'}`);
     }
-  })));
+  }))]);
 
   return {
     project,
     root,
     accent: '#9fc4ff',
-    tap: 'Klick auf einen Einschub schaltet den Dienst',
+    tap: 'Klick auf Bildschirm oder Einschub',
     hover: spots.hover,
     pointer: spots.pointer,
     // Weiter hinten und waagrechter: So bleibt die Wandziffer ganz im Bild
-    focus: new THREE.Vector3(0, 1.9, -7),
-    view: new THREE.Vector3(1.6, 2.0, 0.4),
+    focus: new THREE.Vector3(0.3, 2.9, -7),
+    view: new THREE.Vector3(1.6, 1.9, 0.9),
     light: light([0, 6.9, -4.8], [0, 0, -7], 0xdde8ff, 160, 0.55),
     update(dt) {
+      advance(dt);
+      // Beim Neustart werden die Lämpchen des ARK-Servers ruhig dunkler und wieder hell
+      power = damp(power, run && run.shown >= 3 ? 0.12 : 1, 5, dt);
       acc += dt;
       clock += dt;
       if (acc < 0.1) return;
@@ -205,7 +294,7 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
           if (!s) { leds.setColorAt(i * 2 + k, off); continue; }
           // Zweite LED zeigt Aktivität: ruhiges, versetztes Pulsieren statt zufälligem Blitzen
           const blink = k === 0 ? 1 : 0.75 + 0.45 * Math.sin(clock * (1.1 + (i % 5) * 0.23) + i * 1.7);
-          c.copy(s.color).multiplyScalar(2.2 * blink);
+          c.copy(s.color).multiplyScalar(2.2 * blink * (s.id === 'asa' ? power : 1));
           leds.setColorAt(i * 2 + k, c);
         }
       }
@@ -216,6 +305,11 @@ export function createServer(project: Project, env: ExhibitEnv): Exhibit {
       out('unplaced', unplaced.length ? unplaced.join(', ') : 'keine');
     },
     buildControls(host) {
+      const c = group(host, 'Konfiguration des ARK-Servers');
+      const r = row(c);
+      stepBtn = button(r, doneSteps === STEPS.length ? 'Von vorn' : 'Nächste Änderung', nextStep, 'primary');
+      button(r, 'Alte Datei hochladen', tryOld);
+      note(c, 'Fünf Änderungen aus der echten Arbeit am ARK-Server, gekürzt. Das Prüfen läuft wirklich: Fehlt danach nur ein Schlüssel, wird die Änderung verworfen. Einmal gingen so 164 Einstellungen verloren, seither gilt diese Regel.');
       const g = group(host, 'Geplante Dienste');
       const wrap = el('div', 'checks');
       for (const s of services) {

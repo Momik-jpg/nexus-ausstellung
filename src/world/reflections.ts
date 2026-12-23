@@ -14,6 +14,9 @@ export function reflectRoom(renderer: THREE.WebGLRenderer, scene: THREE.Scene, b
   const [seen, veil] = [root.visible, bay.veil.visible];
   // Das Exponat selbst steht in der Bildmitte und bleibt draussen
   root.visible = bay.veil.visible = false;
+  // Nachbarräume entstehen, während sie ausgeblendet sind. Ohne Wände wäre ihr Rundumbild schwarz und bliebe es
+  const walls = [bay.group, ...bay.shell], shown = walls.map((o) => o.visible);
+  for (const o of walls) o.visible = true;
   // Die Deckenlampen sind im Bild zu klein, um als Licht zu zählen: zwei weiche Leuchtflächen in ihrer Farbe stehen für sie
   const lamps = new THREE.Group(), theme = themeFor(bay.project.id);
   for (const [w, h, y, z, tilt] of [[5, 3.4, 4.3, -5.6, Math.PI / 2], [6, 1.6, 3.7, -0.6, 0.55]]) {
@@ -32,6 +35,7 @@ export function reflectRoom(renderer: THREE.WebGLRenderer, scene: THREE.Scene, b
   for (const lamp of lamps.children as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[]) { lamp.geometry.dispose(); lamp.material.dispose(); }
   renderer.shadowMap.needsUpdate = fresh;
   [root.visible, bay.veil.visible] = [seen, veil];
+  walls.forEach((o, i) => { o.visible = shown[i]; });
 
   // Werkstoffe, die auch andere Räume benutzen, bekommen für diesen Raum eine Kopie (gleiche Texturen, gleicher Shader)
   for (const m of Object.values(mats)) if (m instanceof THREE.Material) m.userData.shared = true;

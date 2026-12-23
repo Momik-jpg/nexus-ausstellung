@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { damp, light, mesh, plinth, box, touchSpots } from './kit';
+import { canvasScreen, damp, light, mesh, plinth, box, touchSpots } from './kit';
 import { model } from '../world/models';
 import { button, list, note, readouts, row, segmented } from '../ui/controls';
+import { allowed, DH, drawDock, DW, newGrant, TALK, type Msg } from './dock';
 
 const MAX_PULSES = 6;
 const WHITE = new THREE.Color(1, 1, 1);
@@ -148,6 +149,24 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
   const chest = bots?.getObjectByName('accent') as THREE.InstancedMesh | undefined;
   if (chest) AGENT_TON.forEach((c, i) => chest.setColorAt(i, c));
 
+  // ---------- Wandbildschirm mit der Oberfläche der App ----------
+  const sw = 5.2, sh = sw * DH / DW;
+  const screen = canvasScreen(DW, DH);
+  // Ändert sich nur bei neuen Nachrichten und trägt kleine Schrift: hier lohnen sich Mipmaps
+  screen.tex.generateMipmaps = true;
+  screen.tex.minFilter = THREE.LinearMipmapLinearFilter;
+  screen.tex.anisotropy = 8;
+  const frame = mesh(box(sw + 0.14, sh + 0.14, 0.14), mats.blackMetal);
+  frame.position.set(2.75, 4.9, -10.9);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), new THREE.MeshBasicMaterial({ map: screen.tex, color: new THREE.Color(1.1, 1.1, 1.1) }));
+  face.position.set(2.75, 4.9, -10.825);
+  root.add(frame, face);
+  const msgs: Msg[] = [];
+  let grant = newGrant(Date.now());
+  const clock = () => new Date().toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
+  const say = (m: Omit<Msg, 'at'>) => { msgs.push({ ...m, at: clock() }); if (msgs.length > 5) msgs.shift(); draw(); };
+  const draw = () => { drawDock(screen.ctx, { msgs, waiting: queue.length, grant, now: Date.now() }); screen.tex.needsUpdate = true; };
+
   // ---------- Scheduler (echte Logik, simulierte Arbeit) ----------
   const queue: number[] = [];
   const tasks: Task[] = [];
@@ -180,7 +199,8 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
   };
 
   const dispatch = () => {
-    while (queue.length) {
+    // Ohne gültige Freigabe antwortet kein Agent: Die Fragen bleiben liegen
+    while (queue.length && allowed(grant, Date.now(), tasks.length) > 0) {
       const i = pick();
       if (i < 0) break;
       const id = queue.shift()!;
@@ -192,8 +212,14 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
 
   const enqueue = (n: number) => {
     for (let k = 0; k < n; k++) queue.push(nextId++);
+    say({ who: 'Du', mine: true, text: n === 1 ? TALK[(nextId - 2) % TALK.length][0] : `${n} Fragen an die Agenten` });
     dispatch();
+    if (!allowed(grant, Date.now())) env.toast('Keine gültige Freigabe: Die Fragen warten');
+    draw();
   };
+  const renew = () => { grant = newGrant(Date.now()); addLog('Freigabe erteilt'); dispatch(); draw(); };
+  const revoke = () => { grant.revoked = true; addLog('Freigabe widerrufen'); draw(); };
+  draw();
 
   let pulseTime = 0;
 
@@ -203,11 +229,11 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
     project,
     root,
     accent: '#c9c2ff',
-    tap: 'Klick auf die Säule reiht eine Aufgabe ein',
+    tap: 'Klick auf die Säule stellt den Agenten eine Frage',
     hover: spots.hover,
     pointer: spots.pointer,
-    focus: new THREE.Vector3(0, 1.6, -6.4),
-    view: new THREE.Vector3(3.4, 3.6, 1.6),
+    focus: new THREE.Vector3(0.7, 2.5, -6.8),
+    view: new THREE.Vector3(1.9, 2.3, 0.2),
     light: light([0, 6.9, -3], [0, 0.5, -5.5], 0xe6e2ff, 180, 0.62),
     update(dt, t) {
       pulseTime = t;
@@ -221,8 +247,11 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
           tasks.splice(k, 1);
           agents[task.agent].load--;
           done++;
-          addLog(`#${task.id} erledigt von ${agents[task.agent].name}`);
+          grant.used++;
+          addLog(`#${task.id} beantwortet von ${agents[task.agent].name}`);
+          say({ who: agents[task.agent].name, mine: false, text: TALK[(task.id - 1) % TALK.length][1], tone: `#${AGENT_TON[task.agent].getHexString()}` });
           dispatch();
+          draw();
         }
       }
       agents.forEach((a, i) => {
@@ -248,21 +277,26 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
       out('queue', String(queue.length));
       out('active', String(busy));
       out('done', String(done));
+      out('grant', allowed(grant, Date.now()) ? `${grant.used} / ${grant.max}` : 'pausiert');
     },
     buildControls(host) {
       const r = row(host);
-      button(r, 'Aufgabe einreihen', () => enqueue(1), 'primary');
-      button(r, '+8 Aufgaben', () => enqueue(8));
+      button(r, 'Frage stellen', () => enqueue(1), 'primary');
+      button(r, '+8 Fragen', () => enqueue(8));
+      const f = row(host);
+      button(f, 'Freigabe erteilen', renew);
+      button(f, 'Widerrufen', revoke);
       segmented<'least' | 'rr'>(host, 'Verteilung', [
         { value: 'least', label: 'Geringste Last' }, { value: 'rr', label: 'Reihum' }
       ], strategy, (v) => { strategy = v; });
       out = readouts(host, [
-        { key: 'queue', label: 'Warteschlange', value: '0' },
+        { key: 'grant', label: 'Freigabe' },
+        { key: 'queue', label: 'Wartet', value: '0' },
         { key: 'active', label: 'In Arbeit', value: '0' },
-        { key: 'done', label: 'Erledigt', value: '0' }
+        { key: 'done', label: 'Beantwortet', value: '0' }
       ]);
       log = list(host, 'ctl-log');
-      note(host, 'Jeder Agent nimmt höchstens zwei Aufgaben gleichzeitig. Die Verteilung läuft echt, die Arbeitsdauer ist zufällig simuliert.');
+      note(host, 'Wie in der App antworten Agenten nur mit einer Freigabe: 12 Antworten in 30 Minuten, ohne Werkzeugrechte und jederzeit widerrufbar. Jeder Agent nimmt höchstens zwei Fragen gleichzeitig. Verteilung und Freigabe rechnen echt, Antworten und Arbeitsdauer sind erfunden.');
     }
   };
 }

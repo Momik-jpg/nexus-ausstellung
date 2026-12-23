@@ -1,0 +1,8 @@
+Die Fahrzeuge stammen aus «CVP Integration» 0.3.13, der eigenen Mod im Minecraft-Modpack Create Vanilla Plus
+(auf CurseForge veröffentlicht als «Create Copperfield Adventures»).
+Copyright (c) 2026 Create Vanilla+ contributors, MIT-Lizenz (LICENSE.txt).
+Die Lizenz des Repositorys NEXUS gilt für diesen Ordner nicht.
+
+fahrzeuge.json: erzeugt mit «node modelle/cvp.mjs», übertragen aus TractorRenderer.java, TractorWheelMesh.java und
+TrailerRenderer.java. Masse unverändert, auf drei Stellen gerundet.
+farm_vehicle.png: Textur der Mod, gleiche Bildpunkte, neu gespeichert.

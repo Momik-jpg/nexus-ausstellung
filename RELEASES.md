@@ -1,8 +1,22 @@
 # Veröffentlichungen
 
-## 23. Dezember 2026 · (34) Schwarze Bildhälfte behoben
+## 23. Dezember 2026 · (35) Echtes Material für drei Räume
 
 - **Stand:** **noch nicht deployt**.
+- **Raum 09, Create Vanilla Plus:** Drehbühne mit den fünf Fahrzeugen der eigenen Mod (drei Traktoren, Fracht- und Tieranhänger)
+  und drei Anbaugeräten, Mass für Mass aus dem Java-Code übertragen (`modelle/cvp.mjs`). Lenken, Gerät senken, Farbe, Klappe.
+- **Raum 03, AgentDock:** Wandbildschirm nach der App. Agenten antworten nur mit einer Freigabe, die nach 30 Minuten oder
+  12 Antworten abläuft und sich widerrufen lässt. Chats und Antworten sind erfunden.
+- **Raum 05, Heimserver:** Wandbildschirm mit fünf echten, gekürzten Änderungen am ARK-Server: sichern, ändern, prüfen, neu
+  starten. Eine veraltete Datei wird abgelehnt. Keine Adressen, Zugangsdaten oder Spielernamen.
+- **Texte:** Beschreibungen, Technik und Hinweise der drei Projekte entsprechen dem Material.
+- **Fast schwarzes Metall behoben:** Wer von einem Raum direkt in den nächsten ging, sah dort Boden (05) oder Sockel (09) fast
+  schwarz. Das Rundumbild für die Spiegelungen entstand, während der Nachbarraum ausgeblendet war (`src/world/reflections.ts`).
+- **Offen:** Zu Project Ferrum (02) und Umbra (11) liegen keine Projektdateien vor.
+
+## 23. Dezember 2026 · (34) Schwarze Bildhälfte behoben
+
+- **Stand:** main `6590eac` (PR 20), live seit 23.12.2026, 19:20 Uhr (`nexus-bczrdhr0f-momik`). Rückweg: `nexus-7ajt6zomi-momik`.
 - **Fehler:** Vor Raum 06 wurde ein grosses Rechteck des Bildes schwarz. Der Dampf über der Teetasse (neu seit Version 33)
   rechnete an seinem oberen Rand `pow` mit negativer Basis. Grafikkarten liefern dafür keine Zahl, und das Leuchten (Bloom)
   verbreitet einen einzigen solchen Bildpunkt auf rund 1000 × 1000 Bildpunkte. Nachgestellt mit einem künstlich gesetzten
