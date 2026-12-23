@@ -65,7 +65,8 @@ export async function enter(page: Page, room: string | null = null) {
   await expect(start.and(page.locator(':enabled')).or(inside).first()).toBeVisible({ timeout: 120_000 });
   // Betritt die App den Raum gerade von selbst, ist der Knopf nicht mehr bedienbar: Dann zählt nur, dass sie drin ist
   if (!(await inside.count())) await start.click({ timeout: 8000 }).catch(() => undefined);
-  await expect(inside).toBeVisible();
+  // Mit einer zweiten 3D-Seite im selben Browser dauert das Betreten in Software-Grafik über 20 Sekunden
+  await expect(inside).toBeVisible({ timeout: 60_000 });
   if (room) await expect(page.locator('.panel-title')).toBeVisible({ timeout: 30_000 });
 }
 

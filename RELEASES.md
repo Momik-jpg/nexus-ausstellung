@@ -1,8 +1,18 @@
 # Veröffentlichungen
 
-## 23. Dezember 2026 · (35) Echtes Material für drei Räume
+## 23. Dezember 2026 · (36) Dampf im Labor, lesbare Namen, bessere Blickwinkel
 
 - **Stand:** **noch nicht deployt**.
+- **Raum 01:** violetter Dampf über dem Rundkolben im Abzug; steht bei reduzierter Bewegung still.
+- **Raumnamen:** Helle Schrift an der Rückwand leuchtet schwach mit und ist auf Ziegeln (02) und dunklen Wänden (04) lesbar.
+- **Raum 03 und 08:** Die Kamera steht beim Betreten weiter hinten. Vorher waren die Infotafeln und der Name von Raum 08 am
+  Bildrand abgeschnitten. In Raum 08 steht die Tafel jetzt links neben dem Tisch.
+- **Ausbauplan:** Damit sind die Punkte umgesetzt, die kein Material und kein eigenes Gerät von Momik brauchen. Bewusst
+  gestrichen: Code je Raum nachladen (T3), weil die Halle beim Start alle Räume aufbaut.
+
+## 23. Dezember 2026 · (35) Echtes Material für drei Räume
+
+- **Stand:** main `c613a8b` (PR 21), live seit 23.12.2026, 20:33 Uhr (`nexus-ekxm4okue-momik`). Rückweg: `nexus-bczrdhr0f-momik`.
 - **Raum 09, Create Vanilla Plus:** Drehbühne mit den fünf Fahrzeugen der eigenen Mod (drei Traktoren, Fracht- und Tieranhänger)
   und drei Anbaugeräten, Mass für Mass aus dem Java-Code übertragen (`modelle/cvp.mjs`). Lenken, Gerät senken, Farbe, Klappe.
 - **Raum 03, AgentDock:** Wandbildschirm nach der App. Agenten antworten nur mit einer Freigabe, die nach 30 Minuten oder

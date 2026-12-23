@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 
-// Leises Leben in den Räumen: Dampf über der Teetasse (06) und ein Mobile aus Papierfliegern (07).
+// Leises Leben in den Räumen: Dampf im Abzug (01) und über der Teetasse (06) sowie ein Mobile aus Papierfliegern (07).
 // Alles bewegt sich langsam und stetig, nichts blinkt. Mit «Bewegung reduzieren» steht es still.
 
-/** Dampffahne; der Ursprung liegt auf dem Tee */
-export function createSteam(height: number): { mesh: THREE.Mesh; update(t: number): void } {
+/** Dampffahne; der Ursprung liegt auf der Flüssigkeit */
+export function createSteam(height: number, color = 0xe7ebe9, strength = 0.34): { mesh: THREE.Mesh; update(t: number): void } {
   const uTime = { value: 7 };
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uTime },
+    uniforms: { uTime, uColor: { value: new THREE.Color(color) }, uStrength: { value: strength } },
     // Die Fläche dreht sich um die Hochachse zur Kamera
     vertexShader: /* glsl */ `
       centroid varying vec2 vUv;
@@ -19,7 +19,8 @@ export function createSteam(height: number): { mesh: THREE.Mesh; update(t: numbe
         gl_Position = projectionMatrix * viewMatrix * vec4(o.xyz + r * position.x, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime;
+      uniform float uTime, uStrength;
+      uniform vec3 uColor;
       centroid varying vec2 vUv;
       float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n(vec2 p) {
@@ -35,7 +36,7 @@ export function createSteam(height: number): { mesh: THREE.Mesh; update(t: numbe
         float a = exp(-x * x / (breit * breit)) * smoothstep(0.0, 0.08, y) * pow(max(1.0 - y, 0.0), 1.3);
         a *= 0.3 + 0.9 * n(vec2(x * 2.4 + 9.0, y * 4.5 - t * 0.42)) * n(vec2(x * 4.0, y * 8.0 - t * 0.6) + 31.0) * 1.6;
         a *= smoothstep(1.0, 0.7, abs(vUv.x - 0.5) * 2.0);
-        gl_FragColor = vec4(vec3(0.8, 0.84, 0.82), a * 0.34);
+        gl_FragColor = vec4(uColor, a * uStrength);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`

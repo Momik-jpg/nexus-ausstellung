@@ -4,6 +4,7 @@ import type { Exhibit, ExhibitEnv } from './types';
 import { damp, emissive, light, mesh, plinth, box, touchSpots } from './kit';
 import { button, el, note, readouts, row, segmented, slider } from '../ui/controls';
 import { buildRig, loadBedrock, loadMob, type BedrockRig, type LoadedRig } from './bedrock';
+import { createSteam } from '../world/life';
 import { createHabitat, createPlayer, gameLight, inGameLight } from './habitat';
 import { MOBS, type Mob, type MobId } from './mobs';
 import { place } from '../world/models';
@@ -51,6 +52,11 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
   const post = mesh(box(0.5, 0.4 + FLOOR - 0.36, 0.5), mats.concreteDark);
   post.position.set(player.position.x, 0.36 + (0.4 + FLOOR - 0.36) / 2, player.position.z);
   root.add(player, post);
+  // Dampf über dem Rundkolben im Abzug (modelle/raeume/details.mjs)
+  // Violett wie die Flüssigkeit: weisser Dampf wäre vor der hellen Rückwand unsichtbar
+  const steam = createSteam(0.95, 0x8a4fb0, 0.75);
+  steam.mesh.position.set(3.16, 1.2, -10.64);
+  root.add(steam.mesh);
   // Werkbank mit Messwerkzeugen
   const bench = mesh(box(2.6, 0.06, 0.8), mats.blackMetal);
   bench.position.set(4.3, 0.92, -7.6);
@@ -606,8 +612,9 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
     focus: new THREE.Vector3(0, 1.75, -5.4),
     view: new THREE.Vector3(1.4, 2.3, 1.2),
     light: light([2.5, 6.8, -2.0], [0, 0.8, -5.4], 0xfff3e6, 160, 0.42),
-    update(dt, _t, active) {
+    update(dt, t, active) {
       if (!active && !root.visible) return;
+      if (!env.reducedMotion()) steam.update(t);
       if (spin) turntable.rotation.y += dt * 0.25;
       phase += dt * speed;
       const p = phase;
