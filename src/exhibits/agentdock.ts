@@ -6,15 +6,19 @@ import { model } from '../world/models';
 import { button, list, note, readouts, row, segmented } from '../ui/controls';
 
 const MAX_PULSES = 6;
+const WHITE = new THREE.Color(1, 1, 1);
+/** Leitfarben der fünf Agenten, gleich wie AGENTEN in modelle/raeume/feinschliff.mjs */
+const AGENT_TON = ['#e08a4a', '#4fae8a', '#d9b34a', '#c9669a', '#5b9bd6'].map((c) => new THREE.Color(c));
 /** Massstab der Roboter: rund 1,7 m hoch */
 const BOT = 1.35;
 
-function cableMaterial(): THREE.ShaderMaterial {
+function cableMaterial(ton: THREE.Color): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
       uPulses: { value: new Float32Array(MAX_PULSES).fill(-1) },
       uDir: { value: new Float32Array(MAX_PULSES).fill(1) },
-      uTime: { value: 0 }
+      uTime: { value: 0 },
+      uTon: { value: ton }
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -24,17 +28,18 @@ function cableMaterial(): THREE.ShaderMaterial {
       uniform float uPulses[${MAX_PULSES}];
       uniform float uDir[${MAX_PULSES}];
       uniform float uTime;
+      uniform vec3 uTon;
       varying vec2 vUv;
       void main() {
         float base = 0.05 + 0.03 * sin(vUv.x * 60.0 - uTime * 2.0);
-        vec3 col = vec3(0.10, 0.09, 0.14) + vec3(0.55, 0.5, 1.0) * base;
+        vec3 col = vec3(0.05) + uTon * (0.12 + base);
         for (int i = 0; i < ${MAX_PULSES}; i++) {
           float p = uPulses[i];
           if (p < 0.0) continue;
           float d = vUv.x - p;
           float tailSide = d * uDir[i];
           float glow = exp(-abs(d) * 90.0) + (tailSide < 0.0 ? exp(tailSide * 18.0) * 0.35 : 0.0);
-          vec3 c = uDir[i] > 0.0 ? vec3(0.78, 0.74, 1.0) : vec3(0.75, 1.0, 0.88);
+          vec3 c = uDir[i] > 0.0 ? mix(uTon, vec3(1.0), 0.35) : vec3(0.75, 1.0, 0.88);
           col += c * glow * 3.0;
         }
         gl_FragColor = vec4(col, 1.0);
@@ -73,7 +78,7 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
   const N = 5;
   const standAt = Array.from({ length: N }, () => new THREE.Matrix4());
   const botGlow = new THREE.MeshBasicMaterial({ color: 0xffffff }), dockGlow = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const bots = model('agenten/bot', mats, { glow: botGlow, accent: new THREE.MeshStandardMaterial({ color: 0x7d6cff, roughness: 0.35 }) }, standAt);
+  const bots = model('agenten/bot', mats, { glow: botGlow, accent: new THREE.MeshStandardMaterial({ roughness: 0.35 }) }, standAt);
   const docks = model('agenten/dock', mats, { accent: dockGlow }, standAt);
   const agents = Array.from({ length: N }, (_, i) => {
     const a = (-0.95 + (i / (N - 1)) * 1.9);
@@ -105,7 +110,7 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
     const end = new THREE.Vector3(pos.x, 0.03, pos.z);
     const mid = start.clone().lerp(end, 0.5).add(new THREE.Vector3(0, 0, 0.6 * Math.sign(-pos.x || 1)));
     const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-    const cm = cableMaterial();
+    const cm = cableMaterial(AGENT_TON[i]);
     const cable = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.025, 6, false), cm);
     root.add(cable);
     return { group: g, bar, barMat, cable: cm, base: g.matrix, load: 0, shown: 0, name: `Agent ${String.fromCharCode(65 + i)}` };
@@ -127,8 +132,11 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
       turn.setFromAxisAngle(upAxis, a.shown * 0.22 * Math.sin(t * 0.9 + i * 2.3));
       pose.compose(lift, turn, size).premultiply(a.base);
       each(bots, (m) => { m.setMatrixAt(i, pose); m.instanceMatrix.needsUpdate = true; });
-      tint.setRGB(0.72, 0.68, 1).multiplyScalar(0.7 + a.shown * 2.6);
+      // Augen hell mit einem Hauch der Leitfarbe, der Standring ganz in der Leitfarbe
       for (const [g, slot] of [[bots, 'glow'], [docks, 'accent']] as const) {
+        tint.copy(AGENT_TON[i]);
+        if (g === bots) tint.lerp(WHITE, 0.7);
+        tint.multiplyScalar(0.8 + a.shown * 2.4);
         const m = g.getObjectByName(slot) as THREE.InstancedMesh;
         m.setColorAt(i, tint);
         m.instanceColor!.needsUpdate = true;
@@ -136,6 +144,9 @@ export function createAgentDock(project: Project, env: ExhibitEnv): Exhibit {
     });
   };
   moveBots(0);
+  // Brustring in der Leitfarbe; sie bleibt fest
+  const chest = bots?.getObjectByName('accent') as THREE.InstancedMesh | undefined;
+  if (chest) AGENT_TON.forEach((c, i) => chest.setColorAt(i, c));
 
   // ---------- Scheduler (echte Logik, simulierte Arbeit) ----------
   const queue: number[] = [];

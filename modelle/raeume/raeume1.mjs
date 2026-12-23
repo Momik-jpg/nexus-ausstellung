@@ -67,8 +67,8 @@ export function umr() {
   for (const x of [-1.9, 1.9]) M.balkenleuchte(r, x, 5.5, -5.4, 3.6, Math.PI / 2, '#f4fff6', 11, '#d9ddd6');
   M.schiene(r, -7.6, -5, 5, [{ x: -3.9, ziel: [-4.4, 2.2, -11] }, { x: -1.4, ziel: [-1.9, 2.4, -11] }, { x: 1.2, ziel: [1.2, 3, -11] }, { x: 3.8, ziel: [4.2, 3, -11] }].map((k) => ({ ...k, ton: '#fff1dc', staerke: 46 })));
   M.schiene(r, -2.2, -5, 5, [{ x: -3.4, ziel: [-6, 2.6, -3.4] }, { x: 3.4, ziel: [6, 2.6, -3.6] }].map((k) => ({ ...k, ton: '#fff1dc', staerke: 44 })));
-  r.pflanze('monstera', -5.2, -9.9, 1.5, 'rund', '#e4e1d8').pflanze('farn', 5.3, -9.9, 0.8, 'staender', '#5b7466').pflanze('sansevieria', -5.35, -1.6, 0.85, 'rund', '#3d4a43');
-  r.pflanze('efeu', -4.6, -10.72, 0.8, null, null, 2.56).pflanze('efeu', -2.2, -10.72, 0.7, null, null, 2.56);
+  r.pflanze('monstera', -5.2, -9.9, 1.5, 'rund', '#e4e1d8').pflanze('farn', 5.3, -9.9, 0.8, 'staender', '#5b7466').pflanze('pilea', -5.35, -1.6, 0.85, 'staender', '#3d4a43');
+  r.pflanze('efeu', -4.6, -10.72, 0.8, null, null, 2.56, [0, 0.04]).pflanze('efeu', -2.2, -10.72, 0.7, null, null, 2.56, [0, 0.04]);
   r.bank = null;
   return r;
 }
@@ -138,7 +138,7 @@ export function ferrum() {
   M.schiene(r, -3, -5.2, 5.2, [{ x: 2.6, ziel: [6, 2.8, -4] }, { x: 3.2, ziel: [6, 2.4, -7] }, { x: -3, ziel: [-6, 2.6, -5] }].map((k) => ({ ...k, ton: '#ffd9ae', staerke: 54 })), 6.6);
   for (const s of [-1, 1]) M.strahlerkopf(r, [s * 3.2, 6.6, -4.2], [s * 6, 2.4, -6.2], '#ffd9ae', 52, 0.5);
   M.feuerloescher(r, 5.86, -2.0, -Math.PI / 2);
-  r.pflanze('gummibaum', 5.2, -10.1, 2.0, 'rund', '#8a5a3f').pflanze('sansevieria', -5.3, -10.0, 0.9, 'kegel', '#3b3a38').pflanze('aloe', -5.5, -7.8, 0.32, 'klein', '#a5603f', 0.94);
+  r.pflanze('gummibaum', 5.2, -10.1, 2.0, 'rund', '#8a5a3f').pflanze('sansevieria', -5.3, -10.0, 0.9, 'kegel', '#3b3a38').pflanze('kaktus', -5.5, -7.8, 0.4, 'klein', '#a5603f', 0.94);
   return r;
 }
 
@@ -187,7 +187,7 @@ export function agentdock() {
   for (const [R2, y] of [[1.9, 5.3], [1.2, 5.75]]) { r.teil('matt', '#c9cedb', ring(R2, 0.05, 64, 8), 0, y, -5.4, [Math.PI / 2, 0, 0]); r.teil('glimm', '#dfe8ff', ring(R2, 0.022, 64, 6), 0, y - 0.045, -5.4, [Math.PI / 2, 0, 0]); for (let i = 0; i < 3; i++) { const a = i * 2.094 + R2; r.teil('matt', SCHWARZ, zylinder(0.004, H - y, 5), Math.cos(a) * R2, (H + y) / 2, -5.4 + Math.sin(a) * R2); } for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; r.strahler([Math.cos(a) * R2, y - 0.08, -5.4 + Math.sin(a) * R2], [Math.cos(a) * R2 * 1.2, 0, -5.4 + Math.sin(a) * R2 * 1.2], '#dfe8ff', 11, 1.3, 0.8); } }
   M.schiene(r, -7.7, -5.2, 5.2, [-4.3, -2.15, 0, 2.15, 4.3].map((x) => ({ x, ziel: [x, 3.2, -11], ton: '#eaf0ff', staerke: 52, winkel: 0.4 })));
   M.schiene(r, -3.2, -5.2, 5.2, [{ x: -3.2, ziel: [-6, 2.5, -4.4] }, { x: 3.2, ziel: [6, 2.5, -4.6] }].map((k) => ({ ...k, ton: '#eaf0ff', staerke: 50, winkel: 0.5 })));
-  r.pflanze('strelitzie', 5.1, -9.9, 2.3, 'rund', '#c9cedb').pflanze('monstera', -5.15, -8.6, 1.4, 'rund', '#c9cedb').pflanze('sansevieria', 5.3, -2.3, 0.95, 'kegel', '#2e3956');
+  r.pflanze('strelitzie', 5.1, -9.9, 2.3, 'rund', '#c9cedb').pflanze('monstera', -5.15, -8.6, 1.4, 'rund', '#c9cedb').pflanze('palme', 4.95, -2.2, 1.7, 'rund', '#e08a4a');
   // Unter der Tafel; neben dem Eingang stehen Schränke und Pflanze
   r.bank = { x: B - 0.65, z: -7.85 };
   return r;
@@ -244,7 +244,7 @@ export function orbit() {
   for (let i = 0; i < 70; i++) { const x = (z() - 0.5) * 11.4, q = -0.9 - z() * 9.9; if (Math.abs(x) < 4.5 && q < -4 && q > -5.6) continue; r.teil('glimm', ['#dfe8ff', '#fff0cf'][i & 1], drehteil([[0, 0], [0.012 + z() * 0.012, 0]], 6), x, H - 0.03, q, [Math.PI, 0, 0]); }
   M.schiene(r, -7.4, -5.2, 5.2, [{ x: -4.6, ziel: [-5, 2.4, -11] }, { x: 4.6, ziel: [5, 2.4, -11] }, { x: 0, ziel: [0, 5.9, -11] }].map((k) => ({ ...k, ton: '#cddcff', staerke: 40, winkel: 0.45 })));
   M.schiene(r, -2.4, -5.2, 5.2, [{ x: -3, ziel: [-6, 2.6, -3.6] }, { x: 3, ziel: [6, 2.4, -3.8] }, { x: -1, ziel: [-1.4, 0, -4.2] }, { x: 1, ziel: [1.4, 0, -4.2] }].map((k) => ({ ...k, ton: '#dfe6ff', staerke: 46, winkel: 0.5 })));
-  r.pflanze('sansevieria', 5.35, -9.9, 1.0, 'kegel', '#5a4fa0').pflanze('monstera', -5.2, -10.0, 1.3, 'rund', '#4a3f86');
+  r.pflanze('kaktus', 5.35, -9.9, 1.15, 'kegel', '#5a4fa0').pflanze('monstera', -5.2, -10.0, 1.3, 'rund', '#4a3f86');
   return r;
 }
 
@@ -286,7 +286,7 @@ export function server() {
   for (const x of [-1.5, 1.5]) M.balkenleuchte(r, x, 5.6, -5.4, 6.2, Math.PI / 2, '#eaf4ff', 9, '#c3c9ce');
   M.schiene(r, -8.2, -5.2, 5.2, [-4, -1.4, 1.4, 4].map((x) => ({ x, ziel: [x, 2.2, -11], ton: '#e6f1ff', staerke: 44, winkel: 0.42 })));
   for (const s of [-1, 1]) for (const q of [-3.4, -7.4]) M.strahlerkopf(r, [s * 3.4, 6.9, q], [s * 6, 2.4, q - 0.4], '#e6f1ff', 42, 0.48);
-  r.pflanze('sansevieria', -5.4, -2.2, 0.9, 'kegel', '#d5d9dc').pflanze('gummibaum', 5.2, -2.3, 1.7, 'rund', '#d5d9dc');
+  r.pflanze('sansevieria', -5.4, -2.2, 0.9, 'kegel', '#d5d9dc').pflanze('palme', 5.0, -2.3, 1.7, 'rund', '#d5d9dc');
   return r;
 }
 
@@ -323,7 +323,7 @@ export function countdown() {
     for (const s of [-1, 1]) { r.teil('stoff', t, quader(0.17, 0.46, 0.8, 0.07), s * 0.42, 0.46, 0.02); for (const q of [-0.28, 0.32]) r.teil('holz', d, drehteil([[0.03, 0.2], [0.018, 0], [0, 0]], 12), s * 0.34, 0, q); }
     r.teil('stoff', '#c9a86a', quader(0.36, 0.34, 0.12, 0.05), 0.04, 0.74, -0.16, [-0.3, 0, 0.2]);
   });
-  r.bei(3.2, 0, -5.15, 0, () => { r.teil('holz', h, drehteil([[0, 0.52], [0.27, 0.52], [0.28, 0.54], [0.27, 0.56], [0, 0.56]], 30)); r.teil('metall', MESSING, drehteil([[0, 0], [0.18, 0], [0.18, 0.012], [0.02, 0.03], [0.02, 0.52], [0, 0.52]], 20)); for (let i = 0; i < 3; i++) r.teil('matt', f[i], quader(0.2, 0.03, 0.14, 0.004), -0.06, 0.578 + i * 0.031, 0.02, [0, 0.3 * i - 0.2, 0]); r.teil('glanz', WEISS, drehteil([[0, 0], [0.03, 0], [0.04, 0.07], [0.034, 0.07], [0.026, 0.01]], 16), 0.14, 0.56, 0.08); });
+  r.bei(3.2, 0, -5.15, 0, () => { r.teil('holz', h, drehteil([[0, 0.52], [0.27, 0.52], [0.28, 0.54], [0.27, 0.56], [0, 0.56]], 30)); r.teil('metall', MESSING, drehteil([[0, 0], [0.18, 0], [0.18, 0.012], [0.02, 0.03], [0.02, 0.52], [0, 0.52]], 20)); for (let i = 0; i < 3; i++) r.teil('matt', f[i], quader(0.2, 0.03, 0.14, 0.004), -0.06, 0.578 + i * 0.031, 0.02, [0, 0.3 * i - 0.2, 0]); });
   r.bei(5.3, 0, -3.5, 0, () => { r.teil('metall', MESSING, drehteil([[0, 0], [0.16, 0], [0.16, 0.02], [0.014, 0.04], [0.014, 1.5], [0, 1.5]], 20)); r.teil('stoff', '#e8d7b4', drehteil([[0.25, 0], [0.16, 0.3]], 28), 0, 1.42, 0); r.teil('glimm', '#ffdca6', drehteil([[0, 0], [0.235, 0]], 24), 0, 1.44, 0); r.strahler([0, 1.4, 0], [0, 0, 0], '#ffd49a', 12, 1.1, 0.7); r.strahler([0, 1.75, 0], [0, 7, 0], '#ffd49a', 7, 0.7, 0.9); });
   // Lesepult mit Globus links vorn
   r.bei(-5.35, 0, -1.95, Math.PI / 2, () => { M.tisch(r, 1.3, 0.78, 0.6, ['holz', h], ['holz', d]); r.teil('metall', MESSING, drehteil([[0, 0], [0.12, 0], [0.11, 0.02], [0.012, 0.04], [0.012, 0.1], [0, 0.1]], 20), 0.3, 0.78, 0); r.teil('glanz', '#54748a', kugel(0.17, 24), 0.3, 1.07, 0); r.teil('metall', MESSING, ring(0.19, 0.008, 36, 6, 3.6), 0.3, 1.07, 0, [0, 0, -1.4]); for (const s of [-1, 1]) r.teil('matt', '#efe6d0', quader(0.2, 0.012, 0.28, 0.004), -0.26 + s * 0.1, 0.8, 0.02, [0, 0, s * 0.08]); r.teil('matt', f[0], quader(0.43, 0.008, 0.3, 0.002), -0.26, 0.785, 0.02); });
@@ -332,6 +332,6 @@ export function countdown() {
   for (const [x, q] of [[-3.2, -3.4], [3.2, -3.4], [-1.9, -8.2], [2.3, -8.2]]) M.pendel(r, x, 5.35, q, 'kugel', MESSING, '#ffdfae', 11);
   M.schiene(r, -7.3, -5.1, 5.1, [{ x: -4, ziel: [-3.6, 2.4, -11] }, { x: -1.3, ziel: [-0.6, 2.9, -11] }, { x: 2.6, ziel: [2.9, 3.2, -11] }, { x: 4.4, ziel: [4.6, 3, -11] }].map((k) => ({ ...k, ton: '#ffe0b4', staerke: 50, winkel: 0.42 })));
   M.bild(r, 4, 3.85, 5.65, 1.5, 1.5, MESSING, HINTEN + 0.03);
-  r.pflanze('gummibaum', -5.1, -9.9, 2.2, 'rund', '#3f5a4a').pflanze('farn', 1.55, -10.1, 0.8, 'staender', '#b98f4e').pflanze('efeu', -5.6, -4.6, 0.8, null, null, 4.36).pflanze('efeu', 5.6, -8.6, 0.9, null, null, 4.36);
+  r.pflanze('gummibaum', -5.1, -9.9, 2.2, 'rund', '#3f5a4a').pflanze('farn', 1.55, -10.1, 0.8, 'staender', '#b98f4e').pflanze('efeu', -5.68, -4.6, 0.8, null, null, 4.345, [Math.PI / 2, 0.1]).pflanze('efeu', 5.68, -8.6, 0.9, null, null, 4.345, [-Math.PI / 2, 0.1]);
   return r;
 }

@@ -53,9 +53,10 @@ Einrichtung der elf Räume und des Gangs, geschrieben als Code (three.js in Node
 | `raeume1.mjs`, `raeume2.mjs` | Einrichtung je Raum: Beläge, Möbel, Leuchten, Bilder, Pflanzen |
 | `halle.mjs` | Lichtgesims, Schienen, Läufer und Pflanztröge des Gangs |
 | `inseln.mjs` | Rundbank, Sitzgruppe und Vitrine mit den elf Fundstücken des Gangs |
-| `werkzeug.mjs`, `moebel.mjs`, `pflanzen.mjs` | Grundformen, Möbel, acht Pflanzenarten |
+| `werkzeug.mjs`, `moebel.mjs`, `pflanzen.mjs` | Grundformen, Möbel, elf Pflanzenarten |
 | `licht.mjs` | Wegverfolgung mit bis zu drei Rückwürfen und weicher Obergrenze; merkt sich auch die Richtung des Lichts |
 | `details.mjs` | Kleinteile und Requisiten je Raum, laufen nach der Grundausstattung |
+| `feinschliff.mjs` | Requisiten zum Thema des Raums, laufen nach `details.mjs` |
 | `backen.mjs`, `backen-halle.mjs` | rechnen das Licht und schreiben `public/raeume/` |
 | `exponate.cjs` | liest die Exponate aus der laufenden Ausstellung (sie werfen Schatten) |
 | `fernbild.cjs`, `fernbild.py` | Bilder der Räume für die Türöffnungen, solange ein Raum weit weg ist |
@@ -69,7 +70,7 @@ node --experimental-strip-types modelle/raeume/backen-halle.mjs   # rund 10 Minu
 node modelle/raeume/fernbild.cjs /tmp/fern && python3 modelle/raeume/fernbild.py /tmp/fern
 ```
 
-`exponate.cjs` und `fernbild.cjs` brauchen Playwright; mit `CHROMIUM=<Pfad>` nehmen sie einen vorhandenen Browser.
+`exponate.cjs` und `fernbild.cjs` brauchen Playwright; mit `CHROMIUM=<Pfad>` nehmen sie einen vorhandenen Browser, mit `URL=<Adresse>` einen anderen Entwicklungsserver.
 Wer Möbel, Leuchten oder Farben ändert, muss den Raum neu rechnen: Das Licht steckt in den Dateien.
 
 Das Lichtbild (`<raum>.webp`, `halle.webp`) hat zwei Hälften. Oben steht die Helligkeit (Wurzel, 1 = `max`), unten in Grün die

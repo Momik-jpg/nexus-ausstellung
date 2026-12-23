@@ -44,7 +44,7 @@ export function classroom() {
   for (const x of [-3.85, 0, 3.85]) M.balkenleuchte(r, x, 5.95, -5.6, 5.6, Math.PI / 2, '#fff4e0', 12, '#e0dccf');
   M.schiene(r, -8.3, -5.2, 5.2, [{ x: -4, ziel: [-4, 3, -11] }, { x: 4.9, ziel: [5.2, 1.4, -11] }].map((k) => ({ ...k, ton: '#fff0da', staerke: 34, winkel: 0.42 })), 6.7);
   for (const s of [-1, 1]) for (const q of [-4.6, -7.6]) M.strahlerkopf(r, [s * 4.5, 6.7, q], [s * 6, 2.6, q], '#fff0da', 30, 0.42, '#e0dccf');
-  r.pflanze('gummibaum', -5.2, -10.2, 2.0, 'rund', '#e0dccf').pflanze('strelitzie', 5.2, -10.1, 2.1, 'rund', '#5f8a7e').pflanze('aloe', 2.8, -10.72, 0.3, 'klein', '#b5533f', 1.01).pflanze('efeu', 0.6, -10.72, 0.5, 'klein', '#e0dccf', 1.01);
+  r.pflanze('gummibaum', -5.2, -10.2, 2.0, 'rund', '#e0dccf').pflanze('palme', 4.7, -9.75, 1.85, 'rund', '#5f8a7e').pflanze('pilea', 2.8, -10.72, 0.34, 'klein', '#b5533f', 1.01).pflanze('efeu', 0.6, -10.62, 0.5, 'klein', '#e0dccf', 1.01, [0, 0.14]);
   r.bank = null;
   return r;
 }
@@ -90,7 +90,7 @@ export function ml() {
   for (const [x, y, q] of [[-2.7, 5.6, -5.2], [2.9, 5.4, -4.4]]) M.pendel(r, x, y, q, 'papier', WEISS, '#fff0d6', 15, 26);
   M.schiene(r, -7.3, -5.1, 5.1, [{ x: -3.6, ziel: [-3.6, 2.8, -11] }, { x: 1.9, ziel: [1.9, 1.3, -11] }, { x: 4.6, ziel: [5, 3.4, -11] }].map((k) => ({ ...k, ton: '#fff0d8', staerke: 46, winkel: 0.42 })));
   M.schiene(r, -2.7, -5.1, 5.1, [{ x: -2.6, ziel: [-6, 3, -4.6] }, { x: -2.0, ziel: [-6, 3, -7.6] }, { x: 2.4, ziel: [6, 2.4, -5] }, { x: 2.0, ziel: [6, 2.4, -7.8] }].map((k) => ({ ...k, ton: '#fff0d8', staerke: 48, winkel: 0.42 })));
-  r.pflanze('olive', -5.1, -9.8, 2.6, 'rund', '#efe6d6').pflanze('monstera', 5.15, -9.8, 1.5, 'rund', '#46566e').pflanze('farn', -5.3, -1.9, 0.7, 'staender', '#d9cbb0').pflanze('efeu', 5.75, -5.2, 0.9, null, null, 3.52).pflanze('aloe', -5.5, -8.3, 0.3, 'klein', '#b9654a', 0.95);
+  r.pflanze('olive', -5.1, -9.8, 2.6, 'rund', '#efe6d6').pflanze('monstera', 5.15, -9.8, 1.5, 'rund', '#46566e').pflanze('farn', -5.3, -1.9, 0.7, 'staender', '#d9cbb0').pflanze('efeu', 5.7, -5.2, 0.9, null, null, 3.5, [-Math.PI / 2, 0.14]).pflanze('aloe', 5.72, -6.3, 0.3, 'klein', '#b9654a', 3.495);
   return r;
 }
 
@@ -174,7 +174,7 @@ export function befund() {
   for (const q of [-1.8, -3.7, -6.0, -8.0, -9.9]) r.teil('matt', '#c9c2b1', quader(11.94, 0.2, 0.18), 0, 7.46, q);
   for (const [x, q] of [[-2.6, -4.0], [2.6, -4.0], [-2.8, -8.8]]) M.pendel(r, x, 5.3, q, 'teller', '#2f5a45', '#ffeccb', 34, 30);
   M.schiene(r, -7.6, -5.1, 5.1, [{ x: -3.4, ziel: [-3.2, 1.8, -11] }, { x: 0.2, ziel: [0, 2.6, -11] }, { x: 3.1, ziel: [3.1, 2.4, -11] }].map((k) => ({ ...k, ton: '#fff2dc', staerke: 58, winkel: 0.44 })));
-  r.pflanze('farn', 5.2, -10.1, 0.85, 'staender', '#35503f').pflanze('gummibaum', 5.1, -1.9, 1.9, 'rund', '#35503f').pflanze('aloe', 5.4, -3.55, 0.3, 'klein', '#9a7a55', 0.8);
+  r.pflanze('farn', 5.2, -10.1, 0.85, 'staender', '#35503f').pflanze('gummibaum', 5.1, -1.9, 1.9, 'rund', '#35503f').pflanze('pilea', 5.4, -3.55, 0.34, 'klein', '#9a7a55', 0.8);
   return r;
 }
 

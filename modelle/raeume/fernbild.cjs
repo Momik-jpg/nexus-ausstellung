@@ -28,7 +28,9 @@ const D = 13, H = 5.33;
       const g = bay.group, a = g.localToWorld(new V(0, H / 2, D - 0.66)), f = g.localToWorld(new V(0, H / 2, -5));
       // Nahe Schnittebene in der Türöffnung: alles davor fällt weg
       n.director.update = () => { const c = n.camera; c.position.copy(a); c.lookAt(f); c.clearViewOffset(); c.setViewOffset = () => undefined; c.near = D; c.fov = 2 * Math.atan(H / 2 / D) * 180 / Math.PI; c.updateProjectionMatrix(); c.updateMatrixWorld(); };
-      window.__step(5, 250); return n.renderer.domElement.toDataURL('image/png');
+      // Shader und Bilder kommen einzeln nach. Zeitliche Glättung danach neu beginnen, sonst steckt das Bild der vorigen Kamera noch darin; 16 Bilder sind eine volle Runde
+      for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 100)); window.__step(1, 100); }
+      n.temporal.reset(); window.__step(16, 4); return n.renderer.domElement.toDataURL('image/png');
     }, [id, D, H]);
     fs.writeFileSync(`${aus}/${id}.png`, Buffer.from(url.split(',')[1], 'base64')); console.log(id);
   }

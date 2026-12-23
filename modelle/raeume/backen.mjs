@@ -29,6 +29,23 @@ const TEXTON = { holz: 0.42, putz: 0.62, stein: 0.5, ziegel: 0.6, fliese: 0.75, 
 /** Farbe des Oberlichts: passt zur Lichtfarbe des Raums, damit nicht warmes und kaltes Licht nebeneinander stehen */
 const HIMMEL = { ferrum: [1.08, 0.97, 0.84], agentdock: [0.88, 0.96, 1.08], orbit: [0.86, 0.94, 1.1], server: [0.88, 0.97, 1.07], countdown: [1.08, 0.97, 0.82], ml: [1.05, 0.98, 0.88], cvp: [1.1, 0.96, 0.8], befund: [1.04, 0.98, 0.9] };
 
+const streu = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+/** Weiches Rauschen von 0 bis 1 */
+function wolke(x, y) { const i = Math.floor(x), k = Math.floor(y), u = x - i, v = y - k, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (streu(i, k) * (1 - a) + streu(i + 1, k) * a) * (1 - b) + (streu(i, k + 1) * (1 - a) + streu(i + 1, k + 1) * a) * b; }
+/**
+ * Gebrauchsspuren als Faktor auf die Helligkeit: Schmutz am Wandfuss und in den Ecken, blasse Flecken am Boden,
+ * blank gelaufener Weg vom Eingang zum Exponat. Bewusst schwach, damit nichts verwahrlost wirkt.
+ */
+function spuren([x, y, z], n) {
+  if (n[1] < -0.5) return 1;
+  if (n[1] > 0.5) {
+    const rand = Math.min(B - Math.abs(x), T + z), fleck = wolke(x * 1.1 + 9, z * 1.1) * 0.6 + wolke(x * 3.7, z * 3.7 + 5) * 0.4, weg = Math.exp(-((x * 0.55) ** 2)) * Math.min(1, Math.max(0, (6.5 + z) / 3));
+    return 1 - 0.2 * Math.exp(-rand / 0.16) * (0.5 + fleck) - 0.09 * (fleck - 0.5) + 0.05 * weg * fleck;
+  }
+  const u = Math.abs(n[0]) > 0.5 ? z : x, ecke = Math.abs(n[0]) > 0.5 ? T + z : B - Math.abs(x), fleck = wolke(u * 2.3 + 31, y * 2.3) * 0.6 + wolke(u * 8 + 3, y * 5) * 0.4;
+  return 1 - 0.24 * Math.exp(-y / 0.22) * (0.35 + fleck) - 0.1 * Math.exp(-ecke / 0.12) * fleck - 0.05 * (fleck - 0.5);
+}
+
 if (isMainThread) {
   mkdirSync(AUS, { recursive: true });
   const ids = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(RAEUME);
@@ -106,6 +123,7 @@ function backen(id) {
       for (let c = 0; c < 3; c++) { const G = (x, y) => grobV[((b + y) * gw + a + x) * 3 + c]; vek[c] += (G(0, 0) * (1 - s) + G(1, 0) * s) * (1 - t) + (G(0, 1) * (1 - s) + G(1, 1) * s) * t; }
       richtung.set(neigung(vek, f.n), q / 2);
       deckeln(bild, q);
+      const spur = spuren(p, f.n); for (let c = 0; c < 3; c++) bild[q + c] *= spur;
     }
   }
   // ---------- Bauteile ----------

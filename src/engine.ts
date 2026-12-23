@@ -19,6 +19,7 @@ import { GpuTimer } from './core/gputimer';
 import { Director } from './core/director';
 import { bayAt, type Obstacle } from './core/walk';
 import { Ambience } from './core/audio';
+import { calmHighlights } from './core/calm';
 import { createMaterials } from './world/materials';
 import { buildHall, setDustPixelRatio, type Bay } from './world/hall';
 import { preloadModels } from './world/models';
@@ -104,6 +105,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   exhibits.catch(() => undefined);
   const { ui, canvas } = o;
   // Kantenglättung übernimmt der Composer (MSAA ab Stufe Hoch). Stufe Niedrig rendert direkt.
+  calmHighlights();
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   const { tier: guessed, gpu } = guessTier(renderer.getContext());
   const quality = new AdaptiveQuality(guessed, o.qualityMode);
@@ -477,7 +479,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       ui.openRoom(i, (host) => { ex.buildControls(host); bay.details?.buildControls(host); }, ex.tap);
       plan.visit(i);
       ex.onEnter?.();
-      audio.setRoom(true);
+      audio.setRoom(bay.project.id);
       guideArrived(i);
     });
   };
@@ -491,7 +493,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     ui.setHover(false);
     activeIndex = -1;
     ui.closeRoom();
-    audio.setRoom(false);
+    audio.setRoom(null);
     if (report) o.onRoute(null);
     if (fly) director.enterTour();
   };

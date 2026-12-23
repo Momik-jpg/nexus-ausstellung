@@ -21,12 +21,12 @@ dock_platte = schwarz(cyl(0.36, 0.05, segs=48, z0=0) | bevel(top_rim, 0.014, seg
 dock_ring = akzent(torus(0.29, 0.007, segs=56, rings=6, at=(0, 0, 0.052)))
 
 # Koordinator: Säule mit Anschlussringen, 2.1 m hoch
-nabe_kern = schwarz(revolve([(0, 0), (0.44, 0), (0.44, 0.06), (0.36, 0.12), (0.30, 0.30), (0.27, 0.8), (0.27, 1.45), (0.33, 1.62), (0.33, 1.78), (0.26, 1.86), (0, 1.86)], segs=48))
+nabe_kern = schwarz(revolve([(0, 0), (0.44, 0), (0.44, 0.06), (0.36, 0.12), (0.30, 0.30), (0.27, 0.8), (0.27, 1.45), (0.33, 1.62), (0.33, 1.78), (0.26, 1.86), (0, 1.86)], segs=96))
 _rippe = box(0.018, 0.05, 0.86, at=(0, -0.275, 1.08))
 nabe_rippe = stahl(_rippe | radial(20, axis=z))
-nabe_ring = messing(torus(0.345, 0.024, segs=56, rings=10, at=(0, 0, 1.70)) | add(torus(0.365, 0.016, segs=56, rings=8, at=(0, 0, 0.12))))
+nabe_ring = messing(torus(0.345, 0.024, segs=112, rings=16, at=(0, 0, 1.70)) | add(torus(0.365, 0.016, segs=112, rings=12, at=(0, 0, 0.12))))
 _buchse = cyl(0.05, 0.08, segs=20, axis=y) | cut(cyl(0.03, 0.1, segs=20, axis=y, at=(0, -0.03, 0)))
 nabe_buchse = stahl(_buchse | move(0, -0.33, 0.24) | rot(0, 0, 0) | radial(8, axis=z))
 nabe_licht = leuchte(torus(0.285, 0.011, segs=56, rings=8, at=(0, 0, 0.62)) | add(torus(0.285, 0.011, segs=56, rings=8, at=(0, 0, 1.52))))
-nabe_kugel = glas(sphere(0.2, segs=36, rings=20, at=(0, 0, 2.02)))
-nabe_kugelkern = leuchte(icosphere(0.09, subdiv=1, at=(0, 0, 2.02)))
+nabe_kugel = glas(sphere(0.2, segs=72, rings=40, at=(0, 0, 2.02)))
+nabe_kugelkern = leuchte(icosphere(0.09, subdiv=3, at=(0, 0, 2.02)))

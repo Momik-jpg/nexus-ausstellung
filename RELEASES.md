@@ -1,8 +1,25 @@
 # Veröffentlichungen
 
+## 23. Dezember 2026 · (33) Feinschliff
+
+- **Stand:** **noch nicht deployt**. Vierte und letzte Etappe des Ausbauplans.
+- **Räume** (`modelle/raeume/feinschliff.mjs`): eine Farbe je Agent (03), offener Server auf dem Hubwagen (05), Teetasse mit
+  Dampf (06), Mobile aus Papierfliegern (07), Bildleuchten und Namensschilder über und unter den Waffen (09), Kulisse mit
+  Hügeln, Wald, Häusern und Wolken (11). Dampf und Papierflieger stehen bei reduzierter Bewegung still.
+- **Pflanzen:** drei neue Arten (Palme, Pilea, Kaktus), Efeu hängt über die Regalkante, Licht scheint durch die Blätter.
+- **Licht:** alle elf Räume neu gerechnet, mit leichten Gebrauchsspuren an Wandfuss, Ecken und Laufwegen.
+- **Lichtblitze behoben:** Einzelne Bildpunkte wurden beim Gehen für ein Bild bis zu zehntausendfach heller als Weiss, und das
+  Leuchten (Bloom) überstrahlte dann einen Teil der Ansicht. Zwei Ursachen: entgleiste Farbwerte an fast senkrecht gesehenen
+  Dreiecken (jetzt begrenzt, `src/world/interior.ts`) und Lampenspiegelungen kleiner als ein Bildpunkt (`src/core/calm.ts`).
+  Nachgemessen mit 192 Bildern je Raum und in der Halle, Stufe Ultra, Software-Grafik: kein Bildpunkt über 6 mehr.
+- **Fernbilder** (Blick vom Gang in entfernte Räume): neu aufgenommen. Raum 04 war verwischt, weil die zeitliche Glättung das
+  Bild der vorigen Kamera noch enthielt; `fernbild.cjs` wartet jetzt, bis alles geladen ist.
+- **Ton:** eigene Klangfarbe je Raum, Uhrticken in Raum 06. Der Ton startet weiterhin ausgeschaltet.
+
 ## 23. Dezember 2026 · (32) Halle und Führung
 
-- **Stand:** **noch nicht deployt**. Dritte von vier Etappen des Ausbauplans.
+- **Stand:** main `fdf4205` (PR 18), live seit 23.12.2026, 17:20 Uhr (`nexus-hv69ne6xo-momik`). Rückweg: `nexus-6fyvz5868-momik`.
+  Dritte von vier Etappen des Ausbauplans.
 - **Halle:** neun Sitzinseln zwischen den Bodenschildern (Rundbank mit Pflanzen, Sitzgruppe mit Teppich) und an der
   Stirnwand eine beschriftete Vitrine mit einem Fundstück je Projekt (`modelle/raeume/inseln.mjs`). Licht der Halle neu
   gerechnet. Der Schriftzug NEXUS sitzt mittig, eine Wandlampe verdeckte vorher das N.
