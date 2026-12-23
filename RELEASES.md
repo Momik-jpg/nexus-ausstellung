@@ -1,8 +1,25 @@
 # Veröffentlichungen
 
-## 22. Dezember 2026 · (28) Feiner, heller, schneller
+## 23. Dezember 2026 · (29) Ruhiger Gang, Bänke frei, feinere Pflanzen
 
 - **Stand:** Branch `claude/project-thread-byow68`, **noch nicht deployt**.
+- **Blinken im Gang (gemeldet).** Beim Gehen sprangen feine Muster von Bild zu Bild: Holzlamellen, Trogrippen, Blätter,
+  Deckenkanten, ferne Schilder und Staubpunkte sind aus der Ferne schmaler als ein Bildpunkt. Neu verrechnet
+  `src/core/temporal.ts` jedes Bild mit den vorangehenden (zeitliche Glättung über die Tiefe, Stufen Mittel bis Ultra).
+  Staubpunkte sind mindestens 2,5 Bildpunkte gross und dafür blasser.
+- Gemessen auf Ultra bei 1280 × 720, zehn Bilder mit 2 cm Schritt, Anteil der Werte, die für ein Bild um mehr als
+  18 Stufen springen, gegen main `7369b4a`: vorn im Gang 3,33 → 1,56 Promille, hinten 3,49 → 0,90, schräg zur Seite
+  9,67 → 5,94. Der Rest liegt vor allem an nahen Trogrippen und Schrift, die sich wirklich bewegen, und an den
+  blinkenden Lämpchen der Serverschränke. Bildzeit auf einer echten Grafikkarte nicht gemessen.
+- **Bank in Raum 03 (gemeldet)** ging durch Pflanze und Schrank; sie steht jetzt frei unter der Tafel. Gleiche Fehler:
+  Raum 08 (Farn in der Bank, umgestellt), Raum 09 (Bank in Fässern und Säcken, entfernt), je eine Aloe in Raum 02 und 07.
+- **Pflanzen im Gang:** Blätter mit doppelt so vielen Abschnitten, schmalen Rissen statt Stufen und Blattadern; sie biegen
+  sich vor der Wand nach vorn, statt durch Lamellen und Türrahmen zu stossen.
+- Schwelle und Sturz der Raumeingänge: Holzmaserung läuft jetzt der Länge nach.
+
+## 22. Dezember 2026 · (28) Feiner, heller, schneller
+
+- **Stand:** main `7369b4a` (PR 14), live seit 23.12.2026, 07:47 Uhr (`nexus-btip64mjj-momik`). Rückweg: `nexus-gyclx5utw-momik`.
 - **Einrichtung:** Kleinteile und Requisiten in allen elf Räumen (`modelle/raeume/details.mjs`), in der Halle Sitzbänke,
   Prospekt- und Schirmständer, Uhr und Deckenlautsprecher; vor dem Eingang Bäume und Hecke mit einzelnen Blättern.
 - **Licht:** Räume und Halle neu gerechnet, Lichtbild und Schatten rund doppelt so fein, dunkle Räume heller ohne neue

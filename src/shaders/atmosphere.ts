@@ -86,8 +86,11 @@ export function createDust(count: number, box: THREE.Box3): THREE.Points {
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
         // Feiner Staub: klein und in der Nähe gedeckelt, sonst wirken einzelne Körner wie weisse Flecken
-        gl_PointSize = min((0.8 + aSeed * 1.3) * uPixel * (10.0 / -mv.z), 5.0 * uPixel);
-        vAlpha = (0.25 + 0.75 * aSeed) * smoothstep(0.2, 2.0, -mv.z) * (1.0 - smoothstep(18.0, 40.0, -mv.z));
+        float grain = min((0.8 + aSeed * 1.3) * uPixel * (10.0 / -mv.z), 5.0 * uPixel);
+        // Nie kleiner als 2,5 Bildpunkte, dafür blasser: Kleinere Körner springen von Punkt zu Punkt und blinken
+        gl_PointSize = max(grain, 2.5);
+        float fade = grain / gl_PointSize;
+        vAlpha = fade * fade * (0.25 + 0.75 * aSeed) * smoothstep(0.2, 2.0, -mv.z) * (1.0 - smoothstep(18.0, 40.0, -mv.z));
       }
     `,
     fragmentShader: /* glsl */ `

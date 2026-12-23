@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Rechnet das Licht der Halle vor: public/raeume/halle.webp (Boden, Decke, Wände), halle.pack (Ausbau) und
-// trog1.pack, trog2.pack (Pflanztröge).      node modelle/raeume/backen-halle.mjs      (GUETE=0.3 für Probeläufe)
+// trog1.pack, trog2.pack (Pflanztröge).      node modelle/raeume/backen-halle.mjs      (GUETE=0.3 für Probeläufe,
+// NUR=troege rechnet nur die Tröge neu)
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +14,7 @@ import { rechner } from './licht.mjs';
 import { schreiben, wurzel } from './packen.mjs';
 import { zufall } from './werkzeug.mjs';
 
-const AUS = process.env.ZIEL ?? fileURLToPath(new URL('../../public/raeume/', import.meta.url)), GUETE = Number(process.env.GUETE ?? 1);
+const AUS = process.env.ZIEL ?? fileURLToPath(new URL('../../public/raeume/', import.meta.url)), GUETE = Number(process.env.GUETE ?? 1), NUR_TROEGE = process.env.NUR === 'troege';
 const { x: X, z0: Z0, z1: Z1, h: H, tor, schlitz } = HALLE, PX = 20, GROB = 5, L = Z0 - Z1, g = 2;
 const bl = L * PX, bq = 2 * X * PX, bh = Math.round(H * PX);
 /** Lichtbild: x läuft durch die Halle (Eingang links); Reihenfolge wie im Shader (src/world/interior.ts) */
@@ -76,20 +77,22 @@ function punktlicht(R, t, stoff, m) {
 }
 
 if (isMainThread) {
-  const start = Date.now(), N = 4, bild = new Float32Array(new SharedArrayBuffer(W * HH * 16));
+  const start = Date.now(), N = 4, ids = NUR_TROEGE ? ['trog1', 'trog2'] : ['halle', 'trog1', 'trog2'], bild = new Float32Array(new SharedArrayBuffer(W * HH * 16));
   const teile = await Promise.all(Array.from({ length: N }, (_, i) => new Promise((ok, f) => { const w = new Worker(fileURLToPath(import.meta.url), { workerData: { i, N, bild } }); let r; w.on('message', (m) => { r = m; }); w.on('error', f); w.on('exit', () => ok(r)); })));
-  const roh = Buffer.alloc(W * HH * 6);
-  for (let i = 0; i < W * HH; i++) for (let c = 0; c < 3; c++) { roh[i * 3 + c] = wurzel(bild[i * 4 + c], MAX); roh[(W * HH + i) * 3 + c] = Math.round(255 * Math.min(1, bild[i * 4 + 3])); }
-  const tmp = `${tmpdir()}/nexus-licht-halle.rgb`; writeFileSync(tmp, roh);
-  execFileSync('python3', ['-c', `from PIL import Image;Image.frombytes('RGB',(${W},${HH * 2}),open('${tmp}','rb').read()).save('${AUS}halle.webp',quality=90,method=6)`]);
+  if (!NUR_TROEGE) {
+    const roh = Buffer.alloc(W * HH * 6);
+    for (let i = 0; i < W * HH; i++) for (let c = 0; c < 3; c++) { roh[i * 3 + c] = wurzel(bild[i * 4 + c], MAX); roh[(W * HH + i) * 3 + c] = Math.round(255 * Math.min(1, bild[i * 4 + 3])); }
+    const tmp = `${tmpdir()}/nexus-licht-halle.rgb`; writeFileSync(tmp, roh);
+    execFileSync('python3', ['-c', `from PIL import Image;Image.frombytes('RGB',(${W},${HH * 2}),open('${tmp}','rb').read()).save('${AUS}halle.webp',quality=90,method=6)`]);
+  }
   const atlas = { w: W, h: HH * 2, felder: Object.fromEntries(Object.entries(FELDER).map(([k, f]) => [k, [f.x, f.y, f.w, f.h]])) };
   const alle = teile.flat();
-  for (const id of ['halle', 'trog1', 'trog2']) console.log(id, schreiben(`${AUS}${id}.pack`, { max: MAX, atlas, bilder: [], belegt: '' }, alle.filter((t) => t.id === id), MAX));
+  for (const id of ids) console.log(id, schreiben(`${AUS}${id}.pack`, { max: MAX, atlas, bilder: [], belegt: '' }, alle.filter((t) => t.id === id), MAX));
   console.log(`Halle fertig in ${((Date.now() - start) / 1000).toFixed(0)} s`);
 } else {
   const { i: nr, N, bild } = workerData, { ausbau, T, lage, R } = szene(4711 + nr), o = [0, 0, 0, 0], e = [0, 0, 0];
   // Das Bild teilen sich die Rechner in Streifen quer zum Gang; an den Grenzen rechnen beide dieselben Stützpunkte
-  for (const f of Object.values(FELDER)) {
+  for (const f of NUR_TROEGE ? [] : Object.values(FELDER)) {
     const gw = Math.ceil(f.w / GROB) + 1, gh = Math.ceil(f.h / GROB) + 1, a0 = Math.floor(f.w * nr / N), a1 = Math.floor(f.w * (nr + 1) / N), i0 = Math.max(0, Math.floor(a0 / f.w * (gw - 1)) - 4), i1 = Math.min(gw - 1, Math.ceil(a1 / f.w * (gw - 1)) + 4);
     let grob = new Float32Array(gw * gh * 4); const zf = (i, j) => (j * gw + i) * 4;
     for (let j = 0; j < gh; j++) for (let i = i0; i <= i1; i++) { R.umgebung(...f.p(Math.min(0.999, Math.max(0.001, i / (gw - 1))), Math.min(0.997, Math.max(0.003, j / (gh - 1)))), ...f.n, nU, o); grob.set(o, zf(i, j)); }
@@ -103,7 +106,7 @@ if (isMainThread) {
   }
   const aus = [], teil = (id, raum, m) => { for (const [stoff, t] of raum.teile) aus.push({ id, stoff, t, n: t.pos.length / 3, licht: punktlicht(R, t, stoff, m) }); };
   // Tröge an einem mittleren Wandstück rechnen; das Ergebnis gilt für alle Standorte
-  if (nr === 0) teil('halle', ausbau, new THREE.Matrix4());
+  if (nr === 0 && !NUR_TROEGE) teil('halle', ausbau, new THREE.Matrix4());
   if (nr === 1) teil('trog1', T[0], lage({ x: -X, ry: Math.PI / 2, z: -35 }));
   if (nr === 2) teil('trog2', T[1], lage({ x: -X, ry: Math.PI / 2, z: -35 }));
   parentPort.postMessage(aus);

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { ScenePass } from './core/scenepass';
+import { TemporalPass } from './core/temporal';
 import { guideKeepsKey } from './core/guide';
 import { guard, type Failure } from './core/lifecycle';
 import { light as bayLight } from './exhibits/kit';
@@ -220,6 +221,10 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.5, 0.95);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
+  const temporal = new TemporalPass(camera, scenePass.depthTexture);
+  scenePass.before = () => temporal.shift();
+  scenePass.after = () => temporal.undo();
+  composer.addPass(temporal);
   const finalPass = new ShaderPass(FinalShader);
   composer.addPass(finalPass);
 
@@ -259,7 +264,10 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     mats.applyTier(settings);
     hall.applyTier(settings);
     bloom.enabled = settings.bloom;
-    gtao.enabled = scenePass.keepDepth = settings.ao;
+    gtao.enabled = settings.ao;
+    // Tiefe für die Verdeckung und für die zeitliche Glättung
+    scenePass.keepDepth = temporal.enabled = settings.postprocessing;
+    temporal.reset();
     // Der Blick durch Glas wird als eigenes Bild der Szene vorgerechnet; dessen Auflösung bestimmt die Stufe
     renderer.transmissionResolutionScale = settings.transmissionScale;
     // Filmkorn zurückhaltend: stärker wirkt es wie Bildrauschen
@@ -917,7 +925,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
 
   // Nur im Dev-Server: Zugriff für Leistungsmessungen in der Konsole
   if (import.meta.env.DEV) {
-    (window as unknown as { __nexus: unknown }).__nexus = { renderer, scene, camera, quality, director, hall, composer, gtao, bloom, get engine() { return engine; } };
+    (window as unknown as { __nexus: unknown }).__nexus = { renderer, scene, camera, quality, director, hall, composer, gtao, bloom, temporal, get engine() { return engine; } };
   }
 
   const engine: Engine = {
@@ -1003,7 +1011,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       const onHide = () => { if (document.hidden) hidden = true; };
       document.addEventListener('visibilitychange', onHide);
       // Jeden Durchgang des Composers in eine Zeitmessung einfassen (nur während der Diagnose)
-      const PASS_LABEL = ['Szene (mit Schatten, Spiegelung, Glas, Kantenglättung)', 'Umgebungsverdeckung (GTAO)', 'Bloom', 'Tonwert und Farbraum', 'Korn und Vignette'];
+      const PASS_LABEL = ['Szene (mit Schatten, Spiegelung, Glas, Kantenglättung)', 'Umgebungsverdeckung (GTAO)', 'Bloom', 'Tonwert und Farbraum', 'Zeitliche Glättung', 'Korn und Vignette'];
       const wrapped = composer.passes.map((p, i) => {
         const original = p.render;
         p.render = function (this: typeof p, ...args: Parameters<typeof original>) {
@@ -1018,6 +1026,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
         { key: 'ao', label: 'ohne Umgebungsverdeckung', use: settings.postprocessing && settings.ao, off: () => { gtao.enabled = false; }, on: () => { gtao.enabled = settings.ao; } },
         { key: 'bloom', label: 'ohne Bloom', use: settings.postprocessing && settings.bloom, off: () => { bloom.enabled = false; }, on: () => { bloom.enabled = settings.bloom; } },
         { key: 'msaa', label: 'ohne Kantenglättung (MSAA)', use: settings.postprocessing && scenePass.samples > 0, off: () => { diag.noMsaa = true; resize(); }, on: () => { diag.noMsaa = false; resize(); } },
+        { key: 'temporal', label: 'ohne zeitliche Glättung', use: settings.postprocessing, off: () => { temporal.enabled = false; }, on: () => { temporal.enabled = true; temporal.reset(); } },
         { key: 'shadows', label: 'ohne Schatten', use: settings.shadows, off: () => { hall.sun.castShadow = false; }, on: () => { hall.sun.castShadow = true; shadowDirty = true; } },
         { key: 'mirror', label: 'ohne Bodenspiegelung', use: settings.reflections, off: () => hall.muteMirror(true), on: () => hall.muteMirror(false) },
         { key: 'transmission', label: 'Glas ohne Transmission', use: settings.transmission, off: () => { mats.applyTier({ ...settings, transmission: false }); }, on: () => { mats.applyTier(settings); } },

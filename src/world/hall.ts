@@ -873,7 +873,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     // Türrahmen aus Eiche: Futter in der Wandöffnung und Bekleidung zum Gang, als ein Bauteil je Raum
     {
       const T = 0.07, LINING = 0.74, CASE = 0.24;
-      const part = (w: number, h: number, d: number, x: number, y: number, z: number) => worldUV(new THREE.BoxGeometry(w, h, d), 1.3).translate(x, y, z);
+      const part = (w: number, h: number, d: number, x: number, y: number, z: number) => worldUV(new THREE.BoxGeometry(w, h, d), 1.3, w > h).translate(x, y, z);
       const frame = new THREE.Mesh(mergeGeometries([
         part(T, PORTAL_H, LINING, -6 + T / 2, PORTAL_H / 2, -0.3),
         part(T, PORTAL_H, LINING, 6 - T / 2, PORTAL_H / 2, -0.3),
@@ -885,7 +885,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       frame.castShadow = frame.receiveShadow = true;
       bay.add(frame);
       // Schwelle: dunkle Eichenbohle über die ganze Wandstärke, trennt Hallenboden und Raumbelag sauber
-      const step = new THREE.Mesh(worldUV(new THREE.BoxGeometry(12 - 2 * T, 0.014, 0.7), 1.3), thresholdMat);
+      const step = new THREE.Mesh(worldUV(new THREE.BoxGeometry(12 - 2 * T, 0.014, 0.7), 1.3, true), thresholdMat);
       step.position.set(0, 0.007, -0.3);
       step.receiveShadow = true;
       bay.add(step);

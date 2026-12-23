@@ -20,6 +20,9 @@ export class ScenePass extends Pass {
   private height = 1;
   private count = 0;
   private depth = false;
+  /** Vor und nach dem Zeichnen der Szene (Versatz der zeitlichen Glättung) */
+  before?: () => void;
+  after?: () => void;
   /** Tiefe des letzten Bildes, gültig solange `keepDepth` gesetzt ist */
   readonly depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
 
@@ -70,15 +73,18 @@ export class ScenePass extends Pass {
   }
 
   override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget) {
+    this.before?.();
     if (this.own) {
       renderer.setRenderTarget(this.target);
       renderer.render(this.scene, this.camera);
+      this.after?.();
       this.copy.uniforms.tDiffuse.value = this.target.texture;
       renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
       this.quad.render(renderer);
     } else {
       renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
       renderer.render(this.scene, this.camera);
+      this.after?.();
     }
   }
 

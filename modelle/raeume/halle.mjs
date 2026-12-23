@@ -92,7 +92,7 @@ export function trog(art) {
     for (let i = 1; i < 8; i++) for (const s of [-1, 1]) r.teil('holz', '#d0b48c', stab, s * (l / 2 - 0.02), h / 2 + 0.035, -t / 2 + 0.02 + i * (t - 0.04) / 8);
     for (const s of [-1, 1]) { r.teil('metall', M.MESSING, quader(l + 0.02, 0.025, 0.035, 0.005), 0, h, s * (t / 2 - 0.005)); r.teil('metall', M.MESSING, quader(0.035, 0.025, t - 0.04, 0.005), s * (l / 2 - 0.008), h, 0); }
     r.teil('matt', '#2b2018', quader(l - 0.06, 0.02, t - 0.06, 0), 0, h - 0.035, 0);
-    ARTEN[art].forEach(([a, x, hoehe], i) => pflanzen(r, { art: a, x, y: h - 0.03, z: 0, hoehe, topf: null }, 21 + art * 7 + i));
+    ARTEN[art].forEach(([a, x, hoehe], i) => pflanzen(r, { art: a, x, y: h - 0.03, z: 0, hoehe, topf: null, wand: 0.25 }, 21 + art * 7 + i));
   });
   // Wandleuchte über den Lamellen: Messingrohr, Licht nach oben und unten
   r.teil('matt', M.SCHWARZ, quader(0.12, 0.3, 0.02), 0, 4.15, 0.012);
