@@ -52,6 +52,7 @@ Einrichtung der elf Räume und des Gangs, geschrieben als Code (three.js in Node
 |---|---|
 | `raeume1.mjs`, `raeume2.mjs` | Einrichtung je Raum: Beläge, Möbel, Leuchten, Bilder, Pflanzen |
 | `halle.mjs` | Lichtgesims, Schienen, Läufer und Pflanztröge des Gangs |
+| `inseln.mjs` | Rundbank, Sitzgruppe und Vitrine mit den elf Fundstücken des Gangs |
 | `werkzeug.mjs`, `moebel.mjs`, `pflanzen.mjs` | Grundformen, Möbel, acht Pflanzenarten |
 | `licht.mjs` | Wegverfolgung mit bis zu drei Rückwürfen und weicher Obergrenze; merkt sich auch die Richtung des Lichts |
 | `details.mjs` | Kleinteile und Requisiten je Raum, laufen nach der Grundausstattung |

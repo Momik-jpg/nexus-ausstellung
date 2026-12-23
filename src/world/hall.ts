@@ -10,7 +10,7 @@ import type { TierSettings } from '../core/quality';
 import { dressRoom, type RoomDetails } from './roomkit';
 import { themeFor } from './themes';
 import { scanMaterial } from './scans';
-import { setPlantGrowth, spotMatrix, type PlanterSpot } from './greenery';
+import { HALL_PACKS, ISLANDS, setPlantGrowth, spotMatrix, type PlanterSpot } from './greenery';
 import { buildHallDecor, litByHall, loadInterior } from './interior';
 import { plantGrowthAt } from './placement';
 
@@ -87,6 +87,31 @@ function engraving(lines: { text: string; font: string; y: number; color: string
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.6, metalness: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+}
+
+/** Schildstreifen der Vitrine: elf Felder nebeneinander, Nummer in der Leitfarbe und Projektname */
+function showcaseLabels(projects: readonly Project[]): THREE.MeshStandardMaterial {
+  const W = 4096, H = 100, w = W / projects.length, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#121315';
+  g.fillRect(0, 0, W, H);
+  g.textAlign = 'center';
+  projects.forEach((p, i) => {
+    const x = (i + 0.5) * w;
+    g.fillStyle = `#${new THREE.Color(themeFor(p.id).color).getHexString()}`;
+    g.font = '500 34px "IBM Plex Mono"';
+    g.fillText(p.index, x, 38);
+    g.fillStyle = '#f2efe8';
+    // Lange Namen kleiner setzen, damit zwischen den Feldern Luft bleibt
+    let size = 34;
+    do g.font = `600 ${size}px "IBM Plex Sans"`; while (g.measureText(p.name).width > w - 34 && --size > 20);
+    g.fillText(p.name, x, 80);
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 16;
+  return new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.45, roughness: 0.7 });
 }
 
 /** Raumschild über der Öffnung: dunkle Metallplatte, Code in Signalfarbe, Projektname */
@@ -459,8 +484,10 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
         spots.push({ x: w.side * cw, z: mid + (j - (planters - 1) / 2) * 4, ry: -w.side * Math.PI / 2, kind: spots.length % 2 });
       }
     });
-    // Stirnwand: zwei Tröge flankieren die Gravur
-    for (const sx of [-1, 1]) spots.push({ x: sx * 3.95, z: HALL_END_Z, ry: 0, kind: sx < 0 ? 0 : 1 });
+    // Stirnwand: zwei schmal bewachsene Tröge flankieren die Vitrine (die ausladende Sorte ragte durch deren Seitenglas)
+    for (const sx of [-1, 1]) spots.push({ x: sx * 3.95, z: HALL_END_Z, ry: 0, kind: 1 });
+    // Sitzinseln zwischen den Bodenmarken und die Vitrine mit den Fundstücken an der Stirnwand
+    spots.push(...ISLANDS, { x: 0, z: HALL_END_Z, ry: 0, kind: 4 });
     // Eichenleiste als oberer Abschluss der Lamellen
     const capMat = scanMaterial('oak', { color: 0xc9b499, roughness: 0.85, normal: 0.7 });
     const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.05, 1), litByHall(capMat), spans.length);
@@ -525,10 +552,10 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     const chunks = new Map<number, PlanterSpot[]>();
     for (const sp of spots) { const key = Math.floor(sp.z / 21); chunks.set(key, [...(chunks.get(key) ?? []), sp]); }
     const lists = [...chunks.values()];
-    void Promise.all(['halle', 'trog1', 'trog2'].map(loadInterior)).then(([base, ...troughs]) => {
+    void Promise.all(HALL_PACKS.map(loadInterior)).then(([base, ...troughs]) => {
       if (!base || troughs.some((d) => !d)) return;
       const decor = buildHallDecor(base, troughs as NonNullable<(typeof troughs)[number]>[],
-        lists.map((l) => [0, 1].map((kind) => ({ kind, at: l.filter((sp) => sp.kind === kind).map(spotMatrix) })).filter((q) => q.at.length)), mats);
+        lists.map((l) => troughs.map((_, kind) => ({ kind, at: l.filter((sp) => sp.kind === kind).map(spotMatrix) })).filter((q) => q.at.length)), mats);
       group.add(decor.fixed, ...decor.troughs);
       decor.troughs.forEach((g, i) => planterChunks.push({ group: g, z: lists[i].reduce((a, sp) => a + sp.z, 0) / lists[i].length }));
       mirrorDirty = true;
@@ -606,8 +633,14 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     { text: 'NEXUS', font: '600 420px "IBM Plex Sans"', y: 370, color: 'rgba(18,18,18,0.92)' },
     { text: 'ELF PROJEKTE · EINE AUSSTELLUNG', font: '600 74px "IBM Plex Sans"', y: 478, color: 'rgba(24,24,24,0.86)', tracking: 8 }
   ], 9, 2.2, 230));
-  endText.position.set(0, 3.6, HALL_END_Z + 0.02);
+  // Die Gravur steht linksbündig auf ihrer Fläche; so sitzt sie mittig über der Vitrine und frei von den Wandlampen
+  endText.position.set(1.2, 3.6, HALL_END_Z + 0.02);
   group.add(endText);
+  // Beschriftung der Vitrine: Nummer und Projekt unter jedem Fundstück (Masse wie VITRINE in modelle/raeume/inseln.mjs)
+  const labels = new THREE.Mesh(new THREE.PlaneGeometry(5.3, 0.13), showcaseLabels(projects));
+  labels.position.set(0, 0.745, HALL_END_Z + 0.08 + 0.62 + 0.0145);
+  labels.name = 'showcase-labels';
+  group.add(labels);
 
   // Eingangsfassade mit hohem Portal
   const facadeZ = HALL_START_Z + 0.4;
@@ -892,13 +925,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     {
       const bladeMat = new THREE.MeshBasicMaterial({ map: bladeSign(p, themeHex), toneMapped: false, color: new THREE.Color(0.86, 0.86, 0.86) });
       const blade = new THREE.Group();
-      for (const ry of [Math.PI / 2, -Math.PI / 2]) {
-        const face = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.72), bladeMat);
-        face.rotation.y = ry;
-        // 8 mm vor dem Träger: Bei 1 mm schimmerte er aus 30 m Abstand durch und verschluckte die halbe Schrift
-        face.position.x = ry > 0 ? 0.023 : -0.023;
-        blade.add(face);
-      }
+      // 8 mm vor dem Träger: Bei 1 mm schimmerte er aus 30 m Abstand durch und verschluckte die halbe Schrift
+      blade.add(new THREE.Mesh(mergeGeometries([1, -1].map((f) => new THREE.PlaneGeometry(1.5, 0.72).rotateY(f * Math.PI / 2).translate(f * 0.023, 0, 0))), bladeMat));
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.74, 1.52), mats.blackMetal);
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.03, 0.3), mats.blackMetal);
       arm.position.set(0, 0.28, -0.9);
@@ -940,6 +968,11 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
       doorstep: new THREE.Vector3(side * 1.2, 1.75, z)
     });
   });
+
+  // Feste Teile mit gleichem Material zusammenlegen: Wandstücke, Stürze, Türrahmen, Schwellen und Schildträger aller
+  // elf Räume brauchten einzeln rund 90 Zeichenaufrufe je Bild, zusammengelegt sind es sechs. Die Wände der Räume
+  // (`shell`) bleiben einzeln, weil sie je Raum ein- und ausgeblendet werden.
+  mergeStatic(group, new Set([wallMat, portalMat, thresholdMat, mats.blackMetal, mats.concrete]), new Set(bays.flatMap((b) => b.shell)));
 
   // Korridor-Lichtschächte unter dem Schlitz
   for (let z = HALL_START_Z - 7; z > HALL_END_Z + 3; z -= 14) {
@@ -1067,6 +1100,36 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   };
   hall.applyTier(settings);
   return hall;
+}
+
+/**
+ * Legt unbewegte Netze unter `root` je Material und Schattenverhalten zu einem Netz zusammen.
+ * @param materials nur Netze mit diesen Materialien @param keep diese Objekte samt Inhalt unangetastet lassen
+ */
+function mergeStatic(root: THREE.Group, materials: ReadonlySet<THREE.Material>, keep: ReadonlySet<THREE.Object3D>): void {
+  root.updateMatrixWorld(true);
+  const toRoot = root.matrixWorld.clone().invert(), lots = new Map<string, THREE.Mesh[]>();
+  const visit = (o: THREE.Object3D) => {
+    if (keep.has(o) || !o.visible) return;
+    const m = o as THREE.Mesh;
+    if (m.isMesh && !(m as THREE.InstancedMesh).isInstancedMesh && !o.children.length && materials.has(m.material as THREE.Material)) {
+      const key = `${(m.material as THREE.Material).uuid}|${m.castShadow}|${m.receiveShadow}`;
+      lots.set(key, [...(lots.get(key) ?? []), m]);
+    }
+    o.children.forEach(visit);
+  };
+  visit(root);
+  for (const list of lots.values()) {
+    if (list.length < 2) continue;
+    const geo = mergeGeometries(list.map((m) => m.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, m.matrixWorld))));
+    if (!geo) continue;
+    const one = new THREE.Mesh(geo, list[0].material);
+    one.name = 'static';
+    one.castShadow = list[0].castShadow;
+    one.receiveShadow = list[0].receiveShadow;
+    for (const m of list) { m.removeFromParent(); m.geometry.dispose(); }
+    root.add(one);
+  }
 }
 
 /** Punktgrösse des Staubs an den aktuellen Pixelfaktor anpassen */

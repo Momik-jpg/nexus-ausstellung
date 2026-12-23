@@ -152,6 +152,7 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
     root,
     dark: true,
     accent: '#ffd9a8',
+    tap: 'Der Zeiger führt die Lampe',
     focus: new THREE.Vector3(0, 2.0, -7.5),
     view: new THREE.Vector3(0, 1.9, -0.8),
     light: light([0, 6.9, -4], [0, 0, -6], 0xffffff, 8, 0.6),

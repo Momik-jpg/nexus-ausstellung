@@ -322,6 +322,7 @@ export function createML(project: Project, env: ExhibitEnv): Exhibit {
     project,
     root,
     accent: '#ffcf9a',
+    tap: 'Klick auf einen Punkt nennt Land und Jahr',
     focus: new THREE.Vector3(0.2, 2.3, -6.4),
     view: EYE.clone(),
     light: light([-1.6, 6.9, -3.4], [0, 0.9, -5.6], 0xfff1e2, 62, 0.6),

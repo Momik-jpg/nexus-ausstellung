@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { canvasScreen, damp, emissive, light, mesh, plinth, box } from './kit';
+import { canvasScreen, damp, emissive, light, mesh, plinth, box, touchSpots } from './kit';
 import { button, note, readouts, segmented } from '../ui/controls';
 import { place } from '../world/models';
 
@@ -179,10 +179,15 @@ export function createFerrum(project: Project, env: ExhibitEnv): Exhibit {
     worker.postMessage({ n: entityCount, steps: 60 });
   };
 
+  const spots = touchSpots(root, [{ at: [C.x, 1.6, C.z], size: [2.7, 1.9, 2.7], act: run }]);
+
   return {
     project,
     root,
     accent: '#ff9a5c',
+    tap: 'Klick auf den Kühler misst',
+    hover: spots.hover,
+    pointer: spots.pointer,
     // Flacher Blick: So bleibt die Wandziffer auch in sehr breiten Fenstern ganz im Bild
     focus: new THREE.Vector3(0, 1.9, -5.6),
     view: new THREE.Vector3(-2.2, 2.4, 0.8),

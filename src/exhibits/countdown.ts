@@ -153,6 +153,8 @@ export function createCountdown(project: Project, env: ExhibitEnv): Exhibit {
     project,
     root,
     accent: '#f2efe9',
+    tap: 'Leiste unten am Handy wechselt die Ansicht',
+    hover: (ray) => { const uv = ray.intersectObject(face)[0]?.uv; return !!uv && (1 - uv.y) * H >= NAV_Y; },
     focus: new THREE.Vector3(-1.2, 2.7, -7.0),
     view: new THREE.Vector3(1.4, 2.6, 2.2),
     light: light([-1, 6.9, -3], [0, 2, -5.6], 0xfff1e0, 110, 0.5),

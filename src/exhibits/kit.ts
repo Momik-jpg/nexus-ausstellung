@@ -132,3 +132,38 @@ export function hitPlaneY(ray: THREE.Raycaster, space: THREE.Object3D, h: number
   if (!ray.ray.intersectPlane(plane, out)) return null;
   return space.worldToLocal(out);
 }
+
+/** Bedienbare Stelle am Objekt: Quader in Raumkoordinaten (Mitte und Masse) */
+export interface Spot { at: [number, number, number]; size: [number, number, number]; act(at: THREE.Vector3): void }
+
+/**
+ * Bedienen direkt am Objekt. Ausgelöst wird erst beim Loslassen und nur ohne Ziehen: Wer auf dem Objekt ansetzt,
+ * um sich umzusehen, startet nichts.
+ */
+export function touchSpots(root: THREE.Object3D, list: Spot[]) {
+  const boxes = list.map((s) => new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(...s.at), new THREE.Vector3(...s.size)));
+  const inverse = new THREE.Matrix4(), local = new THREE.Ray(), hit = new THREE.Vector3(), at = new THREE.Vector3(), from = new THREE.Vector3();
+  let armed = -1;
+  const find = (ray: THREE.Raycaster): number => {
+    local.copy(ray.ray).applyMatrix4(inverse.copy(root.matrixWorld).invert());
+    let best = -1, near = Infinity;
+    boxes.forEach((b, i) => {
+      if (!local.intersectBox(b, hit)) return;
+      const d = hit.distanceToSquared(local.origin);
+      if (d < near) { near = d; best = i; at.copy(hit); }
+    });
+    return best;
+  };
+  return {
+    hover: (ray: THREE.Raycaster) => find(ray) >= 0,
+    pointer(ray: THREE.Raycaster, type: 'down' | 'move' | 'up'): boolean {
+      if (type === 'down') { armed = find(ray); from.copy(ray.ray.direction); }
+      if (type === 'up') {
+        const i = armed;
+        armed = -1;
+        if (i >= 0 && from.angleTo(ray.ray.direction) < 0.008 && find(ray) === i) list[i].act(at);
+      }
+      return false;
+    }
+  };
+}

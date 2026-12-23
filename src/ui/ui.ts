@@ -184,7 +184,7 @@ export class UI {
     info.addEventListener('click', () => this.limits.showModal());
     const group1 = el('div', 'toolgroup');
     group1.append(qLabel, this.qualitySelect);
-    const group2 = el('div', 'toolgroup');
+    const group2 = this.tools;
     group2.append(this.motionBtn, sound, lite, info);
     tools.append(this.tierEl, group1, group2);
     top.append(brand, tools);
@@ -451,13 +451,13 @@ export class UI {
       });
     });
 
-    this.limits.append(sh, settings, lh, ul, th, this.tech, ch, cmp, status, table, cmpNote, diagHead, diagBtn, diagStatus, diagTable, diagOut, diagNote, routeHead, routeBtn, routeStatus, routeOut, routeNote, close);
+    this.limits.append(sh, settings, this.comfort, lh, ul, th, this.tech, ch, cmp, status, table, cmpNote, diagHead, diagBtn, diagStatus, diagTable, diagOut, diagNote, routeHead, routeBtn, routeStatus, routeOut, routeNote, close);
 
     host.append(this.intro, this.chrome, this.notice, this.limits);
   }
 
   private tourHint() {
-    return this.touch ? 'Wischen zum Gehen · Raum antippen' : 'Scrollen oder ↑ ↓ zum Gehen · Raum anklicken oder Enter · Z frei laufen';
+    return this.touch ? 'Wischen zum Gehen · Raum antippen' : 'Scrollen oder ↑ ↓ zum Gehen · Raum anklicken oder Enter · Z frei laufen · M Plan';
   }
 
   /** Freies Gehen (Taste Z): Hinweis zur Steuerung zeigen */
@@ -467,7 +467,19 @@ export class UI {
     if (on) this.toast('Frei laufen: Z oder Esc bringt dich zurück zur Führung');
   }
 
-  get dialogOpen() { return this.limits.open; }
+  get dialogOpen() { return !!document.querySelector('dialog[open]'); }
+
+  /** Von der 3D-Engine ergänzt: Übersichtsplan in der Leiste, Regler in den Einstellungen */
+  readonly tools = el('div', 'toolgroup');
+  readonly comfort = el('div', 'comfort');
+
+  setVisited(visited: ReadonlySet<string>) {
+    this.railItems.forEach((b, i) => {
+      const seen = visited.has(PROJECTS[i].id);
+      b.classList.toggle('is-visited', seen);
+      b.title = seen ? 'besucht' : '';
+    });
+  }
 
   private finishStep(state: 'done' | 'fail') {
     if (!this.bootStep) return;
@@ -636,7 +648,7 @@ export class UI {
 
   setHover(on: boolean) { document.body.style.cursor = on ? 'pointer' : ''; }
 
-  openRoom(index: number, buildControls: (host: HTMLElement) => void) {
+  openRoom(index: number, buildControls: (host: HTMLElement) => void, tap?: string) {
     const opener = document.activeElement as HTMLElement | null;
     if (opener && opener !== document.body && !this.panel.contains(opener)) this.lastFocus = opener;
     this.current = index;
@@ -743,7 +755,7 @@ export class UI {
     this.panel.inert = false;
     // Fokus ins Panel, ohne die Seite zu verschieben
     h2.focus({ preventScroll: true });
-    this.hint.textContent = this.touch ? 'Ziehen zum Umsehen' : 'Ziehen zum Umsehen · Esc zurück · ← → Nachbarräume · Z frei laufen';
+    this.hint.textContent = (tap ? `${tap} · ` : '') + (this.touch ? 'Ziehen zum Umsehen' : 'Ziehen zum Umsehen · Esc zurück · M Plan');
   }
 
   closeRoom(restoreFocus = true) {

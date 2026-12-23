@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { box, contactShadow, damp, light, mesh, plinth } from './kit';
+import { box, contactShadow, damp, light, mesh, plinth, touchSpots } from './kit';
 import { note, segmented, slider } from '../ui/controls';
 import { place } from '../world/models';
 import { gear, type GearId } from '../world/gear';
@@ -139,10 +139,19 @@ export function createCVP(project: Project, env: ExhibitEnv): Exhibit {
   const showSet = () => { for (const s of ['celestial', 'void'] as SetId[]) for (const o of bySet[s]) o.visible = s === set; };
   showSet();
 
+  let itemSeg: { set(v: ItemId): void } | null = null;
+  const spots = touchSpots(root, stands.map((s) => ({
+    at: [s.pivot.position.x, 1.5, Z] as [number, number, number], size: [1.5, 3, 1.4] as [number, number, number],
+    act: () => { selected = s.id; itemSeg?.set(s.id); }
+  })));
+
   return {
     project,
     root,
     accent: '#ffcf8a',
+    tap: 'Klick auf ein Stück wählt es',
+    hover: spots.hover,
+    pointer: spots.pointer,
     focus: new THREE.Vector3(0, 1.75, Z),
     view: new THREE.Vector3(0.6, 2.5, 0.6),
     light: light([0, 6.9, -3.2], [0, 1.5, Z], 0xfff0e2, 80, 0.62),
@@ -162,7 +171,7 @@ export function createCVP(project: Project, env: ExhibitEnv): Exhibit {
       }
     },
     buildControls(host) {
-      segmented<ItemId>(host, 'Objekt', ITEMS, selected, (v) => { selected = v; });
+      itemSeg = segmented<ItemId>(host, 'Objekt', ITEMS, selected, (v) => { selected = v; });
       segmented<SetId>(host, 'Ausrüstung', SETS, set, (v) => { set = v; showSet(); });
       segmented<'on' | 'off'>(host, 'Schimmer-Shader', [{ value: 'on', label: 'An' }, { value: 'off', label: 'Aus' }], glintOn ? 'on' : 'off', (v) => { glintOn = v === 'on'; });
       slider(host, 'Drehung', 0, 2, 0.05, rotSpeed, (v) => { rotSpeed = v; }, (v) => `${v.toFixed(2)}`);

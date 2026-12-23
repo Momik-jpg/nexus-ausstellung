@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { canvasScreen, contactShadow, light, mesh, box, glowPlane } from './kit';
+import { canvasScreen, contactShadow, light, mesh, box, glowPlane, touchSpots } from './kit';
 import { button, note, readouts, row } from '../ui/controls';
 import { place } from '../world/models';
 import { parseStoredNumber, readJSON, readString, write } from '../core/storage';
@@ -190,7 +190,7 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
     if (menu) {
       center('ORBIT DEFENDER', 56, 8, '#9ce2ff');
       center('ARCADE IM WELTRAUM', 136, 4, '#ffffff');
-      center('IM PANEL SPIELEN WAEHLEN', 188, 4, '#aaffdc');
+      center('KLICK AUFS PULT STARTET', 188, 4, '#aaffdc');
       center('WASD ODER PFEILE  SPACE SCHIESSEN  P PAUSE', 236, 4, '#c8d3e0');
       center('TOP 10 HIGHSCORES', 300, 4, '#ffdfa5');
       list(348, 10);
@@ -208,14 +208,14 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
     }
     pixelText(g, `SCORE ${run.score}  LIVES ${run.lives}  LEVEL ${run.level}  TIME ${run.time.toFixed(1)}`, 24, 20, 4, '#ffffff');
     rect(24, 60, 232, 12, '#2e3d4f'); rect(24, 60, 232 * (1 - run.cooldown / COOLDOWN), 12, '#5ceac7');
-    if (mode === 'attract') center('VORFUEHRUNG  IM PANEL SPIELEN WAEHLEN', H - 48, 4, '#aaffdc');
+    if (mode === 'attract') center('VORFUEHRUNG  KLICK AUFS PULT STARTET', H - 48, 4, '#aaffdc');
     if (mode === 'pause' || mode === 'over') { g.fillStyle = `rgb(4 5 8 / ${mode === 'pause' ? 0.55 : 0.6})`; g.fillRect(0, 0, W, H); }
     if (mode === 'pause') { center('PAUSE', 316, 8, '#ffffff'); center('P FORTSETZEN', 404, 4, '#aaffdc'); }
     if (mode === 'over') {
       center('RUN BEENDET', 180, 8, '#ffbfbf');
       center(`SCORE ${run.score}  LEVEL ${run.level}`, 268, 4, '#ffffff');
       center(rank >= 0 ? 'HIGHSCORE GESPEICHERT' : run.score ? 'NICHT IN DEN TOP 10' : 'NOCH KEINE PUNKTE', 312, 4, '#a4d6ff');
-      center('IM PANEL SPIELEN WAEHLEN', 356, 4, '#aaffdc');
+      center('KLICK AUFS PULT STARTET', 356, 4, '#aaffdc');
       list(424, 6);
     }
     screen.tex.needsUpdate = true;
@@ -236,10 +236,16 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
     b.addEventListener('pointercancel', off);
   };
 
+  // Das Pult startet das Spiel; in einer laufenden Runde bleibt es ohne Wirkung
+  const spots = touchSpots(root, [{ at: [0, 0.85, -5.6], size: [1.7, 1.6, 1], act: () => { if (mode === 'attract' || mode === 'over') start(); } }]);
+
   return {
     project,
     root,
     accent: '#9ce2ff',
+    tap: 'Klick aufs Pult startet das Spiel',
+    hover: spots.hover,
+    pointer: spots.pointer,
     focus: new THREE.Vector3(0, 2.6, -8.5),
     view: new THREE.Vector3(-1.2, 2.2, 1.6),
     light: light([0, 6.9, -4.6], [0, 0, -6], 0xeaf2ff, 70, 0.5),

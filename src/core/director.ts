@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Bay } from '../world/hall';
 import { HALL_END_Z, HALL_START_Z } from '../world/hall';
 import { confineToBay, flightCurve, flightWaypoints, fovForAspect } from './space';
+import { COMFORT_DEFAULT, type Comfort } from './comfort';
 import { lookDir, stateFromDir, walkLook, walkStep, type Obstacle, type WalkInput, type WalkState } from './walk';
 
 export type Mode = 'intro' | 'tour' | 'flying' | 'room' | 'walk';
@@ -40,6 +41,8 @@ export class Director {
   /** Blickwinkel beim freien Gehen (Taste Z) */
   readonly walkState: WalkState = { yaw: 0, pitch: 0 };
   private bob = 0;
+  /** Regler aus den Einstellungen */
+  private comfort: Comfort = COMFORT_DEFAULT;
 
   constructor(readonly camera: THREE.PerspectiveCamera, dom: HTMLElement) {
     this.baseFov = camera.fov;
@@ -61,14 +64,20 @@ export class Director {
 
   private tourPose(p: number, outPos: THREE.Vector3, outLook: THREE.Vector3) {
     const z = this.tourZ(p);
-    const sway = Math.sin(p * Math.PI * 5) * 0.35;
+    const sway = Math.sin(p * Math.PI * 5) * 0.35 * this.comfort.sway;
     outPos.set(sway, EYE, z);
     outLook.set(sway * 0.4 + this.parallax.x * 2.2, EYE - 0.1 + this.parallax.y * 1.2, z - 8);
   }
 
   setParallax(x: number, y: number) {
     if (this.reducedMotion) this.parallaxTarget.set(0, 0);
-    else this.parallaxTarget.set(x, y);
+    else this.parallaxTarget.set(x, y).multiplyScalar(this.comfort.sway);
+  }
+
+  setComfort(c: Comfort) {
+    this.comfort = { ...c };
+    this.controls.rotateSpeed = 0.6 * c.look;
+    this.parallaxTarget.multiplyScalar(c.sway);
   }
 
   get isFlying() { return this.mode === 'flying' && this.flight !== null; }
@@ -153,7 +162,7 @@ export class Director {
     this.fly(pos, look, 52, null, null, () => { this.mode = 'tour'; this.look.copy(look); onDone?.(); });
   }
 
-  walkLook(dx: number, dy: number) { if (this.mode === 'walk') walkLook(this.walkState, dx, dy); }
+  walkLook(dx: number, dy: number) { if (this.mode === 'walk') walkLook(this.walkState, dx * this.comfort.look, dy * this.comfort.look); }
 
   /** Eingabe fürs freie Gehen; wird pro Bild gesetzt */
   walkInput: WalkInput = { forward: 0, strafe: 0, turn: 0, run: false };
@@ -162,7 +171,7 @@ export class Director {
 
   /** Kamera-Bildwinkel an Seitenverhältnis und Zielwinkel angleichen */
   private applyFov() {
-    const fov = fovForAspect(this.baseFov, this.camera.aspect);
+    const fov = fovForAspect(this.baseFov + (this.mode === 'intro' ? 0 : this.comfort.fov), this.camera.aspect);
     if (Math.abs(this.camera.fov - fov) > 1e-3) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
   }
 
@@ -207,7 +216,7 @@ export class Director {
       // Leichtes Wippen beim Gehen; mit «Bewegung reduzieren» aus
       const moved = before.distanceTo(cam);
       if (!this.reducedMotion && moved > 1e-4) this.bob += moved * 2.4;
-      const bobY = this.reducedMotion ? 0 : Math.sin(this.bob) * 0.025;
+      const bobY = this.reducedMotion ? 0 : Math.sin(this.bob) * 0.025 * this.comfort.sway;
       cam.y += bobY;
       this.camera.lookAt(this.look.copy(cam).add(lookDir(this.walkState)));
       return;

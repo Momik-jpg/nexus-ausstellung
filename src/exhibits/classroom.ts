@@ -165,6 +165,7 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
     project,
     root,
     accent: '#7fd6c4',
+    tap: 'Klick auf ein Schulzimmer schaltet das Internet',
     focus: new THREE.Vector3(0, 2.2, -6.6),
     view: new THREE.Vector3(0, 4.3, 2.2),
     light: light([0, 6.9, -3.6], [0, 0, -6], 0xfff3e4, 70, 0.72),

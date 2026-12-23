@@ -1,8 +1,25 @@
 # Veröffentlichungen
 
+## 23. Dezember 2026 · (32) Halle und Führung
+
+- **Stand:** **noch nicht deployt**. Dritte von vier Etappen des Ausbauplans.
+- **Halle:** neun Sitzinseln zwischen den Bodenschildern (Rundbank mit Pflanzen, Sitzgruppe mit Teppich) und an der
+  Stirnwand eine beschriftete Vitrine mit einem Fundstück je Projekt (`modelle/raeume/inseln.mjs`). Licht der Halle neu
+  gerechnet. Der Schriftzug NEXUS sitzt mittig, eine Wandlampe verdeckte vorher das N.
+- **Übersichtsplan** (Knopf «Plan» oder Taste M, `src/ui/plan.ts`): Grundriss mit allen elf Räumen, ein Klick führt direkt vor
+  das Ausstellungsstück. Besuchte Räume sind im Plan und in der Leiste markiert; das bleibt nur im eigenen Browser gespeichert.
+- **Bedienen am Objekt:** Kreatur anhalten (01), Kühler misst (02), Säule reiht eine Aufgabe ein (03), Pult startet das Spiel
+  (04), Einschub schaltet den Dienst (05), Stück wählen (09), Handrad sichert eine Version (10). Ausgelöst wird beim Loslassen,
+  Umsehen durch Ziehen löst nichts aus.
+- **Regler** im Info-Fenster: Sichtfeld, Empfindlichkeit beim Umsehen, Kopfbewegung beim Gehen.
+- **Entlastung:** Feste Wände, Türrahmen, Schwellen und Schildträger werden je Material gebündelt gezeichnet. Am Eingang der
+  Halle sinken die Zeichenaufrufe auf Hoch von 483 auf 319 (vor dieser Etappe, ohne Sitzinseln: 436). Die Dreiecke steigen durch
+  die neuen Möbel von 626'000 auf 793'000. Bildrate auf einer echten Grafikkarte nicht gemessen.
+
 ## 23. Dezember 2026 · (31) Echte Projekte
 
-- **Stand:** **noch nicht deployt**. Zweite von vier Etappen des Ausbauplans.
+- **Stand:** main `45e213d` (PR 17), live seit 23.12.2026, 15:38 Uhr (`nexus-6fyvz5868-momik`). Rückweg: `nexus-a3pdxqaok-momik`.
+  Zweite von vier Etappen des Ausbauplans.
 - **Raum 01:** acht Kreaturen der Mod UMR zum Durchschalten statt nur des Silberfischs, in Spielgrösse auf Blöcken, mit
   einer grauen Figur (1,8 Blöcke) zum Vergleich und dem Licht des Spiels (feste Helligkeit je Würfelseite). Der Lader kann
   jetzt auch Grössenschlüssel und Leuchtmasken.

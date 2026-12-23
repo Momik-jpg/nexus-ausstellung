@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { damp, emissive, light, mesh, plinth, box } from './kit';
+import { damp, emissive, light, mesh, plinth, box, touchSpots } from './kit';
 import { button, el, note, readouts, row, segmented, slider } from '../ui/controls';
 import { buildRig, loadBedrock, loadMob, type BedrockRig, type LoadedRig } from './bedrock';
 import { createHabitat, createPlayer, gameLight, inGameLight } from './habitat';
@@ -594,10 +594,14 @@ export function createUMR(project: Project, env: ExhibitEnv): Exhibit {
       : `${name} steht ${r.total.toFixed(1)}° anders im Modell als in der Bindepose. Bliebe er selbst in Ruhe, wären es ${r.inherited.toFixed(1)}°: So viel erbt er von den ${chain.length - 1} Knochen über ihm. ${chainVerdict(r.total, r.inherited, r.own[r.own.length - 1])}`;
   }
 
+  const spots = touchSpots(root, [{ at: [center.x, 1.6, center.z], size: [2.8, 2.4, 2.8], act: () => { if (real) setPaused(!real.paused); } }]);
   const exhibit: Exhibit = {
     project,
     root,
     accent: '#bff5e4',
+    tap: 'Klick auf die Kreatur hält sie an',
+    hover: spots.hover,
+    pointer: spots.pointer,
     // Blickpunkt etwas über dem Modell: So bleibt die Wandziffer ganz im Bild
     focus: new THREE.Vector3(0, 1.75, -5.4),
     view: new THREE.Vector3(1.4, 2.3, 1.2),
