@@ -70,7 +70,9 @@ function backen(id) {
   if (hell) L.push({ art: 'flaeche', pos: [0, H - 0.03, (O.z0 + O.z1) / 2], u: [O.x, 0, 0], v: [0, 0, (O.z1 - O.z0) / 2], n: [0, -1, 0], ton: [0.86, 0.95, 1.08], staerke: 3.6 });
   if (ex?.light) L.push({ art: 'strahler', pos: ex.light.pos, ziel: ex.light.target, ton: linear(ex.light.color?.startsWith?.('#') && ex.light.color.length === 7 ? ex.light.color : '#ffffff'), staerke: ex.light.intensity * 0.9, winkel: ex.light.angle, rand: 0.6, nurRueckwurf: true });
   // Gesamthelligkeit: hell genug, dass die Farben der Wände wirken, ohne dass eine Stelle ausbrennt
-  for (const l of L) if (!l.nurRueckwurf) l.staerke *= 1.6;
+  // Räume mit dunklen Wänden schlucken viel Licht und bekommen etwas mehr
+  const kraft = { umr: 1.85, ferrum: 2, agentdock: 1.85, orbit: 2.2, server: 2.05, cvp: 1.85, umbra: 2.3 }[id] ?? 1.65;
+  for (const l of L) if (!l.nurRueckwurf) l.staerke *= kraft;
   const HALLE = [0.3, 0.27, 0.23];
   const { direkt, umgebung, deckeln } = rechner(Float32Array.from(tri), Float32Array.from(albedo), L, {
     rnd, sonne: (x, z) => hell && Math.abs(x) < O.x + 0.8 && z > O.z0 && z < O.z1, himmel: (_x, _y, dz) => dz > 0 ? HALLE : null,

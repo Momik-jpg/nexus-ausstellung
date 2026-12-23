@@ -20,8 +20,12 @@ const D = 13, H = 5.33;
   const ids = nur ? nur.split(',') : await p.evaluate(() => window.__nexus.hall.bays.map((x) => x.project.id));
   for (const id of ids) {
     const url = await p.evaluate(async ([key, D, H]) => {
-      const n = window.__nexus, V = n.camera.position.constructor; delete n.director.update; n.engine.enter(key); window.__step(6, 250); await new Promise((r) => setTimeout(r, 300));
-      const g = n.hall.bays.find((x) => x.project.id === key).group, a = g.localToWorld(new V(0, H / 2, D - 0.66)), f = g.localToWorld(new V(0, H / 2, -5));
+      const n = window.__nexus, V = n.camera.position.constructor; delete n.director.update; n.engine.enter(key); window.__step(6, 250);
+      // Die Ausstattung kommt nach: erst zeichnen, wenn sie da ist
+      const bay = n.hall.bays.find((x) => x.project.id === key);
+      for (let i = 0; i < 100 && !bay.group.getObjectByName('interior'); i++) { await new Promise((r) => setTimeout(r, 200)); window.__step(1, 50); }
+      if (!bay.group.getObjectByName('interior')) throw new Error(`${key}: Ausstattung nicht geladen`);
+      const g = bay.group, a = g.localToWorld(new V(0, H / 2, D - 0.66)), f = g.localToWorld(new V(0, H / 2, -5));
       // Nahe Schnittebene in der Türöffnung: alles davor fällt weg
       n.director.update = () => { const c = n.camera; c.position.copy(a); c.lookAt(f); c.clearViewOffset(); c.setViewOffset = () => undefined; c.near = D; c.fov = 2 * Math.atan(H / 2 / D) * 180 / Math.PI; c.updateProjectionMatrix(); c.updateMatrixWorld(); };
       window.__step(5, 250); return n.renderer.domElement.toDataURL('image/png');

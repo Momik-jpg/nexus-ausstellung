@@ -54,6 +54,7 @@ Einrichtung der elf Räume und des Gangs, geschrieben als Code (three.js in Node
 | `halle.mjs` | Lichtgesims, Schienen, Läufer und Pflanztröge des Gangs |
 | `werkzeug.mjs`, `moebel.mjs`, `pflanzen.mjs` | Grundformen, Möbel, acht Pflanzenarten |
 | `licht.mjs` | Wegverfolgung mit bis zu drei Rückwürfen und weicher Obergrenze |
+| `details.mjs` | Kleinteile und Requisiten je Raum, laufen nach der Grundausstattung |
 | `backen.mjs`, `backen-halle.mjs` | rechnen das Licht und schreiben `public/raeume/` |
 | `exponate.cjs` | liest die Exponate aus der laufenden Ausstellung (sie werfen Schatten) |
 | `fernbild.cjs`, `fernbild.py` | Bilder der Räume für die Türöffnungen, solange ein Raum weit weg ist |
@@ -62,8 +63,8 @@ Einrichtung der elf Räume und des Gangs, geschrieben als Code (three.js in Node
 ```
 npm run dev -- --port 5181                                        # in einem zweiten Fenster
 node modelle/raeume/exponate.cjs /tmp/exponate
-node modelle/raeume/backen.mjs                                    # rund 5 Minuten auf 4 Kernen; GUETE=0.1 zum Probieren
-node --experimental-strip-types modelle/raeume/backen-halle.mjs   # rund 5 Minuten
+node modelle/raeume/backen.mjs                                    # rund 15 Minuten auf 4 Kernen; GUETE=0.1 zum Probieren
+node --experimental-strip-types modelle/raeume/backen-halle.mjs   # rund 10 Minuten
 node modelle/raeume/fernbild.cjs /tmp/fern && python3 modelle/raeume/fernbild.py /tmp/fern
 ```
 
