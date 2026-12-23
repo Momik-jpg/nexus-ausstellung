@@ -2,7 +2,7 @@
 // das Licht der Wände aus <id>.webp. Beides entsteht mit modelle/raeume/backen.mjs (Wegverfolgung, siehe modelle/README.md).
 // Fehlt eine Datei, bleiben die einfachen Wände der Halle stehen.
 import * as THREE from 'three';
-import type { Materials } from './materials';
+import { fineDetail, type Materials } from './materials';
 import { scanMaterial } from './scans';
 
 type Stoff = 'holz' | 'putz' | 'stein' | 'ziegel' | 'fliese' | 'loch' | 'stoff' | 'teppich' | 'diele' | 'schiefer' | 'spielteppich' | 'matt' | 'glanz' | 'metall' | 'glimm' | 'glas' | 'blatt';
@@ -133,8 +133,11 @@ function lit(m: THREE.MeshStandardMaterial, max: number, level: { value: number 
     if (relief) f = f
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * texture2D(roughnessMap, vRoughnessMapUv).b;')
       .replace('#include <normal_fragment_maps>', 'vec3 mapN = vec3(texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0, 0.0);\nmapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy)));\nmapN.xy *= normalScale;\nnormal = normalize(tbn * mapN);');
-    if (fein) {
-      s.uniforms.uFein = { value: tex('fein_relief', false) };
+    if (fein && fineDetail.on) {
+      const relief = tex('fein_relief', false);
+      // Feines Muster, von der Seite gesehen ohnehin verschwommen: volle Anisotropie kostet hier nur
+      relief.anisotropy = 2;
+      s.uniforms.uFein = { value: relief };
       s.uniforms.uFeinWerte = { value: fein };
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\ncentroid varying vec3 vFeinP, vFeinN;')
@@ -148,7 +151,7 @@ function lit(m: THREE.MeshStandardMaterial, max: number, level: { value: number 
       f = f
         .replace('#include <common>', '#include <common>\ncentroid varying vec3 vFeinP, vFeinN; uniform sampler2D uFein; uniform vec4 uFeinWerte;')
         .replace('#include <color_fragment>', `#include <color_fragment>
-          vec3 fa = abs(vFeinN), fp = vFeinP * uFeinWerte.x, fx = dFdx(fp), fy = dFdy(fp), fu, fv; vec3 fein;
+          vec3 fa = abs(vFeinN), fp = vFeinP * uFeinWerte.x, fx = dFdx(fp), fy = dFdy(fp), fu = vec3(0.0), fv = vec3(0.0), fein;
           if (fa.y >= fa.x && fa.y >= fa.z) { fein = textureGrad(uFein, fp.xz, fx.xz, fy.xz).rgb; fu = vec3(1.0, 0.0, 0.0); fv = vec3(0.0, 0.0, 1.0); }
           else if (fa.x >= fa.z) { fein = textureGrad(uFein, fp.zy, fx.zy, fy.zy).rgb; fu = vec3(0.0, 0.0, 1.0); fv = vec3(0.0, 1.0, 0.0); }
           else { fein = textureGrad(uFein, fp.xy, fx.xy, fy.xy).rgb; fu = vec3(1.0, 0.0, 0.0); fv = vec3(0.0, 1.0, 0.0); }
@@ -159,7 +162,8 @@ function lit(m: THREE.MeshStandardMaterial, max: number, level: { value: number 
     }
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => `raum-${wall ? 'wand' : 'teil'}-${relief}-${!!fein}`;
+  m.customProgramCacheKey = () => `raum-${wall ? 'wand' : 'teil'}-${relief}-${!!fein && fineDetail.on}`;
+  if (fein) fineDetail.users.add(m);
   return m;
 }
 

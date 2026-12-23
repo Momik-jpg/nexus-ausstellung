@@ -10,6 +10,9 @@
 - **Texturen:** Raumtexturen mit 1024 statt 512 Pixeln, dazu Feinzeichnung aus der Nähe (Relief, Ton, Glanz).
 - **Effizienz:** Umgebungsverdeckung nutzt die Tiefe des Hauptbilds statt die Szene neu zu zeichnen, Mattglas und Schatten
   der Exponate nur im betretenen Raum. Die drei Mattglasscheiben in Raum 01 (alles dahinter unscharf) sind weg.
+  Halle auf Ultra (720 × 406, Mittel aus zwölf Bildern): Zeichenaufrufe 1230 → 544, Dreiecke 1,15 → 0,64 Mio. je Bild.
+  Bildzeit nur ohne Grafikkarte (Software-Grafik) gemessen: Niedrig etwa gleich, Mittel bis Ultra rund 7 bis 20 %
+  länger, weil Feinzeichnung und Nachglättung mehr je Pixel rechnen. Auf Niedrig ist die Feinzeichnung aus.
 - **Glatte Kanten.** Gemeldet: Bild wirkt verpixelt. Nachgestellt auf Ultra bei 1919 × 1039: Treppen an hellen Kanten (Lampenringe, Schilder) und
   an dünnen Blättern. Ursache: Die Kantenglättung der Szene (MSAA 4×) mittelt vor der Helligkeitsanpassung; ein sehr
   heller Anteil überstrahlt die anderen, die Kante bleibt hart.

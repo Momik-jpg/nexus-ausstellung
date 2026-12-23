@@ -185,6 +185,8 @@ export async function createMaterials(texSize: number, small: boolean, anisotrop
     [blackMetal, 'clearcoat', blackMetal.clearcoat], [metal, 'anisotropy', metal.anisotropy], [brass, 'anisotropy', brass.anisotropy]
   ];
   const applyTier = (s: TierSettings) => {
+    const fine = s.tier !== 'low';
+    if (fineDetail.on !== fine) { fineDetail.on = fine; fineDetail.users.forEach((m) => { m.needsUpdate = true; }); }
     const rich = s.tier === 'high' || s.tier === 'ultra';
     for (const [m, key, v] of premium) { m[key] = rich ? v : 0; m.needsUpdate = true; }
     // Ohne Transmission als einfache Transparenz zeichnen (deutlich billiger)
@@ -195,6 +197,12 @@ export async function createMaterials(texSize: number, small: boolean, anisotrop
 
   return { concrete, concreteDark, floor, metal, blackMetal, brass, glass, frostedGlass, frostedFar, lightStrip, source, applyTier };
 }
+
+/**
+ * Feinzeichnung der Raumteile (interior.ts). Auf Niedrig ganz ohne ihren Shader-Code: Ohne Grafikkarte kostete sie dort
+ * rund ein Drittel der Bildzeit. `users` werden beim Stufenwechsel neu übersetzt.
+ */
+export const fineDetail = { on: true, users: new Set<THREE.Material>() };
 
 /** Setzt UVs einer Box so, dass die Textur in Weltmetern skaliert (1 Kachel = tile m). */
 export function worldUV(geo: THREE.BufferGeometry, tile: number): THREE.BufferGeometry {
