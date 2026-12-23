@@ -28,22 +28,6 @@ import { veilOpacity } from './world/placement';
 import { FinalShader } from './shaders/atmosphere';
 import type { UI } from './ui/ui';
 import type { Exhibit, ExhibitEnv } from './exhibits/types';
-import { createUMR } from './exhibits/umr';
-import { createFerrum } from './exhibits/ferrum';
-import { createAgentDock } from './exhibits/agentdock';
-import { createOrbit } from './exhibits/orbit';
-import { createServer } from './exhibits/server';
-import { createCountdown } from './exhibits/countdown';
-import { createClassroom } from './exhibits/classroom';
-import { createML } from './exhibits/ml';
-import { createCVP } from './exhibits/cvp';
-import { createBefund } from './exhibits/befund';
-import { createUmbra } from './exhibits/umbra';
-
-const FACTORIES: Record<string, (p: typeof PROJECTS[number], env: ExhibitEnv) => Exhibit> = {
-  umr: createUMR, ferrum: createFerrum, agentdock: createAgentDock, orbit: createOrbit, server: createServer,
-  countdown: createCountdown, classroom: createClassroom, ml: createML, cvp: createCVP, befund: createBefund, umbra: createUmbra
-};
 
 /** Räume näher als das werden vorbereitet */
 const BUILD_RADIUS = 42;
@@ -110,6 +94,9 @@ export interface Engine {
 
 /** Wirft, wenn WebGL 2 nicht verfügbar ist */
 export async function startEngine(o: EngineOptions): Promise<Engine> {
+  // Die Demos laden gleichzeitig mit den Modellen und Einrichtungen
+  const exhibits = import('./exhibits');
+  exhibits.catch(() => undefined);
   const { ui, canvas } = o;
   // Kantenglättung übernimmt der Composer (MSAA ab Stufe Hoch). Stufe Niedrig rendert direkt.
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -392,6 +379,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   const building = new Set<number>(), reflected = new Set<number>();
   let longestBuild = { ms: 0, room: '' };
   const fpsByRoom: [number, number][] = [];
+  const { FACTORIES } = await exhibits;
   const ensureRoom = (i: number): Exhibit => {
     const bay = hall.bays[i];
     if (bay.exhibit) return bay.exhibit;

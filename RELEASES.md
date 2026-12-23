@@ -1,5 +1,20 @@
 # Veröffentlichungen
 
+## 23. Dezember 2026 · (31) Echte Projekte
+
+- **Stand:** **noch nicht deployt**. Zweite von vier Etappen des Ausbauplans.
+- **Raum 01:** acht Kreaturen der Mod UMR zum Durchschalten statt nur des Silberfischs, in Spielgrösse auf Blöcken, mit
+  einer grauen Figur (1,8 Blöcke) zum Vergleich und dem Licht des Spiels (feste Helligkeit je Würfelseite). Der Lader kann
+  jetzt auch Grössenschlüssel und Leuchtmasken.
+- **Raum 04:** Spielregeln Zeile für Zeile aus dem C#-Original übertragen (`src/exhibits/orbit-rules.ts`, `tests/orbit.test.mts`):
+  Kollision mit Kreisen, Erscheinen, Drift und Punkte der Asteroiden, Sterne. Neu sind Pause mit P, Bestenliste und die
+  Farben und Texte des Originals. Die Schrift bleibt grösser als dort.
+- **Raum 06:** Handy mit Prüfungen, Plan, Agenda und Noten nach dem heutigen App-Quelltext.
+- **Raum 07:** Wandbildschirm mit Übersicht, Zimmeransicht und Audit-Log, Knöpfe auf dem Bildschirm bedienbar.
+- **Raum 08:** Erklärung in drei Schritten mit beschrifteten Ländern, die bisherige Ansicht heisst jetzt Fachansicht.
+- **Raum 10:** Versionsarchiv im Aussehen von Befund mit drei Beispielversionen, die nie gespeichert werden.
+- **Laden:** Die Ausstellungsstücke liegen in einer eigenen Datei, die 3D-Engine schrumpft von 261 auf 215 KB (gzip).
+
 ## 23. Dezember 2026 · (30) Licht und Lesbarkeit
 
 - **Stand:** Branch `claude/project-thread-byow68`, **noch nicht deployt**. Erste von vier Etappen des Ausbauplans.

@@ -7,3 +7,6 @@ Die Lizenz des Repositorys NEXUS gilt für diesen Ordner nicht.
 
 gegenstaende.json und gegenstaende/*.png: erzeugt mit «node modelle/umr.mjs» aus Commit ce2273d551f72cef39ce75b43f10b29ab63d7e95 (2026-12-17).
 Texturen unverändert; aus den Modellen wurden nur Drehungen und Knochen ausgerechnet.
+
+mobs/*.json und mobs/*.png: erzeugt mit «node modelle/mobs.mjs» aus demselben Commit (Modelle/Blockbench/bestiarium).
+Texturen unverändert; übernommen sind je drei Animationen, Zahlen auf drei Stellen gerundet.

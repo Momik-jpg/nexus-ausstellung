@@ -131,7 +131,7 @@ const RAW: ProjectInput[] = [
     stack: ['Java', 'Minecraft Forge', 'GeckoLib'],
     summary: 'Minecraft-Mod, die bestehende Kreaturen mit eigenen Modellen, Animationen, Fähigkeiten und KI-Verhalten überarbeitet.',
     repo: 'AleksZyro/UMR-Useless-mobs-reworked-Mod',
-    demoNote: 'Zu sehen ist der Corrupted Silverfish aus einem UMR-Arbeitsstand: Geometrie, Textur und GeckoLib-Animationen sind Projektdateien, über einen eigenen Loader in Three.js dargestellt. Sie können vom aktuellen Stand der Mod abweichen; Beleuchtung und Grösse weichen vom Spiel ab.',
+    demoNote: 'Zu sehen sind acht Kreaturen der Mod, in echter Grösse und mit dem Licht des Spiels: Geometrie, Texturen und GeckoLib-Animationen sind Projektdateien (Stand 17. Dezember 2026), dargestellt über einen eigenen Loader in Three.js. Die Bodenblöcke sind eigene Zeichnungen.',
     featured: true,
     media: [{
       kind: 'render', src: 'images/umr_silverfish.webp', width: 1120, height: 630,
@@ -163,7 +163,7 @@ const RAW: ProjectInput[] = [
     stack: ['C#', 'MonoGame'],
     summary: '2D-Arcadespiel in C# mit MonoGame, steigender Schwierigkeit und lokal gespeicherten Highscores.',
     repo: 'Momik-jpg/orbit-defender-monogame',
-    demoNote: 'Spielbarer Nachbau für den Browser: Regeln, Masse und Farben folgen dem C#-Original, der Code ist neu.'
+    demoNote: 'Spielbarer Nachbau für den Browser: Regeln, Masse und Farben sind aus dem C#-Original übertragen, die Schrift ist grösser. Die Bestenliste liegt nur in deinem Browser.'
   },
   {
     id: 'server', index: '05', name: 'ASA & AI Home Server', room: 'Infrastructure Room',
@@ -179,7 +179,7 @@ const RAW: ProjectInput[] = [
     stack: ['Kotlin', 'Jetpack Compose', 'Android'],
     summary: 'Android-App für Prüfungen, Stundenplan, Erinnerungen und Widgets.',
     repo: 'Momik-jpg/TestColdown',
-    demoNote: 'Der Countdown funktioniert wirklich und speichert lokal in deinem Browser. Das Handy zeigt die Startseite der App als Nachbau, nicht die Android-App selbst.'
+    demoNote: 'Der Countdown funktioniert wirklich und speichert lokal in deinem Browser. Das Handy zeigt vier Ansichten der App als Nachbau, nicht die Android-App selbst. Ohne eigene Prüfungen stehen dort erfundene Beispiele.'
   },
   {
     id: 'classroom', index: '07', name: 'Classroom Internet', room: 'Control Room',
@@ -187,7 +187,7 @@ const RAW: ProjectInput[] = [
     stack: ['Python', 'FastAPI', 'SQLAlchemy', 'Docker'],
     summary: 'Hackathon-Prototyp, mit dem Lehrpersonen das Internet je Schulzimmer ein- und ausschalten, von Hand oder nach Zeitplan.',
     repo: null,
-    demoNote: 'Das Dashboard ist nachgebaut, Zimmer und Zeiten sind Beispieldaten. Es wird kein echtes Netzwerk gesteuert.'
+    demoNote: 'Übersicht, Zimmeransicht und Audit-Log sind nachgebaut, Zimmer und Zeiten sind Beispieldaten. Es wird kein echtes Netzwerk gesteuert.'
   },
   {
     id: 'ml', index: '08', name: 'LB259 Machine Learning', room: 'Learning Table',
@@ -195,7 +195,7 @@ const RAW: ProjectInput[] = [
     stack: ['Python', 'Jupyter', 'scikit-learn'],
     summary: 'Schulprojekt zur Frage, wie gut sich jährliche CO₂-Emissionen aus Bevölkerungs-, Wirtschafts- und Energiedaten abschätzen lassen.',
     repo: 'Momik-jpg/LB259',
-    demoNote: 'Baum und lineare Regression trainieren wirklich im Browser, auf den 1000 Datenzeilen des Projekts, aber mit zwei statt vier Merkmalen. Daten: Our World in Data, CC BY.'
+    demoNote: 'Drei Schritte erklären die Frage, danach folgt die Fachansicht. Baum und lineare Regression trainieren wirklich im Browser, auf den 1000 Datenzeilen des Projekts; die Fachansicht nutzt zwei statt vier Merkmale. Daten: Our World in Data, CC BY.'
   },
   {
     id: 'cvp', index: '09', name: 'Create Vanilla Plus', room: 'Armory',
@@ -211,7 +211,7 @@ const RAW: ProjectInput[] = [
     stack: ['Firebase', 'GitHub'],
     summary: 'Entwicklerportfolio mit privater, versionierter Sicherung und Wiederherstellung von Projektinhalten.',
     repo: null,
-    demoNote: 'Versionen werden hier lokal im Browser gespeichert (IndexedDB, SHA-256 als Prüfsumme). Es gibt keine Verbindung zu Firebase.'
+    demoNote: 'Das Versionsarchiv ist nachgebaut. Deine Versionen werden lokal im Browser gespeichert (IndexedDB, SHA-256 als Prüfsumme), die drei Beispiele nie. Es gibt keine Verbindung zu Firebase.'
   },
   {
     id: 'umbra', index: '11', name: 'Umbra', room: 'Shadow Theatre',

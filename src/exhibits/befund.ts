@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
 import { canvasScreen, contactShadow, damp, emissive, light, mesh, box, glowPlane, grain } from './kit';
-import { button, el, group, list, note, row } from '../ui/controls';
+import { button, el, group, list, note, row, segmented } from '../ui/controls';
 import { place } from '../world/models';
 import { readString, write } from '../core/storage';
 import { checkVersions, diffLines, diffSummary, fitsExport, LIMITS, serializeExport, utf8Bytes, verifyHashes, type Checked, type Version } from './befund-store';
+import { AH, AW, drawArchive, hitRow, SAMPLES } from './archive';
 import { DB_NAME, LEGACY_BACKUP_KEY, LEGACY_KEY, migrateLegacy, openDb, type BefundDb, type Change, type ReadResult, type StoredVersion } from './befund-db';
 
 const MAX = LIMITS.versions;
@@ -32,7 +33,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   let downloads: { label: string; name: string; raw: string }[] = [];
 
   // Archivregal: Stahlrahmen mit Glasschubladen
-  const RX = 0, RZ = -6.6;
+  const RX = 0, RZ = -6.6, GAP = 0.105;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const post = mesh(box(0.06, 3.6, 0.06), mats.blackMetal);
     post.position.set(RX + sx * 1.0, 1.8, RZ + sz * 0.7);
@@ -51,14 +52,14 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     edge.position.z = 0.66;
     edge.name = 'edge';
     g.add(glass, edge);
-    g.position.set(RX, 0.35 + i * 0.2, RZ);
+    g.position.set(RX, 0.35 + i * GAP, RZ);
     g.visible = false;
     root.add(g);
     plates.push({ mesh: g, out: 0 });
   }
   // Auflagen für die gesicherten Platten, links und rechts im Gestell
   const rests = new THREE.InstancedMesh(box(0.025, 0.014, 1.36), mats.blackMetal, MAX * 2);
-  for (let i = 0; i < MAX * 2; i++) rests.setMatrixAt(i, new THREE.Matrix4().makeTranslation(RX + (i % 2 ? 1 : -1) * 0.955, 0.322 + Math.floor(i / 2) * 0.2, RZ));
+  for (let i = 0; i < MAX * 2; i++) rests.setMatrixAt(i, new THREE.Matrix4().makeTranslation(RX + (i % 2 ? 1 : -1) * 0.955, 0.322 + Math.floor(i / 2) * GAP, RZ));
   rests.castShadow = true;
   root.add(rests);
   // Tresortür an der Rückwand; ihr Handrad dreht sich mit jeder gesicherten Version ein Stück weiter
@@ -104,19 +105,44 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   const plaqueMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshStandardMaterial({ map: plaque.tex, metalness: 0.35, roughness: 0.5 }));
   plaqueMesh.position.set(vault ? VX : 2.85, vault ? 4.05 : 2.55, -10.95);
   root.add(plaqueMesh);
-  const drawPlaque = (v: Version | null) => {
+  const drawPlaque = (v: Version | null, index: number, own: boolean) => {
     const g = plaque.ctx;
     g.fillStyle = '#d9bd84'; g.fillRect(0, 0, 1024, 256);
     g.strokeStyle = '#7a5c2c'; g.lineWidth = 6; g.strokeRect(14, 14, 996, 228);
     g.fillStyle = '#2a1e0e';
     g.font = `500 ${v ? 34 : 56}px "IBM Plex Mono"`;
-    g.fillText(v ? `VERSION ${versions.indexOf(v) + 1} · ${new Date(v.at).toLocaleString('de-CH')}` : 'NOCH KEINE VERSION', v ? 40 : 200, v ? 80 : 146);
+    g.fillText(v ? `${own ? 'VERSION' : 'BEISPIEL'} ${index + 1} · ${new Date(v.at).toLocaleString('de-CH')}` : 'NOCH KEINE VERSION', v ? 40 : 200, v ? 80 : 146);
     g.font = '500 28px "IBM Plex Mono"';
     if (v) { g.fillText(`SHA-256 ${v.hash.slice(0, 32)}`, 40, 150); g.fillText(`        ${v.hash.slice(32)}`, 40, 196); }
     plaque.tex.needsUpdate = true;
   };
 
   let selected: string | null = null;
+  // Solange nichts gesichert ist, zeigen Gestell und Bildschirm drei erfundene Beispiele. Sie liegen nur hier und kommen
+  // nie in den Speicher, in den Entwurf oder in einen Export.
+  let samples: Version[] = [], sample = SAMPLES.length - 1;
+  void Promise.all(SAMPLES.map(async (s, i): Promise<Version> => ({ id: `beispiel-${i}`, at: new Date().setHours(16, 20 + i * 7, 0, 0) - s.daysAgo * 86400000, hash: await sha256(s.content), content: s.content })))
+    .then((v) => { samples = v; sync(); }).catch(() => undefined);
+  /** Was im Raum zu sehen ist: eigene Versionen oder die Beispiele */
+  const onShow = () => {
+    const own = versions.length > 0, items = own ? versions : samples;
+    return { own, items, index: own ? versions.findIndex((v) => v.id === selected) : Math.min(sample, samples.length - 1) };
+  };
+  const choose = (i: number) => { if (versions.length) selected = versions[i]?.id ?? selected; else sample = i; sync(); };
+
+  // Bildschirm oben im Gestell, über den Platten: das Versionsarchiv, wie es auf der Website Befund aussieht
+  const screen = canvasScreen(AW, AH);
+  screen.tex.generateMipmaps = true;
+  screen.tex.minFilter = THREE.LinearMipmapLinearFilter;
+  screen.tex.anisotropy = 8;
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(2.16, 1.35), new THREE.MeshBasicMaterial({ map: screen.tex, color: new THREE.Color(0.85, 0.85, 0.85), toneMapped: false }));
+  panel.position.set(RX, 2.8, RZ + 0.795);
+  const frame = mesh(box(2.24, 1.43, 0.05), mats.blackMetal);
+  frame.position.set(RX, 2.8, RZ + 0.765);
+  root.add(panel, frame);
+  // Hausschrift von Befund; bis sie da ist, steht der Text in IBM Plex Sans
+  void new FontFace('Outfit', 'url(/schrift/outfit.woff2)', { weight: '100 900' }).load().then((f) => { document.fonts.add(f); sync(); }).catch(() => undefined);
+  let sampleBox: HTMLElement | null = null;
   let area: HTMLTextAreaElement | null = null;
   let listEl: HTMLOListElement | null = null;
   let warnEl: HTMLElement | null = null;
@@ -339,12 +365,16 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     for (const d of downloads) button(row(notesEl), d.label, () => download(d.raw, d.name, 'text/plain'));
   };
   const sync = () => {
+    const now = onShow();
+    drawArchive(screen.ctx, now.items, now.index, !now.own);
+    screen.tex.needsUpdate = true;
+    if (sampleBox) sampleBox.hidden = now.own;
     plates.forEach((p, i) => {
-      p.mesh.visible = i < versions.length;
+      p.mesh.visible = i < now.items.length;
       const edge = p.mesh.getObjectByName('edge') as THREE.Mesh;
-      edge.material = versions[i]?.id === selected ? edgeOn : edgeOff;
+      edge.material = i === now.index ? edgeOn : edgeOff;
     });
-    drawPlaque(versions.find((v) => v.id === selected) ?? null);
+    drawPlaque(now.items[now.index] ?? null, now.index, now.own);
     updateState();
     if (undoBtn) undoBtn.hidden = !hasUndo;
     if (conflictEl) { conflictEl.hidden = !conflictNote; conflictEl.textContent = conflictNote ? CONFLICT : ''; }
@@ -484,9 +514,10 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
     view: new THREE.Vector3(2.4, 1.9, -0.3),
     light: light([0.6, 6.9, -3.8], [0, 1.4, -6.6], 0xf1f6ff, 300, 0.62),
     update(dt) {
-      if (wheel) wheel.rotation.z = damp(wheel.rotation.z, -versions.length * 0.9, 1.5, dt);
+      if (wheel) wheel.rotation.z = damp(wheel.rotation.z, -onShow().items.length * 0.9, 1.5, dt);
+      const { index } = onShow();
       plates.forEach((p, i) => {
-        const on = versions[i]?.id === selected;
+        const on = i === index;
         p.out = damp(p.out, on ? 1 : 0, 5, dt);
         p.mesh.position.z = RZ + p.out * 0.9;
       });
@@ -495,7 +526,19 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
       if (key !== 'example' && key !== 'versions') return;
       if (area?.isConnected) applyPoint(key); else pendingPoint = key;
     },
+    pointer(ray, type) {
+      if (type !== 'down') return false;
+      const uv = ray.intersectObject(panel)[0]?.uv, { items, index } = onShow();
+      const i = uv ? hitRow(uv.x * AW, (1 - uv.y) * AH, items.length, index) : null;
+      if (i === null) return false;
+      choose(i);
+      return true;
+    },
     buildControls(host) {
+      sampleBox = el('div');
+      segmented(sampleBox, 'Beispiele im Gestell', SAMPLES.map((_, i) => ({ value: String(i), label: `Fassung ${i + 1}` })), String(sample), (v) => choose(Number(v)));
+      note(sampleBox, 'Der Bildschirm zeigt, was sich von Fassung zu Fassung geändert hat. Sobald du selbst eine Version sicherst, stehen hier deine eigenen.');
+      host.append(sampleBox);
       const g = group(host, 'Projektinhalt');
       area = el('textarea', 'field area');
       area.rows = 5;
