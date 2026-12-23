@@ -204,8 +204,8 @@ export async function createMaterials(texSize: number, small: boolean, anisotrop
  */
 export const fineDetail = { on: true, users: new Set<THREE.Material>() };
 
-/** Setzt UVs einer Box so, dass die Textur in Weltmetern skaliert (1 Kachel = tile m). */
-export function worldUV(geo: THREE.BufferGeometry, tile: number): THREE.BufferGeometry {
+/** Setzt UVs einer Box so, dass die Textur in Weltmetern skaliert (1 Kachel = tile m). `laengs`: Maserung entlang x. */
+export function worldUV(geo: THREE.BufferGeometry, tile: number, laengs = false): THREE.BufferGeometry {
   geo.computeBoundingBox();
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const nor = geo.attributes.normal as THREE.BufferAttribute;
@@ -215,7 +215,7 @@ export function worldUV(geo: THREE.BufferGeometry, tile: number): THREE.BufferGe
     const nx = Math.abs(nor.getX(i)), ny = Math.abs(nor.getY(i));
     let u: number, v: number;
     if (ny > 0.5) { u = x; v = z; } else if (nx > 0.5) { u = z; v = y; } else { u = x; v = y; }
-    uv.setXY(i, u / tile, v / tile);
+    if (laengs) uv.setXY(i, v / tile, u / tile); else uv.setXY(i, u / tile, v / tile);
   }
   uv.needsUpdate = true;
   return geo;

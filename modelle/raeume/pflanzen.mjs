@@ -50,7 +50,7 @@ export const ARTEN = {
       const L = h * (0.27 + z() * 0.09), ende = spitze.clone().addScaledVector(r, L * 0.86).add(V(0, -L * (0.42 + z() * 0.3), 0)), knick = spitze.clone().addScaledVector(r, L * 0.5).add(V(0, L * 0.06, 0));
       // Herzform mit tiefen Einschnitten zwischen den Lappen
       const form = (t, s) => { const g = Math.sin(Math.min(1, t * 0.93 + 0.12) * Math.PI) ** 0.62 * (1 - 0.25 * t), k = Math.abs(((t * 5.5 + (s > 0 ? 0.25 : 0)) % 1) - 0.5) * 2; return L * 0.5 * g * (t > 0.16 && t < 0.9 ? 1 - 0.55 * Math.max(0, k - 0.62) / 0.38 : 1) + 0.002; };
-      ab(blatt(bezier(spitze, knick, ende), () => q0, form, { n: 26, falte: 0.16, welle: 0.05, ton: gruen('#1d4222', '#3f7a35', '#8fae62', z()) }));
+      ab(blatt(bezier(spitze, knick, ende), () => q0, form, { n: 44, falte: 0.16, welle: 0.05, ton: gruen('#1d4222', '#3f7a35', '#8fae62', z()) }));
     }
   },
   gummibaum(ab, h, z) {
@@ -61,7 +61,7 @@ export const ARTEN = {
       for (let i = 0; i < n; i++) {
         const t = 0.2 + 0.8 * i / (n - 1), a = i * 2.4 + s, r = V(Math.cos(a), 0, Math.sin(a)), q = V(-Math.sin(a), 0, Math.cos(a)), p = st(t), L = 0.24 + z() * 0.08 - 0.06 * Math.max(0, t - 0.8) * 5 * 0.5, steil = 0.15 + 0.75 * t ** 3 + z() * 0.2;
         const p1 = p.clone().addScaledVector(r, 0.045).add(V(0, 0.02, 0));
-        ab(blatt(bezier(p1, p1.clone().addScaledVector(r, L * 0.5).add(V(0, L * steil, 0)), p1.clone().addScaledVector(r, L * 0.95).add(V(0, L * (steil - 0.45), 0))), () => q, (u) => L * 0.27 * Math.sin(Math.min(1, u * 0.97 + 0.02) * Math.PI) ** 0.7 + 0.001, { n: 9, falte: 0.22, ton: gruen('#16321d', '#2f5a2c', '#7d9a55', z()) }));
+        ab(blatt(bezier(p1, p1.clone().addScaledVector(r, L * 0.5).add(V(0, L * steil, 0)), p1.clone().addScaledVector(r, L * 0.95).add(V(0, L * (steil - 0.45), 0))), () => q, (u) => L * 0.27 * Math.sin(Math.min(1, u * 0.97 + 0.02) * Math.PI) ** 0.7 + 0.001, { n: 16, falte: 0.22, ton: gruen('#16321d', '#2f5a2c', '#7d9a55', z()) }));
       }
       ab(stiel((t) => st(1).add(V(0, t * 0.09, 0)), 0.006, 0.001, '#a8433a', 2, 5));
     }
@@ -71,8 +71,12 @@ export const ARTEN = {
     for (let i = 0; i < n; i++) {
       const w = i * 2.4 + z() * 0.4, hoch = 0.5 + 0.5 * (i / (n - 1)), weit = h * (0.3 - 0.2 * hoch + z() * 0.05), r = V(Math.cos(w), 0, Math.sin(w)), q = V(-Math.sin(w), 0, Math.cos(w)), H = h * hoch * 0.64;
       const spitze = r.clone().multiplyScalar(weit).setY(H); ab(stiel(bezier(r.clone().multiplyScalar(0.03), r.clone().multiplyScalar(weit * 0.35).setY(H * 0.6), spitze), 0.014, 0.008, '#6d8a4a', 6));
-      const L = h * (0.33 + z() * 0.06), risse = [0.3 + z() * 0.1, 0.55 + z() * 0.1, 0.78];
-      ab(blatt(bezier(spitze, spitze.clone().addScaledVector(r, L * 0.18).add(V(0, L * 0.6, 0)), spitze.clone().addScaledVector(r, L * (0.45 + z() * 0.3)).add(V(0, L * 0.82, 0))), () => q, (t, s) => { const g = L * 0.23 * Math.sin(Math.min(1, t * 0.95 + 0.05) * Math.PI) ** 0.55 + 0.002; return risse.some((x) => Math.abs(t - x - s * 0.04) < 0.022) ? g * 0.35 : g; }, { n: 22, falte: 0.3, welle: 0.06, ton: gruen('#27502c', '#5a8f49', '#a9c07a', z()) }));
+      // Risse sitzen genau auf einem Abschnitt, damit sie als schmale Kerbe erscheinen statt als Stufe
+      const m = 44, L = h * (0.33 + z() * 0.06), risse = [0.3 + z() * 0.1, 0.55 + z() * 0.1, 0.78], neig = 0.45 + z() * 0.3, g = gruen('#27502c', '#5a8f49', '#a9c07a', z());
+      const kerbe = (t, s) => risse.some((x) => Math.round(t * m) === Math.round((x + s * 0.04) * m));
+      ab(blatt(bezier(spitze, spitze.clone().addScaledVector(r, L * 0.18).add(V(0, L * 0.6, 0)), spitze.clone().addScaledVector(r, L * neig).add(V(0, L * 0.82, 0))), () => q,
+        (t, s) => (L * 0.23 * Math.sin(Math.min(1, t * 0.95 + 0.05) * Math.PI) ** 0.55 + 0.002) * (s && kerbe(t, s) ? 0.5 : 1),
+        { n: m, spalten: 2, falte: 0.3, welle: 0.05, ton: (t, s) => g(t, s).multiplyScalar(1 + (s > 0.01 ? 0.07 * Math.sin(t * 75 - s * 5) : 0)) }));
     }
   },
   sansevieria(ab, h, z) {
@@ -128,7 +132,13 @@ const TOEPFE = {
   staender: { r: 0.18, erde: 0.6, y: 0.3, p: [[0, 0.27], [0.12, 0.27], [0.16, 0.3], [0.178, 0.42], [0.17, 0.62], [0.16, 0.635], [0.15, 0.62], [0.146, 0.58]] },
   fass: { r: 0.24, erde: 0.42, p: [[0, 0], [0.19, 0], [0.225, 0.1], [0.238, 0.23], [0.225, 0.36], [0.2, 0.46], [0.18, 0.46], [0.18, 0.4]] }
 };
-/** Pflanze samt Topf in den Raum stellen */
+/** Biegt Blätter und Stiele weich nach vorn, bevor sie durch die Wand hinter der Pflanze (bei z = -wand) stossen */
+function vorWand(g, wand) {
+  const p = g.attributes.position, a = wand * 0.35, rest = wand - a;
+  for (let i = 0; i < p.count; i++) { const z = -p.getZ(i); if (z > a) p.setZ(i, -a - rest * (1 - Math.exp((a - z) / rest))); }
+  g.computeVertexNormals(); return g;
+}
+/** Pflanze samt Topf in den Raum stellen; p.wand = Abstand zur Wand dahinter, falls sie eng steht */
 export function pflanzen(r, p, samen) {
   const z = zufall(samen * 7919 + 13), t = p.topf ? TOEPFE[p.topf] : null, y = t?.erde ?? 0;
   r.bei(p.x, p.y, p.z, p.topf ? z() * 6.28 : 0, () => {
@@ -141,6 +151,6 @@ export function pflanzen(r, p, samen) {
       // Untersetzer und einige Kiesel auf der Erde
       if (p.topf === 'rund' || p.topf === 'kegel') { for (let i = 0; i < 9; i++) { const a = z() * 6.28, R = t.r * 0.7 * Math.sqrt(z()); r.teil('matt', ['#8d857a', '#6f675d', '#a59c8e'][i % 3], quader(0.026, 0.014, 0.02, 0.005), Math.cos(a) * R, t.erde + 0.006, Math.sin(a) * R, [0, a, 0]); } }
     }
-    ARTEN[p.art]((g) => r.teil('blatt', '#ffffff', g, 0, y, 0), Math.max(0.12, p.hoehe - (p.topf ? y : 0)), z);
+    ARTEN[p.art]((g) => r.teil('blatt', '#ffffff', p.wand ? vorWand(g, p.wand) : g, 0, y, 0), Math.max(0.12, p.hoehe - (p.topf ? y : 0)), z);
   });
 }

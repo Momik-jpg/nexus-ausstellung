@@ -44,7 +44,7 @@ export function classroom() {
   for (const x of [-3.85, 0, 3.85]) M.balkenleuchte(r, x, 5.95, -5.6, 5.6, Math.PI / 2, '#fff4e0', 12, '#e0dccf');
   M.schiene(r, -8.3, -5.2, 5.2, [{ x: -4, ziel: [-4, 3, -11] }, { x: 4.9, ziel: [5.2, 1.4, -11] }].map((k) => ({ ...k, ton: '#fff0da', staerke: 34, winkel: 0.42 })), 6.7);
   for (const s of [-1, 1]) for (const q of [-4.6, -7.6]) M.strahlerkopf(r, [s * 2.9, 6.7, q], [s * 6, 2.6, q], '#fff0da', 34, 0.5, '#e0dccf');
-  r.pflanze('gummibaum', -5.2, -10.2, 2.0, 'rund', '#e0dccf').pflanze('strelitzie', 5.2, -10.1, 2.1, 'rund', '#5f8a7e').pflanze('aloe', 2.4, -10.72, 0.3, 'klein', '#b5533f', 1.01).pflanze('efeu', 0.6, -10.72, 0.5, 'klein', '#e0dccf', 1.01);
+  r.pflanze('gummibaum', -5.2, -10.2, 2.0, 'rund', '#e0dccf').pflanze('strelitzie', 5.2, -10.1, 2.1, 'rund', '#5f8a7e').pflanze('aloe', 2.8, -10.72, 0.3, 'klein', '#b5533f', 1.01).pflanze('efeu', 0.6, -10.72, 0.5, 'klein', '#e0dccf', 1.01);
   r.bank = null;
   return r;
 }
@@ -90,7 +90,7 @@ export function ml() {
   for (const [x, y, q] of [[-2.7, 5.6, -5.2], [2.9, 5.4, -4.4]]) M.pendel(r, x, y, q, 'papier', WEISS, '#fff0d6', 15, 26);
   M.schiene(r, -7.3, -5.1, 5.1, [{ x: -3.6, ziel: [-3.6, 2.8, -11] }, { x: 1.9, ziel: [1.9, 1.3, -11] }, { x: 4.6, ziel: [5, 3.4, -11] }].map((k) => ({ ...k, ton: '#fff0d8', staerke: 46, winkel: 0.42 })));
   M.schiene(r, -2.7, -5.1, 5.1, [{ x: -2.6, ziel: [-6, 3, -4.6] }, { x: -2.0, ziel: [-6, 3, -7.6] }, { x: 2.4, ziel: [6, 2.4, -5] }, { x: 2.0, ziel: [6, 2.4, -7.8] }].map((k) => ({ ...k, ton: '#fff0d8', staerke: 48, winkel: 0.42 })));
-  r.pflanze('olive', -5.1, -9.8, 2.6, 'rund', '#efe6d6').pflanze('monstera', 5.15, -9.8, 1.5, 'rund', '#46566e').pflanze('farn', 5.3, -2.4, 0.7, 'staender', '#d9cbb0').pflanze('efeu', 5.75, -5.2, 0.9, null, null, 3.52).pflanze('aloe', -5.5, -8.3, 0.3, 'klein', '#b9654a', 0.95);
+  r.pflanze('olive', -5.1, -9.8, 2.6, 'rund', '#efe6d6').pflanze('monstera', 5.15, -9.8, 1.5, 'rund', '#46566e').pflanze('farn', -5.3, -1.9, 0.7, 'staender', '#d9cbb0').pflanze('efeu', 5.75, -5.2, 0.9, null, null, 3.52).pflanze('aloe', -5.5, -8.3, 0.3, 'klein', '#b9654a', 0.95);
   return r;
 }
 
@@ -140,6 +140,7 @@ export function cvp() {
   for (const [x, y, q, k] of [[-3.2, 4.7, -3.6, 2.2], [3.2, 4.7, -3.6, 2.2], [-4.3, 5.75, -8.4, 1.1], [4.3, 5.75, -8.4, 1.1]]) laterne(r, x, y, q, k);
   M.schiene(r, -7.2, -4.9, 4.9, [{ x: -4, ziel: [-4, 3, -11] }, { x: 0, ziel: [0.2, 4.3, -11] }, { x: 3.4, ziel: [3.6, 4.3, -11] }].map((k) => ({ ...k, ton: '#ffd2a0', staerke: 54, winkel: 0.44 })), 6.6);
   M.schiene(r, -3.4, -4.9, 4.9, [{ x: -2.2, ziel: [-6, 3, -5.6] }, { x: 2.2, ziel: [6, 3, -5.6] }].map((k) => ({ ...k, ton: '#ffd2a0', staerke: 52, winkel: 0.56 })), 6.6);
+  r.bank = null; // Fässer und Säcke stehen neben dem Eingang
   r.pflanze('farn', -5.2, -1.9, 0.8, 'fass', '#8a6038').pflanze('monstera', 5.2, -10.0, 1.2, 'fass', '#8a6038');
   return r;
 }

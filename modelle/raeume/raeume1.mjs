@@ -137,7 +137,7 @@ export function ferrum() {
   M.schiene(r, -7.9, -5.2, 5.2, [{ x: -4, ziel: [-4.2, 2.6, -11] }, { x: -1.3, ziel: [-1.3, 3, -11] }, { x: 1.4, ziel: [1.4, 3, -11] }, { x: 4.1, ziel: [4.3, 2.2, -11] }].map((k) => ({ ...k, ton: '#ffd9ae', staerke: 58 })), 6.6);
   for (const s of [-1, 1]) M.strahlerkopf(r, [s * 3.2, 6.6, -4.2], [s * 6, 2.4, -6.2], '#ffd9ae', 52, 0.5);
   M.feuerloescher(r, 5.86, -2.0, -Math.PI / 2);
-  r.pflanze('gummibaum', 5.2, -10.1, 2.0, 'rund', '#8a5a3f').pflanze('sansevieria', -5.3, -10.0, 0.9, 'kegel', '#3b3a38').pflanze('aloe', -5.5, -8.05, 0.32, 'klein', '#a5603f', 0.94);
+  r.pflanze('gummibaum', 5.2, -10.1, 2.0, 'rund', '#8a5a3f').pflanze('sansevieria', -5.3, -10.0, 0.9, 'kegel', '#3b3a38').pflanze('aloe', -5.5, -7.8, 0.32, 'klein', '#a5603f', 0.94);
   return r;
 }
 
@@ -187,6 +187,8 @@ export function agentdock() {
   M.schiene(r, -7.7, -5.2, 5.2, [-4.3, -2.15, 0, 2.15, 4.3].map((x) => ({ x, ziel: [x, 3.2, -11], ton: '#eaf0ff', staerke: 52, winkel: 0.4 })));
   M.schiene(r, -3.2, -5.2, 5.2, [{ x: -3.2, ziel: [-6, 2.5, -4.4] }, { x: 3.2, ziel: [6, 2.5, -4.6] }].map((k) => ({ ...k, ton: '#eaf0ff', staerke: 50, winkel: 0.5 })));
   r.pflanze('strelitzie', 5.1, -9.9, 2.3, 'rund', '#c9cedb').pflanze('monstera', -5.15, -8.6, 1.4, 'rund', '#c9cedb').pflanze('sansevieria', 5.3, -2.3, 0.95, 'kegel', '#2e3956');
+  // Unter der Tafel; neben dem Eingang stehen Schränke und Pflanze
+  r.bank = { x: B - 0.65, z: -7.85 };
   return r;
 }
 
