@@ -76,17 +76,21 @@ export function preloadModels(): Promise<void> {
 
 let shared: SlotMaterials | null = null;
 function materialsFor(mats: Materials, own: SlotMaterials): SlotMaterials {
-  shared ??= {
-    metal: mats.metal, blackMetal: mats.blackMetal, brass: mats.brass, darkOak: mats.concreteDark, glass: mats.glass,
-    oak: scanMaterial('oak', { roughness: 0.8, normal: 0.6 }),
-    plastic: new THREE.MeshStandardMaterial({ color: 0x1d1f23, roughness: 0.5, metalness: 0.05 }),
-    shell: new THREE.MeshStandardMaterial({ color: 0xc2bfb7, roughness: 0.42, metalness: 0 }),
-    copper: new THREE.MeshStandardMaterial({ color: 0xc87a4e, roughness: 0.28, metalness: 1 }),
-    pcb: new THREE.MeshStandardMaterial({ color: 0x0d2a20, roughness: 0.42, metalness: 0.15 }),
-    accent: new THREE.MeshStandardMaterial({ color: 0xc9a36a, roughness: 0.4, metalness: 0 }),
-    glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.92, 0.78).multiplyScalar(2) }),
-    paper: new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.8, metalness: 0 })
-  };
+  if (!shared) {
+    shared = {
+      metal: mats.metal, blackMetal: mats.blackMetal, brass: mats.brass, darkOak: mats.concreteDark, glass: mats.glass,
+      oak: scanMaterial('oak', { roughness: 0.8, normal: 0.6 }),
+      plastic: new THREE.MeshStandardMaterial({ color: 0x1d1f23, roughness: 0.5, metalness: 0.05 }),
+      shell: new THREE.MeshStandardMaterial({ color: 0xc2bfb7, roughness: 0.42, metalness: 0 }),
+      copper: new THREE.MeshStandardMaterial({ color: 0xc87a4e, roughness: 0.28, metalness: 1 }),
+      pcb: new THREE.MeshStandardMaterial({ color: 0x0d2a20, roughness: 0.42, metalness: 0.15 }),
+      accent: new THREE.MeshStandardMaterial({ color: 0xc9a36a, roughness: 0.4, metalness: 0 }),
+      glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.92, 0.78).multiplyScalar(2) }),
+      paper: new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.8, metalness: 0 })
+    };
+    // Für reflectRoom(): Diese Werkstoffe stehen in mehreren Räumen
+    for (const m of Object.values(shared)) m.userData.shared = true;
+  }
   return { ...shared, ...own };
 }
 

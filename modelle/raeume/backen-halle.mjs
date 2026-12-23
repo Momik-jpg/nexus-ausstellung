@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { THEMES } from '../../src/world/themes.ts';
 import { HALLE, halle, raumLage, troege, trog } from './halle.mjs';
 import { rechner } from './licht.mjs';
-import { schreiben, wurzel } from './packen.mjs';
+import { schreiben, weich, wurzel } from './packen.mjs';
 import { zufall } from './werkzeug.mjs';
 
 const AUS = process.env.ZIEL ?? fileURLToPath(new URL('../../public/raeume/', import.meta.url)), GUETE = Number(process.env.GUETE ?? 1), NUR_TROEGE = process.env.NUR === 'troege';
@@ -53,11 +53,13 @@ function szene(samen) {
   const lage = (t) => new THREE.Matrix4().makeRotationY(t.ry).setPosition(t.x, 0, t.z), T = [trog(0), trog(1)];
   troege().forEach((t, i) => dazu(T[t.art ?? i % 2], lage(t)));
   // Oberlicht in Abschnitten, Tageslicht durch das Portal, Pendelleuchten, farbiger Schein aus den Räumen
-  const n = 32; for (let i = 0; i < n; i++) lichter.push({ art: 'flaeche', pos: [0, H - 0.05, Z0 - (i + 0.5) * L / n], u: [schlitz, 0, 0], v: [0, 0, L / n / 2], n: [0, -1, 0], ton: [0.95, 0.98, 1.02], staerke: 6.5 });
+  const n = 32; for (let i = 0; i < n; i++) lichter.push({ art: 'flaeche', pos: [0, H - 0.05, Z0 - (i + 0.5) * L / n], u: [schlitz, 0, 0], v: [0, 0, L / n / 2], n: [0, -1, 0], ton: [0.97, 0.98, 1], staerke: 1.7 });
   lichter.push({ art: 'flaeche', pos: [0, 3.6, Z0 - 0.02], u: [3.2, 0, 0], v: [0, 3.5, 0], n: [0, 0, -1], ton: [0.95, 0.98, 1.05], staerke: 1.3 });
-  for (let z = Z0 - 17.5; z > Z1 + 2; z -= 7) for (const s of [-1, 1]) lichter.push({ art: 'lampe', pos: [s * 2.7, H - 2.94, z], ton: linear('#ffdcb4'), staerke: 3, r: 0.15 });
+  for (let z = Z0 - 17.5; z > Z1 + 2; z -= 7) for (const s of [-1, 1]) lichter.push({ art: 'lampe', pos: [s * 2.7, H - 2.94, z], ton: linear('#ffdcb4'), staerke: 2, r: 0.15 });
+  // Schriftzug an der Stirnwand: zwei Strahler von der Decke
+  for (const s of [-1, 1]) lichter.push({ art: 'strahler', pos: [s * 2.4, H - 0.6, Z1 + 5], ziel: [s * 1.6, 3.7, Z1], ton: linear('#ffe6c8'), staerke: 150, winkel: 0.42, rand: 1 });
   const ids = Object.keys(THEMES);
-  for (let i = 0; i < HALLE.raeume; i++) { const { seite, z } = raumLage(i), c = linear(THEMES[ids[i]].color), k = ids[i] === 'umbra' ? 0.05 : 0.26; lichter.push({ art: 'flaeche', pos: [seite * (X - 0.02), 2.7, z], u: [0, 0, 5.8], v: [0, 2.6, 0], n: [-seite, 0, 0], ton: c.map((v) => 0.45 + 0.55 * v), staerke: k }); }
+  for (let i = 0; i < HALLE.raeume; i++) { const { seite, z } = raumLage(i), c = linear(THEMES[ids[i]].color), k = ids[i] === 'umbra' ? 0.15 : 0.7; lichter.push({ art: 'flaeche', pos: [seite * (X - 0.02), 2.7, z], u: [0, 0, 5.8], v: [0, 2.6, 0], n: [-seite, 0, 0], ton: c.map((v) => 0.22 + 0.78 * v), staerke: k }); }
   return { ausbau, T, lage, R: rechner(Float32Array.from(tri), Float32Array.from(alb), lichter, { rnd: zufall(samen), sonne: (x) => Math.abs(x) < schlitz + 0.15, himmel: () => null, grund: [0.26, 0.245, 0.225] }) };
 }
 
@@ -77,11 +79,11 @@ function punktlicht(R, t, stoff, m) {
 }
 
 if (isMainThread) {
-  const start = Date.now(), N = 4, ids = NUR_TROEGE ? ['trog1', 'trog2'] : ['halle', 'trog1', 'trog2'], bild = new Float32Array(new SharedArrayBuffer(W * HH * 16));
-  const teile = await Promise.all(Array.from({ length: N }, (_, i) => new Promise((ok, f) => { const w = new Worker(fileURLToPath(import.meta.url), { workerData: { i, N, bild } }); let r; w.on('message', (m) => { r = m; }); w.on('error', f); w.on('exit', () => ok(r)); })));
+  const start = Date.now(), N = 4, ids = NUR_TROEGE ? ['trog1', 'trog2'] : ['halle', 'trog1', 'trog2'], bild = new Float32Array(new SharedArrayBuffer(W * HH * 16)), richtung = new Float32Array(new SharedArrayBuffer(W * HH * 8));
+  const teile = await Promise.all(Array.from({ length: N }, (_, i) => new Promise((ok, f) => { const w = new Worker(fileURLToPath(import.meta.url), { workerData: { i, N, bild, richtung } }); let r; w.on('message', (m) => { r = m; }); w.on('error', f); w.on('exit', () => ok(r)); })));
   if (!NUR_TROEGE) {
     const roh = Buffer.alloc(W * HH * 6);
-    for (let i = 0; i < W * HH; i++) for (let c = 0; c < 3; c++) { roh[i * 3 + c] = wurzel(bild[i * 4 + c], MAX); roh[(W * HH + i) * 3 + c] = Math.round(255 * Math.min(1, bild[i * 4 + 3])); }
+    for (let i = 0; i < W * HH; i++) { for (let c = 0; c < 3; c++) roh[i * 3 + c] = wurzel(bild[i * 4 + c], MAX); const j = (W * HH + i) * 3; roh[j] = Math.round(255 * richtung[i * 2]); roh[j + 1] = Math.round(255 * Math.min(1, bild[i * 4 + 3])); roh[j + 2] = Math.round(255 * richtung[i * 2 + 1]); }
     const tmp = `${tmpdir()}/nexus-licht-halle.rgb`; writeFileSync(tmp, roh);
     execFileSync('python3', ['-c', `from PIL import Image;Image.frombytes('RGB',(${W},${HH * 2}),open('${tmp}','rb').read()).save('${AUS}halle.webp',quality=90,method=6)`]);
   }
@@ -90,17 +92,20 @@ if (isMainThread) {
   for (const id of ids) console.log(id, schreiben(`${AUS}${id}.pack`, { max: MAX, atlas, bilder: [], belegt: '' }, alle.filter((t) => t.id === id), MAX));
   console.log(`Halle fertig in ${((Date.now() - start) / 1000).toFixed(0)} s`);
 } else {
-  const { i: nr, N, bild } = workerData, { ausbau, T, lage, R } = szene(4711 + nr), o = [0, 0, 0, 0], e = [0, 0, 0];
+  const { i: nr, N, bild, richtung } = workerData, { ausbau, T, lage, R } = szene(4711 + nr), o = [0, 0, 0, 0], e = [0, 0, 0], vek = [0, 0, 0];
   // Das Bild teilen sich die Rechner in Streifen quer zum Gang; an den Grenzen rechnen beide dieselben Stützpunkte
   for (const f of NUR_TROEGE ? [] : Object.values(FELDER)) {
     const gw = Math.ceil(f.w / GROB) + 1, gh = Math.ceil(f.h / GROB) + 1, a0 = Math.floor(f.w * nr / N), a1 = Math.floor(f.w * (nr + 1) / N), i0 = Math.max(0, Math.floor(a0 / f.w * (gw - 1)) - 4), i1 = Math.min(gw - 1, Math.ceil(a1 / f.w * (gw - 1)) + 4);
-    let grob = new Float32Array(gw * gh * 4); const zf = (i, j) => (j * gw + i) * 4;
-    for (let j = 0; j < gh; j++) for (let i = i0; i <= i1; i++) { R.umgebung(...f.p(Math.min(0.999, Math.max(0.001, i / (gw - 1))), Math.min(0.997, Math.max(0.003, j / (gh - 1)))), ...f.n, nU, o); grob.set(o, zf(i, j)); }
+    let grob = new Float32Array(gw * gh * 4), grobV = new Float32Array(gw * gh * 3); const zf = (i, j) => (j * gw + i) * 4;
+    for (let j = 0; j < gh; j++) for (let i = i0; i <= i1; i++) { vek.fill(0); R.umgebung(...f.p(Math.min(0.999, Math.max(0.001, i / (gw - 1))), Math.min(0.997, Math.max(0.003, j / (gh - 1)))), ...f.n, nU, o, vek); grob.set(o, zf(i, j)); grobV.set(vek, (j * gw + i) * 3); }
+    for (let k = 0; k < 3; k++) grobV = weich(grobV, gw, gh, i0, i1);
     for (let lauf = 0; lauf < 4; lauf++) { const neu = new Float32Array(grob); for (let j = 0; j < gh; j++) for (let i = i0; i <= i1; i++) for (let c = 0; c < 4; c++) { const m = grob[zf(i, j) + c]; let s = 0, w = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const q = grob[zf(Math.min(i1, Math.max(i0, i + x)), Math.min(gh - 1, Math.max(0, j + y))) + c], k = Math.exp(-(((q - m) / (0.25 * m + 0.02)) ** 2)) * (x || y ? 0.7 : 1); s += q * k; w += k; } neu[zf(i, j) + c] = s / w; } grob = neu; }
     for (let j = 0; j < f.h; j++) for (let i = a0; i < a1; i++) {
-      const u = (i + 0.5) / f.w, v = (j + 0.5) / f.h; R.direkt(...f.p(u, v), ...f.n, nD, e);
+      const u = (i + 0.5) / f.w, v = (j + 0.5) / f.h; vek.fill(0); R.direkt(...f.p(u, v), ...f.n, nD, e, vek);
       const gx = u * (gw - 1), gy = v * (gh - 1), a = Math.min(gw - 2, Math.floor(gx)), b = Math.min(gh - 2, Math.floor(gy)), s = gx - a, t = gy - b, q = ((f.y + j) * W + f.x + i) * 4;
       for (let c = 0; c < 4; c++) bild[q + c] = (grob[zf(a, b) + c] * (1 - s) + grob[zf(a + 1, b) + c] * s) * (1 - t) + (grob[zf(a, b + 1) + c] * (1 - s) + grob[zf(a + 1, b + 1) + c] * s) * t + (c < 3 ? e[c] : 0);
+      for (let c = 0; c < 3; c++) { const G = (x, y) => grobV[((b + y) * gw + a + x) * 3 + c]; vek[c] += (G(0, 0) * (1 - s) + G(1, 0) * s) * (1 - t) + (G(0, 1) * (1 - s) + G(1, 1) * s) * t; }
+      richtung.set(R.neigung(vek, f.n), q / 2);
       R.deckeln(bild, q);
     }
   }

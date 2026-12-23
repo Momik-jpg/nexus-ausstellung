@@ -23,3 +23,14 @@ export function schreiben(pfad, kopf, fertig, max) {
   const datei = gzipSync(Buffer.concat([Buffer.from(Uint32Array.of(k.length).buffer), k, ...stuecke]), { level: 9 }); writeFileSync(pfad, datei);
   return `${punkte} Punkte, ${dreiecke} Dreiecke, ${(datei.length / 1024).toFixed(0)} KB`;
 }
+
+/** Weichzeichnen eines Rasters mit drei Werten je Punkt (Richtung des Lichts), in den Spalten i0 bis i1 */
+export function weich(r, gw, gh, i0 = 0, i1 = gw - 1) {
+  const aus = new Float32Array(r);
+  for (let j = 0; j < gh; j++) for (let i = i0; i <= i1; i++) for (let c = 0; c < 3; c++) {
+    let s = 0, w = 0;
+    for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const k = x || y ? 0.7 : 1; s += k * r[(Math.min(gh - 1, Math.max(0, j + y)) * gw + Math.min(i1, Math.max(i0, i + x))) * 3 + c]; w += k; }
+    aus[(j * gw + i) * 3 + c] = s / w;
+  }
+  return aus;
+}

@@ -44,7 +44,8 @@ export function strahlerkopf(r, pos, ziel, ton, staerke, winkel = 0.42, farbe = 
     r.teil('matt', farbe, drehteil([[0, -0.1], [0.04, -0.1], [0.052, -0.08], [0.052, 0.1], [0.044, 0.1], [0.04, 0.07]], 16), ...dir(0.02), [neig, 0, 0]);
     r.teil('glimm', ton, zylinder(0.038, 0.004, 14), ...dir(0.09), [neig, 0, 0]);
   });
-  r.strahler([pos[0] + d[0] / l * 0.16, pos[1] - 0.14 + d[1] / l * 0.16, pos[2] + d[2] / l * 0.16], ziel, ton, staerke, winkel);
+  // Breit und bis zur Mitte auslaufend: Enge Kegel zeichneten harte Bögen an die Wand
+  r.strahler([pos[0] + d[0] / l * 0.16, pos[1] - 0.14 + d[1] / l * 0.16, pos[2] + d[2] / l * 0.16], ziel, ton, staerke * 0.9, Math.min(1, winkel * 1.6), 1);
 }
 
 /** Lichtleiste oben an den Wänden, hinter einer Blende: Man sieht nur den Schein */

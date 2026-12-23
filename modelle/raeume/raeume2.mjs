@@ -43,7 +43,7 @@ export function classroom() {
   for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) { const x = -4.2 + i * 2.8, q = [-2.3, -7.3, -9.6][k]; r.teil('stoff', (i + k) % 3 ? '#c9c5ba' : '#7fa79c', quader(2.4, 0.06, 1.6, 0.02), x, 6.95, q); }
   for (const x of [-3.85, 0, 3.85]) M.balkenleuchte(r, x, 5.95, -5.6, 5.6, Math.PI / 2, '#fff4e0', 12, '#e0dccf');
   M.schiene(r, -8.3, -5.2, 5.2, [{ x: -4, ziel: [-4, 3, -11] }, { x: 4.9, ziel: [5.2, 1.4, -11] }].map((k) => ({ ...k, ton: '#fff0da', staerke: 34, winkel: 0.42 })), 6.7);
-  for (const s of [-1, 1]) for (const q of [-4.6, -7.6]) M.strahlerkopf(r, [s * 2.9, 6.7, q], [s * 6, 2.6, q], '#fff0da', 34, 0.5, '#e0dccf');
+  for (const s of [-1, 1]) for (const q of [-4.6, -7.6]) M.strahlerkopf(r, [s * 4.5, 6.7, q], [s * 6, 2.6, q], '#fff0da', 30, 0.42, '#e0dccf');
   r.pflanze('gummibaum', -5.2, -10.2, 2.0, 'rund', '#e0dccf').pflanze('strelitzie', 5.2, -10.1, 2.1, 'rund', '#5f8a7e').pflanze('aloe', 2.8, -10.72, 0.3, 'klein', '#b5533f', 1.01).pflanze('efeu', 0.6, -10.72, 0.5, 'klein', '#e0dccf', 1.01);
   r.bank = null;
   return r;
@@ -149,7 +149,7 @@ export function cvp() {
 export function befund() {
   const r = new Raum('befund'), z = zufall(103);
   r.bank = null;
-  r.huelle = { wand: [{ bis: 3.3, stoff: 'putz', ton: '#3f5b52' }, { bis: H, stoff: 'putz', ton: '#b9b19f' }], decke: { stoff: 'putz', ton: '#a9a293' }, boden: { stoff: 'diele', ton: '#93806f' }, ziffer: '#2f3b36' };
+  r.huelle = { wand: [{ bis: 3.3, stoff: 'putz', ton: '#3f5b52' }, { bis: H, stoff: 'putz', ton: '#b9b19f' }], decke: { stoff: 'putz', ton: '#a9a293' }, boden: { stoff: 'diele', ton: '#93806f' }, ziffer: '#2f3b36', lage: [-0.97, 0.6, 0.66] };
   const h = '#35503f', d = '#6d4d34';
   M.abschluesse(r, { sockel: ['matt', '#26392f'], gesims: ['matt', '#c9c2b1'], hoehe: 0.2 });
   M.waende(r, (l, s) => { if (s === 'hinten') { r.teil('matt', h, quader(l, 0.07, 0.07), 0, 3.63, 0.035); return; } M.kassetten(r, l, 0.2, 3.3, 7, ['matt', h], ['matt', '#46665a']); });
@@ -214,6 +214,6 @@ export function umbra() {
   for (let i = 0; i < 4; i++) { stuhl(-4.8, -3.3 - i * 0.68, Math.PI - 0.5); }
   r.bei(4.75, 0, -4.6, -1.2, () => { r.teil('matt', '#3d2c22', quader(1.1, 0.5, 0.6, 0.02), 0, 0.27, 0); for (const y of [0.05, 0.5]) r.teil('metall', gold, quader(1.13, 0.04, 0.63), 0, y, 0); for (const s of [-1, 1]) for (const u of [-1, 1]) r.teil('metall', gold, quader(0.06, 0.5, 0.06), s * 0.53, 0.27, u * 0.28); r.teil('metall', gold, quader(0.12, 0.12, 0.03), 0, 0.42, 0.31); });
   M.bild(r, 11, 0, 0, 0.001, 0.001, null, -3); r.bilder.pop();
-  for (const s of [-1, 1]) for (const q of [-3.4, -7.2]) { r.bei(s * SEITE, 0, q, -s * Math.PI / 2, () => { r.teil('metall', gold, drehteil([[0, 0], [0.07, 0.02], [0.05, 0.08], [0.012, 0.1], [0.012, 0.2], [0, 0.2]], 16), 0, 2.5, 0.36); r.teil('metall', gold, rohr([[0, 2.52, 0.05], [0, 2.45, 0.2], [0, 2.52, 0.36]], 0.014)); r.teil('stoff', '#c9a36c', drehteil([[0.1, 0], [0.06, 0.16]], 18), 0, 2.68, 0.36); r.teil('glimm', '#c98e4e', kugel(0.03, 10), 0, 2.72, 0.36); }); r.lampe([s * 5.55, 2.78, q], '#ffb56a', 1.8, 0.08); }
+  for (const s of [-1, 1]) for (const q of [-3.4, -7.2]) { r.bei(s * SEITE, 0, q, -s * Math.PI / 2, () => { r.teil('metall', gold, drehteil([[0, 0], [0.07, 0.02], [0.05, 0.08], [0.012, 0.1], [0.012, 0.2], [0, 0.2]], 16), 0, 2.5, 0.36); r.teil('metall', gold, rohr([[0, 2.52, 0.05], [0, 2.45, 0.2], [0, 2.52, 0.36]], 0.014)); r.teil('stoff', '#c9a36c', drehteil([[0.1, 0], [0.06, 0.16]], 18), 0, 2.68, 0.36); r.teil('glimm', '#c98e4e', kugel(0.03, 10), 0, 2.72, 0.36); }); r.lampe([s * 5.55, 2.78, q], '#ffb56a', 4.2, 0.08); }
   return r;
 }

@@ -57,7 +57,7 @@ export function createOrbit(project: Project, env: ExhibitEnv): Exhibit {
   scr.position.set(0, 3.0, -10.29);
   root.add(scr);
   // Podest mit Steuerpult
-  const stage = mesh(box(7.5, 0.12, 3.2), mats.blackMetal);
+  const stage = mesh(box(7.5, 0.12, 3.2), new THREE.MeshStandardMaterial({ color: 0x2b2f52, roughness: 0.62, metalness: 0.1 }));
   stage.position.set(0, 0.06, -6.6);
   root.add(stage);
   const trim = new THREE.MeshStandardMaterial({ color: 0x4aa2f2, emissive: 0x2a78c8, emissiveIntensity: 0.6, roughness: 0.4 });

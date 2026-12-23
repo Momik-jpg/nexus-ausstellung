@@ -146,14 +146,7 @@ function bladeSign(p: Project, accent: string): THREE.CanvasTexture {
   if (g.measureText(p.name).width <= maxW) {
     g.fillText(p.name, 56, 330);
   } else {
-    // Zwei Zeilen: Umbruch am Leerzeichen, das die Zeilen am ehesten gleich lang macht
-    const words = p.name.split(' ');
-    let best = 1, bestDiff = Infinity;
-    for (let k = 1; k < words.length; k++) {
-      const d = Math.abs(words.slice(0, k).join(' ').length - words.slice(k).join(' ').length);
-      if (d < bestDiff) { bestDiff = d; best = k; }
-    }
-    const l1 = words.slice(0, best).join(' '), l2 = words.slice(best).join(' ');
+    const [l1, l2 = ''] = splitName(p.name, 0);
     const size = Math.min(fit(l1, 96, 52), fit(l2, 96, 52), one + 12);
     g.font = `600 ${size}px "IBM Plex Sans"`;
     g.fillText(l1, 56, 280);
@@ -165,10 +158,17 @@ function bladeSign(p: Project, accent: string): THREE.CanvasTexture {
   return t;
 }
 
-/** Bodenmarke im Gang vor jedem Raum: grosse Raumnummer, Stimmung und Raumname in der Leitfarbe.
+/** Bodenmarke im Gang vor jedem Raum: grosse Raumnummer in der Leitfarbe und Projektname.
  *  Doppelte Auflösung und kräftigere Schrift: Die Marke wird flach und schräg gesehen, dabei verschwammen dünne
  *  Striche und halbtransparente Zeilen (Rückmeldung «Text bei den Räumen nicht lesbar»). */
-function floorMark(p: Project, accent: string, mood: string): THREE.CanvasTexture {
+/** Namen ab `max` Zeichen auf zwei möglichst gleich lange Zeilen teilen */
+function splitName(name: string, max: number): string[] {
+  const words = name.split(' ');
+  if (name.length <= max || words.length < 2) return [name];
+  const parts = words.slice(1).map((_, k) => [words.slice(0, k + 1).join(' '), words.slice(k + 1).join(' ')]);
+  return parts.sort((a, b) => Math.max(...a.map((s) => s.length)) - Math.max(...b.map((s) => s.length)))[0];
+}
+function floorMark(p: Project, accent: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   const S = 2;
   c.width = 1024 * S; c.height = 320 * S;
@@ -188,20 +188,17 @@ function floorMark(p: Project, accent: string, mood: string): THREE.CanvasTextur
   g.stroke();
   g.globalAlpha = 1;
   g.fillStyle = accent;
-  g.font = '600 250px "IBM Plex Sans"';
-  g.fillText(p.index, 24, 250);
-  const x = 44 + g.measureText(p.index).width + 30;
-  g.fillRect(x, 60, 8, 190);
-  g.font = '500 46px "IBM Plex Mono"';
-  g.fillText(mood.toUpperCase(), x + 34, 110);
+  g.font = '600 280px "IBM Plex Sans"';
+  g.fillText(p.index, 24, 260);
+  const x = 40 + g.measureText(p.index).width + 26;
+  g.fillRect(x, 48, 10, 224);
+  // Nur der Name, so gross wie möglich: Mehrere kleine Zeilen liefen im flachen Blick ineinander
   g.fillStyle = '#f6f6f2';
-  let size = 72;
-  g.font = `600 ${size}px "IBM Plex Sans"`;
-  while (g.measureText(p.name).width > 1000 - x - 34 && size > 36) { size -= 2; g.font = `600 ${size}px "IBM Plex Sans"`; }
-  g.fillText(p.name, x + 34, 192);
-  g.fillStyle = 'rgba(246,246,242,0.82)';
-  g.font = '500 36px "IBM Plex Mono"';
-  g.fillText(p.room.toUpperCase(), x + 34, 248);
+  const lines = splitName(p.name, 11);
+  let size = lines.length > 1 ? 116 : 150;
+  const fits = () => { g.font = `600 ${size}px "IBM Plex Sans"`; return lines.every((l) => g.measureText(l).width < 986 - x - 34); };
+  while (!fits() && size > 60) size -= 2;
+  lines.forEach((l, i) => g.fillText(l, x + 34, 160 + size * 0.36 + (i - (lines.length - 1) / 2) * size * 1.08));
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 16;
@@ -575,7 +572,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     // mal mehr, mal weniger, und der Glanz (Bloom) springt mit. Der Shader hält sie mindestens rund 2,5 Pixel
     // breit und dunkelt sie im gleichen Mass ab, damit die Lichtmenge gleich bleibt.
     const globeRadius = 0.16;
-    const globeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.84, 0.6).multiplyScalar(2.4) });
+    const globeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.84, 0.6).multiplyScalar(1.5) });
     globeMat.onBeforeCompile = (sh) => {
       sh.uniforms.uViewH = rodView;
       sh.vertexShader = sh.vertexShader
@@ -606,8 +603,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
   endWall.position.set(0, CEIL_HALL / 2, HALL_END_Z - 0.4);
   add(endWall);
   const endText = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.2), engraving([
-    { text: 'NEXUS', font: '600 420px "IBM Plex Sans"', y: 380, color: 'rgba(20,20,20,0.78)' },
-    { text: 'ELF PROJEKTE · EINE AUSSTELLUNG', font: '500 44px "IBM Plex Mono"', y: 470, color: 'rgba(30,30,30,0.7)', tracking: 10 }
+    { text: 'NEXUS', font: '600 420px "IBM Plex Sans"', y: 370, color: 'rgba(18,18,18,0.92)' },
+    { text: 'ELF PROJEKTE · EINE AUSSTELLUNG', font: '600 74px "IBM Plex Sans"', y: 478, color: 'rgba(24,24,24,0.86)', tracking: 8 }
   ], 9, 2.2, 230));
   endText.position.set(0, 3.6, HALL_END_Z + 0.02);
   group.add(endText);
@@ -836,8 +833,8 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
 
     // Wandgravur: Nummer und Raumname an der Rückwand
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.6), engraving([
-      { text: p.index, font: '300 230px "IBM Plex Sans"', y: 200, color: 'rgba(255,255,255,0.9)' },
-      { text: p.room.toUpperCase(), font: '500 38px "IBM Plex Mono"', y: 268, color: 'rgba(255,255,255,0.8)', tracking: 9 }
+      { text: p.index, font: '600 220px "IBM Plex Sans"', y: 176, color: '#fff' },
+      { text: p.room.toUpperCase(), font: '600 58px "IBM Plex Sans"', y: 258, color: '#fff', tracking: 6 }
     ], 6, 1.6, 180));
     // Weiss gezeichnet und eingefärbt: dunkel auf dem hellen Putz, in der eingerichteten Wand passend zum Raum
     plate.material.color.set(0x161616);
@@ -860,7 +857,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     const sill = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.012, 0.05), sillMat);
     highlights.push({ sign: signMat, sill: sillMat, base: sillColor, level: 0 });
     // Bodenmarke im Gang vor dem Raum (der farbige Schein auf dem Boden steckt im vorberechneten Licht)
-    const mark = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 1.09), new THREE.MeshBasicMaterial({ map: floorMark(p, themeHex, theme.mood), transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    const mark = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 1.09), new THREE.MeshBasicMaterial({ map: floorMark(p, themeHex), transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     // Flach auf dem Boden und in Laufrichtung lesbar (vom Eingang her kommend)
     mark.rotation.set(-Math.PI / 2, 0, side === -1 ? -Math.PI / 2 : Math.PI / 2);
     // Endet 15 cm vor dem Läufer (x = ±0,95): Vorher lag die Marke 25 cm weit auf seiner Bordüre

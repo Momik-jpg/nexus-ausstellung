@@ -109,26 +109,34 @@ function lit(m: THREE.MeshStandardMaterial, max: number, level: { value: number 
   const relief = !!m.userData.relief, fein = m.userData.fein as THREE.Vector4 | undefined;
   // `centroid`: Bei Kantenglättung liegt die Pixelmitte am Rand schmaler Dreiecke ausserhalb. Dort wurden Farbton und Licht
   // über ihren Wertebereich hinaus hochgerechnet und dann quadriert: Blattränder blitzten bei jeder Bewegung weiss auf.
-  const own = `centroid varying vec3 vTon; ${wall ? 'varying vec2 vLicht;' : 'centroid varying vec4 vLicht;'}`;
+  const own = `centroid varying vec3 vTon; ${wall ? 'varying vec2 vLicht; varying vec3 vAchseA, vAchseB;' : 'centroid varying vec4 vLicht;'}`;
+  const eigen = m.userData.eigen = { value: 0 };
   m.onBeforeCompile = (s) => {
     s.uniforms.uBake = level;
+    s.uniforms.uEigen = eigen;
     s.uniforms.uMax = { value: max };
     if (wall) s.uniforms.uLight = { value: wall };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec3 ton; ${wall ? 'attribute vec2 lichtUv;' : 'attribute vec4 licht;'} ${own}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvTon = ton; vLicht = ${wall ? 'lichtUv' : 'licht'};`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvTon = ton; vLicht = ${wall ? `lichtUv;
+        // Achsen der Fläche, zu denen die Neigung des Lichts im Bild steht (neigung() in modelle/raeume/licht.mjs)
+        vAchseA = normalMatrix * (abs(normal.x) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0));
+        vAchseB = normalMatrix * (abs(normal.y) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0))` : 'licht'};`);
     let f = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uBake, uMax; ${wall ? 'uniform sampler2D uLight;' : ''} ${own}`)
+      .replace('#include <common>', `#include <common>\nuniform float uBake, uMax, uEigen; ${wall ? 'uniform sampler2D uLight;' : ''} ${own}`)
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTon * vTon;')
       .replace('#include <lights_fragment_maps>', `
-        vec4 bake = ${wall ? 'vec4(texture2D(uLight, vLicht).rgb, texture2D(uLight, vLicht + vec2(0.0, 0.5)).g)' : 'vLicht'};
+        ${wall ? 'vec3 lage = texture2D(uLight, vLicht + vec2(0.0, 0.5)).rgb; vec4 bake = vec4(texture2D(uLight, vLicht).rgb, lage.g);' : 'vec4 bake = vLicht;'}
         vec3 baked = bake.rgb * bake.rgb * uMax * uBake;
+        ${wall ? `// Fugen, Maserung und Putz: Was sich dem Licht zuneigt, wird heller, was sich abwendet, dunkler
+        baked *= clamp(dot(normal, nonPerturbedNormal) + dot(normal, vAchseA) * (lage.r - 0.5) * 4.0 + dot(normal, vAchseB) * (lage.b - 0.5) * 4.0, 0.25, 2.0);` : ''}
         irradiance *= bake.a * 0.35;
         #include <lights_fragment_maps>
         irradiance += baked;
-        iblIrradiance *= bake.a * 0.35;
+        // Mit dem Rundumbild des eigenen Raums steckt sein Streulicht schon im vorberechneten Licht
+        iblIrradiance *= bake.a * 0.35 * (1.0 - uEigen);
         // Spiegelung der Umgebung nur so hell, wie die Stelle selbst liegt
-        radiance *= bake.a * min(0.1 + dot(baked, vec3(0.12)), 0.4);`);
+        radiance *= bake.a * mix(min(0.1 + dot(baked, vec3(0.12)), 0.4), 1.0, uEigen);`);
     // Relief-Texturen: Normale in Rot und Grün, Rauheit in Blau
     if (relief) f = f
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * texture2D(roughnessMap, vRoughnessMapUv).b;')
@@ -203,9 +211,14 @@ vec2 hallUv(vec3 p) {
       .replace('#include <lights_fragment_maps>', `
         vec2 hUv = hallUv(vMacroPos);
         // Draussen vor dem Portal gilt das gewöhnliche Tageslicht
-        float on = uBake * step(vMacroPos.z, 14.0), open = texture2D(uLight, hUv + vec2(0.0, 0.5)).g;
+        float on = uBake * step(vMacroPos.z, 14.0), open;
+        vec3 lage = texture2D(uLight, hUv + vec2(0.0, 0.5)).rgb;
+        open = lage.g;
         vec3 baked = texture2D(uLight, hUv).rgb;
         baked *= baked * uMax;
+        // Neigung des Lichts gegen die Fläche, siehe lit(): Achsen x/z am Boden, x/y an der Stirnwand, z/y an den Längswänden
+        vec3 hN = inverseTransformDirection(normal, viewMatrix), hG = inverseTransformDirection(nonPerturbedNormal, viewMatrix), hA = abs(hG);
+        baked *= clamp(dot(hN, hG) + (hA.x > 0.7 ? hN.z : hN.x) * (lage.r - 0.5) * 4.0 + (hA.y > 0.7 ? hN.z : hN.y) * (lage.b - 0.5) * 4.0, 0.25, 2.0);
         float keep = mix(1.0, open * 0.35, on);
         irradiance *= keep;
         #include <lights_fragment_maps>
