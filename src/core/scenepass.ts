@@ -5,6 +5,8 @@
 // (Verdeckung, Bloom, Tonwert) das ganze Bild erneut auf, obwohl dort nur ein bildfüllendes Rechteck
 // gezeichnet wird und nichts zu glätten ist. Gemessen auf Stufe Hoch (Intel Iris Xe, 1355 × 1197):
 // GTAO 8,3 → 3,4 ms, Bloom 4,5 → 1,9 ms, Tonwert 3,2 → 1,2 ms, sobald die Composer-Ziele kein MSAA tragen.
+//
+// Die Verdeckung (GTAO) liest die Tiefe dieses Durchgangs, statt die ganze Szene ein weiteres Mal zu zeichnen.
 import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 
@@ -17,6 +19,9 @@ export class ScenePass extends Pass {
   private width = 1;
   private height = 1;
   private count = 0;
+  private depth = false;
+  /** Tiefe des letzten Bildes, gültig solange `keepDepth` gesetzt ist */
+  readonly depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
 
   constructor(scene: THREE.Scene, camera: THREE.Camera) {
     super();
@@ -42,19 +47,30 @@ export class ScenePass extends Pass {
     this.fit();
   }
 
+  /** Tiefe als Textur behalten (für die Umgebungsverdeckung) */
+  set keepDepth(on: boolean) {
+    if (on === this.depth) return;
+    this.depth = on;
+    this.target.dispose();
+    this.target.depthTexture = on ? this.depthTexture : null;
+    this.fit();
+  }
+
+  private get own() { return this.count > 0 || this.depth; }
+
   override setSize(width: number, height: number) {
     this.width = width;
     this.height = height;
     this.fit();
   }
 
-  /** Ohne Kantenglättung wird das eigene Ziel nicht gebraucht und bleibt winzig */
+  /** Ohne Kantenglättung und Verdeckung wird das eigene Ziel nicht gebraucht und bleibt winzig */
   private fit() {
-    if (this.count > 0) this.target.setSize(this.width, this.height); else this.target.setSize(1, 1);
+    if (this.own) this.target.setSize(this.width, this.height); else this.target.setSize(1, 1);
   }
 
   override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget) {
-    if (this.count > 0) {
+    if (this.own) {
       renderer.setRenderTarget(this.target);
       renderer.render(this.scene, this.camera);
       this.copy.uniforms.tDiffuse.value = this.target.texture;
@@ -68,6 +84,7 @@ export class ScenePass extends Pass {
 
   override dispose() {
     this.target.dispose();
+    this.depthTexture.dispose();
     this.copy.dispose();
     this.quad.dispose();
   }

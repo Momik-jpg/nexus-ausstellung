@@ -1,5 +1,5 @@
 // Ausstattung der Räume 07 bis 11
-import { H, Raum, T, drehteil, kugel, platte, quader, ring, rohr, zufall, zylinder } from './werkzeug.mjs';
+import { H, Raum, T, drehteil, kugel, platte, quader, ring, rohr, zifferblatt, zufall, zylinder } from './werkzeug.mjs';
 import * as M from './moebel.mjs';
 const { HINTEN, MESSING, NUSS, EICHE, SCHWARZ, SEITE, STAHL, WEISS } = M;
 
@@ -12,12 +12,12 @@ export function classroom() {
   // Spinde links
   const sp = ['#3f8f80', '#e0dccf', '#d59a45', '#e0dccf', '#4f7fa3', '#e0dccf'];
   r.bei(-SEITE, 0, -6.1, Math.PI / 2, () => {
-    r.teil('matt', '#39433f', quader(6.4, 0.1, 0.36), 0, 0.05, 0.19);
+    r.teil('matt', '#39433f', quader(6.4, 0.1, 0.36), 0, 0.05, 0.19); r.teil('matt', '#39433f', quader(6.38, 1.88, 0.3), 0, 1.04, 0.2);
     for (let i = 0; i < 16; i++) for (let k = 0; k < 2; k++) r.bei(-3 + i * 0.4, 0.1 + k * 0.95, 0, 0, () => { r.teil('glanz', sp[(i * 5 + k * 2) % 6], quader(0.39, 0.93, 0.38, 0.008), 0, 0.47, 0.2); for (let q = 0; q < 3; q++) r.teil('matt', '#39433f', quader(0.2, 0.014, 0.004, 0), 0, 0.76 + q * 0.035, 0.392); r.teil('metall', STAHL, quader(0.022, 0.1, 0.02), 0.13, 0.46, 0.395); });
     r.teil('holz', EICHE, quader(6.44, 0.03, 0.42), 0, 2.02, 0.2);
     for (const [x, f] of [[-2.6, '#b5533f'], [-1.5, '#4f7fa3'], [2.2, '#d59a45']]) { r.teil('stoff', f, quader(0.32, 0.38, 0.2, 0.06), x, 2.23, 0.2); r.teil('stoff', f, quader(0.22, 0.2, 0.08, 0.03), x, 2.18, 0.32); }
     for (let i = 0; i < 3; i++) M.schachtel(r, -0.3 + i * 0.46, 2.035, 0.2, 0.4, 0.26, 0.32, ['#c5b48f', '#8ea39b', '#c5b48f'][i]);
-    r.teil('matt', SCHWARZ, zylinder(0.3, 0.04, 36), 0, 3.6, 0.03, [Math.PI / 2, 0, 0]); r.teil('matt', '#f0ede4', zylinder(0.275, 0.01, 36), 0, 3.6, 0.051, [Math.PI / 2, 0, 0]);
+    r.teil('matt', SCHWARZ, zylinder(0.3, 0.04, 36), 0, 3.6, 0.03, [Math.PI / 2, 0, 0]); r.teil('matt', '#f0ede4', zifferblatt(0.275, 0.01), 0, 3.6, 0.051, [Math.PI / 2, 0, 0]);
     for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; r.teil('matt', SCHWARZ, quader(0.012, i % 3 ? 0.03 : 0.055, 0.003, 0), Math.sin(a) * 0.235, 3.6 + Math.cos(a) * 0.235, 0.058, [0, 0, -a]); }
     r.teil('matt', SCHWARZ, quader(0.016, 0.15, 0.003, 0), -0.045, 3.655, 0.06, [0, 0, 0.7]); r.teil('matt', SCHWARZ, quader(0.011, 0.21, 0.003, 0), 0.06, 3.675, 0.063, [0, 0, -0.65]);
   });

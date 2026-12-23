@@ -21,7 +21,8 @@ import { B, H, OBERLICHT, T, quader, zufall } from './werkzeug.mjs';
 
 const AUS = process.env.ZIEL ?? fileURLToPath(new URL('../../public/raeume/', import.meta.url));
 const EXPONATE = process.env.EXPONATE ?? '/tmp/exponate', GUETE = Number(process.env.GUETE ?? 1);
-const PX = 18, GROB = 3;
+// Lichtbild mit 36 Punkten je Meter: Schatten von Tischbeinen, Regalböden und Kabeln werden so scharf wie die Möbel selbst
+const PX = 36, GROB = 4;
 /** Grundhelligkeit der Texturen, für den Rückwurf */
 const TEXTON = { holz: 0.42, putz: 0.62, stein: 0.5, ziegel: 0.6, fliese: 0.75, loch: 0.6, stoff: 0.7, teppich: 0.55, diele: 0.35, schiefer: 0.3, spielteppich: 0.05 };
 
@@ -69,7 +70,9 @@ function backen(id) {
   if (hell) L.push({ art: 'flaeche', pos: [0, H - 0.03, (O.z0 + O.z1) / 2], u: [O.x, 0, 0], v: [0, 0, (O.z1 - O.z0) / 2], n: [0, -1, 0], ton: [0.86, 0.95, 1.08], staerke: 3.6 });
   if (ex?.light) L.push({ art: 'strahler', pos: ex.light.pos, ziel: ex.light.target, ton: linear(ex.light.color?.startsWith?.('#') && ex.light.color.length === 7 ? ex.light.color : '#ffffff'), staerke: ex.light.intensity * 0.9, winkel: ex.light.angle, rand: 0.6, nurRueckwurf: true });
   // Gesamthelligkeit: hell genug, dass die Farben der Wände wirken, ohne dass eine Stelle ausbrennt
-  for (const l of L) if (!l.nurRueckwurf) l.staerke *= 1.6;
+  // Räume mit dunklen Wänden schlucken viel Licht und bekommen etwas mehr
+  const kraft = { umr: 1.85, ferrum: 2, agentdock: 1.85, orbit: 2.2, server: 2.05, cvp: 1.85, umbra: 2.3 }[id] ?? 1.65;
+  for (const l of L) if (!l.nurRueckwurf) l.staerke *= kraft;
   const HALLE = [0.3, 0.27, 0.23];
   const { direkt, umgebung, deckeln } = rechner(Float32Array.from(tri), Float32Array.from(albedo), L, {
     rnd, sonne: (x, z) => hell && Math.abs(x) < O.x + 0.8 && z > O.z0 && z < O.z1, himmel: (_x, _y, dz) => dz > 0 ? HALLE : null,
@@ -86,7 +89,7 @@ function backen(id) {
     rechts: { x: bt + g, y: bt + g, w: bt, h: bh, p: (u, v) => [X - 0.09, v * (H - 0.02) + 0.01, Zv - 0.02 - u * D], n: [-1, 0, 0] }
   };
   const W = 3 * bw + 2 * g, HH = bt + g + bh, bild = new Float32Array(W * HH * 4), o = [0, 0, 0, 0], e = [0, 0, 0];
-  const nU = Math.max(12, Math.round(190 * GUETE)), nD = Math.max(2, Math.round(10 * GUETE)), nE = Math.max(12, Math.round(110 * GUETE));
+  const nU = Math.max(12, Math.round(190 * GUETE)), nD = Math.max(2, Math.round(20 * GUETE)), nE = Math.max(12, Math.round(110 * GUETE));
   for (const f of Object.values(flaechen)) {
     const gw = Math.ceil(f.w / GROB) + 1, gh = Math.ceil(f.h / GROB) + 1; let grob = new Float32Array(gw * gh * 4);
     for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const p = f.p(Math.min(0.999, Math.max(0.001, i / (gw - 1))), Math.min(0.999, Math.max(0.001, j / (gh - 1)))); umgebung(...p, ...f.n, nU, o); grob.set(o, (j * gw + i) * 4); }

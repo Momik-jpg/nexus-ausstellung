@@ -13,8 +13,8 @@ import { rechner } from './licht.mjs';
 import { schreiben, wurzel } from './packen.mjs';
 import { zufall } from './werkzeug.mjs';
 
-const AUS = fileURLToPath(new URL('../../public/raeume/', import.meta.url)), GUETE = Number(process.env.GUETE ?? 1);
-const { x: X, z0: Z0, z1: Z1, h: H, tor, schlitz } = HALLE, PX = 10, GROB = 3, L = Z0 - Z1, g = 2;
+const AUS = process.env.ZIEL ?? fileURLToPath(new URL('../../public/raeume/', import.meta.url)), GUETE = Number(process.env.GUETE ?? 1);
+const { x: X, z0: Z0, z1: Z1, h: H, tor, schlitz } = HALLE, PX = 20, GROB = 5, L = Z0 - Z1, g = 2;
 const bl = L * PX, bq = 2 * X * PX, bh = Math.round(H * PX);
 /** Lichtbild: x läuft durch die Halle (Eingang links); Reihenfolge wie im Shader (src/world/interior.ts) */
 const FELDER = {

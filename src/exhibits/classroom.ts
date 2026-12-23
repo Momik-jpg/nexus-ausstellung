@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { box, canvasScreen, hitPlaneY, light, mesh } from './kit';
+import { box, canvasScreen, hitPlaneY, light, mesh, grain } from './kit';
 import { el, group, list, note, readouts, segmented, slider } from '../ui/controls';
 import { model } from '../world/models';
 
@@ -92,7 +92,7 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
   ];
   if (parts.every((g) => g)) root.add(...parts as THREE.Group[]);
   else {
-    const tops = new THREE.InstancedMesh(box(1.6, 0.05, 0.7), mats.concreteDark, desks.length);
+    const tops = new THREE.InstancedMesh(grain(box(1.6, 0.05, 0.7)), mats.concreteDark, desks.length);
     const bases = new THREE.InstancedMesh(box(0.34, 0.015, 0.25), mats.metal, seats.length);
     desks.forEach((d, i) => tops.setMatrixAt(i, at(d.x, 0.725, d.z)));
     seats.forEach((s, i) => bases.setMatrixAt(i, at(s.x, 0.76, s.z + 0.06)));

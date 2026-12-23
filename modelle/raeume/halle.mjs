@@ -2,7 +2,7 @@
 // Pflanztröge mit Wandleuchte, die an jedem Wandstück stehen. Weltkoordinaten: Gang x = ±5, z = 14 bis -82, Decke 9,4.
 import * as M from './moebel.mjs';
 import { pflanzen } from './pflanzen.mjs';
-import { Raum, drehteil, leiste, quader, zylinder } from './werkzeug.mjs';
+import { Raum, drehteil, leiste, quader, ring, rohr, zifferblatt, zylinder } from './werkzeug.mjs';
 
 export const HALLE = { x: 5, z0: 14, z1: -82, h: 9.4, tor: 5.4, schlitz: 0.45, raeume: 11 };
 export const raumLage = (i) => ({ seite: i % 2 === 0 ? -1 : 1, z: -7 * i });
@@ -35,7 +35,45 @@ export function halle() {
   r.teil('teppich', '#8a7a68', quader(1.9, 0.014, ll, 0.004), 0, 0.008, lm);
   for (const s of [-1, 1]) { r.teil('stoff', '#3d4a45', quader(0.1, 0.004, ll - 0.2, 0), s * 0.83, 0.0165, lm); r.teil('stoff', '#c79a5e', quader(0.018, 0.004, ll - 0.2, 0), s * 0.75, 0.0165, lm); }
   for (const z of [l0 - 0.1, l1 + 0.1]) r.teil('stoff', '#3d4a45', quader(1.76, 0.004, 0.1, 0), 0, 0.0168, z);
+  einrichten(r, z0, z1, H);
   return r;
+}
+
+/** Sitzbänke, Prospektständer, Schirmständer, Uhr und Deckenlautsprecher */
+function einrichten(r, z0, z1, H) {
+  const Q = Math.PI / 2, an = (s, z, f) => r.bei(s * HALLE.x, 0, z, -s * Q, f), filz = '#4d5f57';
+  // Bänke zwischen den Trögen der langen Wände: Eichenlatten, Filzpolster, Messingkufen
+  for (const [s, z] of [[1, 8.5], [1, 4.5], [-1, 7.35]]) an(s, z, () => {
+    const l = 1.75;
+    for (const x of [-1, 1]) { r.teil('metall', M.MESSING, quader(0.04, 0.4, 0.035, 0.006), x * (l / 2 - 0.2), 0.21, 0.2); r.teil('metall', M.MESSING, quader(0.04, 0.4, 0.035, 0.006), x * (l / 2 - 0.2), 0.21, 0.56); r.teil('metall', M.MESSING, quader(0.04, 0.03, 0.4, 0.006), x * (l / 2 - 0.2), 0.025, 0.38); }
+    for (let i = 0; i < 5; i++) r.teil('holz', '#d8bd97', quader(l, 0.035, 0.08, 0.008), 0, 0.425, 0.2 + i * 0.09);
+    for (const x of [-1, 1]) r.teil('stoff', filz, quader(l / 2 - 0.04, 0.07, 0.43, 0.028), x * l / 4, 0.478, 0.38);
+  });
+  // Buch und Tasche auf der ersten Bank
+  an(1, 4.5, () => { r.teil('matt', '#2f4a5f', quader(0.24, 0.022, 0.17, 0.003), -0.45, 0.525, 0.4, [0, 0.3, 0]); r.teil('matt', '#e9e1cd', quader(0.225, 0.014, 0.172, 0), -0.448, 0.525, 0.4, [0, 0.3, 0]); });
+  // Prospektständer: fünf Fächer mit Faltblättern
+  an(-1, 12.35, () => {
+    for (const x of [-1, 1]) r.teil('matt', M.SCHWARZ, quader(0.025, 1.45, 0.025, 0.004), x * 0.26, 0.74, 0.22, [-0.09, 0, 0]);
+    r.teil('matt', M.SCHWARZ, quader(0.56, 0.02, 0.36), 0, 0.012, 0.28);
+    ['#3f8f80', '#b5533f', '#4f7fa3', '#d59a45'].forEach((f, i) => { const y = 0.45 + i * 0.27, z = 0.31 - i * 0.025; r.teil('matt', M.SCHWARZ, quader(0.54, 0.015, 0.07, 0.002), 0, y, z); r.teil('matt', M.SCHWARZ, quader(0.54, 0.05, 0.008, 0.002), 0, y + 0.02, z + 0.035); for (const x of [-0.165, 0, 0.165]) { r.teil('matt', '#ece5d6', quader(0.12, 0.21, 0.018, 0.001), x, y + 0.115, z, [-0.12, 0, 0]); r.teil('matt', x ? f : '#2b3230', quader(0.12, 0.07, 0.002, 0), x, y + 0.168, z + 0.004, [-0.12, 0, 0]); } });
+  });
+  // Schirmständer mit zwei Schirmen
+  an(1, 12.75, () => {
+    r.teil('metall', M.MESSING, drehteil([[0, 0], [0.13, 0], [0.13, 0.02], [0, 0.02]], 26), 0, 0, 0.3); for (const y of [0.24, 0.5]) r.teil('metall', M.MESSING, ring(0.125, 0.007, 30, 6), 0, y, 0.3, [Q, 0, 0]); for (let i = 0; i < 8; i++) r.teil('metall', M.MESSING, zylinder(0.005, 0.5, 6), Math.cos(i * 0.785) * 0.125, 0.25, 0.3 + Math.sin(i * 0.785) * 0.125);
+    for (const [x, f, n] of [[-0.03, '#1f2d3a', 0.1], [0.05, '#7a2e26', -0.13]]) r.bei(x, 0.03, 0.3, n * 9, () => { r.teil('stoff', f, drehteil([[0.006, 0], [0.03, 0.12], [0.042, 0.42], [0.028, 0.62], [0.012, 0.66]], 12), 0, 0, 0, [0, 0, n]); r.teil('holz', '#7a5a42', rohr([[-n * 0.62, 0.62, 0], [-n * 0.8, 0.8, 0], [-n * 0.84 + 0.02, 0.86, 0], [-n * 0.84 + 0.07, 0.86, 0], [-n * 0.84 + 0.085, 0.81, 0]], 0.012)); });
+  });
+  // Uhr über dem Portal
+  r.bei(0, 8.42, z0 - 0.02, Math.PI, () => {
+    r.teil('matt', M.SCHWARZ, zylinder(0.5, 0.07, 48), 0, 0, 0.035, [Q, 0, 0]); r.teil('metall', M.MESSING, ring(0.5, 0.02, 52, 8), 0, 0, 0.07); r.teil('matt', '#efe9dc', zifferblatt(0.46, 0.012), 0, 0, 0.072, [Q, 0, 0]);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; r.teil('matt', M.SCHWARZ, quader(0.022, i % 3 ? 0.06 : 0.11, 0.008, 0), Math.sin(a) * 0.38, Math.cos(a) * 0.38, 0.08, [0, 0, -a]); }
+    r.teil('matt', M.SCHWARZ, quader(0.028, 0.25, 0.008, 0), 0.075, 0.075, 0.088, [0, 0, -0.785]); r.teil('matt', M.SCHWARZ, quader(0.02, 0.36, 0.008, 0), -0.12, 0.1, 0.098, [0, 0, 0.9]); r.teil('metall', M.MESSING, zylinder(0.025, 0.03, 16), 0, 0, 0.09, [Q, 0, 0]);
+  });
+  // Deckenlautsprecher zwischen den Balken
+  for (let z = z0 - 3.5; z > z1 + 2; z -= 7) for (const s of [-1, 1]) {
+    r.teil('matt', '#dcd6ca', drehteil([[0, -0.03], [0.12, -0.03], [0.14, -0.012], [0.14, 0], [0, 0]], 24), s * 3.6, H - 0.005, z); r.teil('matt', '#3a3a38', drehteil([[0, -0.032], [0.1, -0.032]], 20), s * 3.6, H - 0.005, z);
+  }
+  for (let i = 0; i < HALLE.raeume; i++) { const { seite, z } = raumLage(i); // Messingschwelle vor jedem Raum
+    r.teil('metall', M.MESSING, quader(0.03, 0.006, 11.4, 0), seite * 4.72, 0.004, z); }
 }
 
 const ARTEN = [

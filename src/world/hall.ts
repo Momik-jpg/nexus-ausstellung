@@ -345,7 +345,7 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
         mirrorHidden = [];
         group.traverse((o) => {
           const mat = (o as THREE.Mesh).material as THREE.MeshPhysicalMaterial | THREE.Material[] | undefined;
-          if (o.name === 'planters' || o.name === 'room-details' || bays.some((b) => b.exhibit?.root === o) || ((o as THREE.Mesh).isMesh && mat && !Array.isArray(mat) && mat.transmission > 0)) mirrorHidden.push(o);
+          if (o.name === 'planters' || o.name === 'room-details' || bays.some((b) => b.exhibit?.root === o) || ((o as THREE.Mesh).isMesh && mat && !Array.isArray(mat) && (mat.transmission > 0 || mat === mats.glass))) mirrorHidden.push(o);
         });
         mirrorDirty = false;
       }
@@ -736,17 +736,43 @@ export function buildHall(projects: Project[], mats: Materials, settings: TierSe
     const hedge = new THREE.Mesh(mergeGeometries(hedgeParts), hedgeMat);
     hedge.castShadow = hedge.receiveShadow = true;
     garden.add(hedge);
-    // Bäume: Stamm und zwei versetzte Kronen, als je ein Bauteil für Stämme und Kronen
-    const trunks: THREE.BufferGeometry[] = [], crowns: THREE.BufferGeometry[] = [];
+    // Bäume: Stamm mit Ästen, dunkler Kern je Krone und darüber einzelne Blätter (ein Bauteil für alle)
+    const trunks: THREE.BufferGeometry[] = [], cores: THREE.BufferGeometry[] = [], leaves: THREE.Matrix4[] = [];
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const leafQ = new THREE.Quaternion(), up = new THREE.Vector3(0, 0, 1), dir = new THREE.Vector3();
+    const leafAt = (p: THREE.Vector3, size: number) => {
+      // Blätter schauen nach aussen, leicht verdreht: so zeichnet das Licht die Krone rund
+      leafQ.setFromUnitVectors(up, dir.add(new THREE.Vector3(rnd() - 0.5, rnd() - 0.2, rnd() - 0.5)).normalize());
+      leaves.push(new THREE.Matrix4().compose(p, leafQ, new THREE.Vector3(size, size * (0.7 + rnd() * 0.6), size)));
+    };
     const treeSpots: [number, number, number][] = [[-22, 38, 1.1], [-13, 44, 0.9], [-6, 40, 1.2], [7, 42, 1.0], [15, 37, 1.15], [24, 45, 1.0], [-30, 48, 1.3], [31, 50, 1.2], [0, 52, 1.4]];
     for (const [x, z, k] of treeSpots) {
-      trunks.push(new THREE.CylinderGeometry(0.16 * k, 0.24 * k, 3.2 * k, 7).translate(x, 1.6 * k, z));
-      crowns.push(new THREE.IcosahedronGeometry(2.1 * k, 1).translate(x, 4.4 * k, z));
-      crowns.push(new THREE.IcosahedronGeometry(1.5 * k, 1).translate(x + 0.9 * k, 5.6 * k, z - 0.5 * k));
+      trunks.push(new THREE.CylinderGeometry(0.11 * k, 0.22 * k, 3.6 * k, 10).translate(x, 1.8 * k, z));
+      for (let i = 0; i < 7; i++) {
+        const a = i * 2.4 + x, w = i ? 1.15 * k : 0, r = (i ? 0.95 + rnd() * 0.35 : 1.45) * k;
+        const c = new THREE.Vector3(x + Math.cos(a) * w, (4.1 + (i ? rnd() * 1.7 : 0.9)) * k, z + Math.sin(a) * w);
+        cores.push(new THREE.IcosahedronGeometry(r * 0.86, 2).translate(c.x, c.y, c.z));
+        if (i) trunks.push(new THREE.CylinderGeometry(0.03 * k, 0.07 * k, 1.7 * k, 6).translate(0, 0.85 * k, 0).rotateZ(-0.75).rotateY(-a).translate(x, 2.7 * k, z));
+        for (let j = 0; j < 95; j++) {
+          dir.set(rnd() - 0.5, rnd() - 0.42, rnd() - 0.5).normalize();
+          leafAt(c.clone().addScaledVector(dir, r * (0.84 + rnd() * 0.2)), (0.2 + rnd() * 0.14) * k);
+        }
+      }
+    }
+    for (const sgn of [-1, 1]) for (let i = 0; i < 1100; i++) {
+      const front = rnd() < 0.6, u = pathW / 2 + 1.2 + rnd() * rnd() * 34;
+      dir.set(0, front ? 0 : 1, front ? -1 : 0);
+      leafAt(new THREE.Vector3(sgn * u, front ? 0.1 + rnd() * 1.25 : 1.36, poolZ1 + (front ? 2.33 : 2.4 + rnd() * 1.2)), 0.11 + rnd() * 0.07);
     }
     const trunk = new THREE.Mesh(mergeGeometries(trunks), new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 0.9 }));
-    const crown = new THREE.Mesh(mergeGeometries(crowns), new THREE.MeshStandardMaterial({ color: 0x40552c, roughness: 0.9, flatShading: true }));
+    const crown = new THREE.Mesh(mergeGeometries(cores), new THREE.MeshStandardMaterial({ color: 0x3a5028, roughness: 1 }));
+    const leafGeo = new THREE.CircleGeometry(1, 6).scale(0.55, 1, 1);
+    const foliage = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), leaves.length);
+    const tint = new THREE.Color();
+    leaves.forEach((m, i) => { foliage.setMatrixAt(i, m); foliage.setColorAt(i, tint.setHSL(0.235 + rnd() * 0.05, 0.36 + rnd() * 0.12, 0.17 + rnd() * 0.1)); });
     trunk.castShadow = crown.castShadow = true;
+    garden.add(foliage);
     garden.add(trunk, crown);
     group.add(garden);
   }

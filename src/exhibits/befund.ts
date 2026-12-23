@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Project } from '../data/projects';
 import type { Exhibit, ExhibitEnv } from './types';
-import { canvasScreen, contactShadow, damp, emissive, light, mesh, box, glowPlane } from './kit';
+import { canvasScreen, contactShadow, damp, emissive, light, mesh, box, glowPlane, grain } from './kit';
 import { button, el, group, list, note, row } from '../ui/controls';
 import { place } from '../world/models';
 import { readString, write } from '../core/storage';
@@ -69,7 +69,7 @@ export function createBefund(project: Project, env: ExhibitEnv): Exhibit {
   // Archivwand: Schubladenfronten aus dunklem Beton mit Messinggriffen
   {
     const cols = vault ? 6 : 8, rows = 5;
-    const fronts = new THREE.InstancedMesh(box(0.9, 0.5, 0.08), mats.concreteDark, cols * rows);
+    const fronts = new THREE.InstancedMesh(grain(box(0.9, 0.5, 0.08)), mats.concreteDark, cols * rows);
     const pulls = new THREE.InstancedMesh(box(0.22, 0.03, 0.04), mats.brass, cols * rows);
     const m4 = new THREE.Matrix4();
     for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
