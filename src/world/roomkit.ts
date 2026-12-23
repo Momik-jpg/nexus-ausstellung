@@ -158,11 +158,15 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
     const c = screen.ctx, W = 688, H = 464;
     c.fillStyle = '#131416'; c.fillRect(0, 0, W, H);
     c.fillStyle = hex; c.fillRect(40, 44, 14, 14);
-    c.font = '500 25px "IBM Plex Mono"'; c.textBaseline = 'alphabetic';
-    c.fillText(`R${p.index} · ${p.room.toUpperCase()}`, 66, 58);
+    c.textBaseline = 'alphabetic';
+    // Raumname und Status teilen sich die Zeile: kleiner schreiben, bis beide nebeneinander passen
+    const room = `R${p.index} · ${p.room.toUpperCase()}`, note = page === 0 ? STATUS_LABEL[p.status] : `${page + 1} / ${pages.length}`;
+    let small = 25;
+    do c.font = `500 ${small}px "IBM Plex Mono"`; while (c.measureText(room + note).width > W - 134 && --small > 16);
+    c.fillText(room, 66, 58);
     c.fillStyle = 'rgba(243,243,239,0.72)';
     c.textAlign = 'right';
-    c.fillText(page === 0 ? STATUS_LABEL[p.status] : `${page + 1} / ${pages.length}`, W - 40, 58);
+    c.fillText(note, W - 40, 58);
     c.textAlign = 'left';
     c.fillStyle = '#f3f3ef';
     let size = 54;
@@ -170,8 +174,11 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
     while (c.measureText(pages[page].title).width > W - 80 && size > 28) { size -= 2; c.font = `600 ${size}px "IBM Plex Sans"`; }
     c.fillText(pages[page].title, 40, 138);
     c.fillStyle = '#f3f3ef';
-    c.font = '400 32px "IBM Plex Sans"';
-    wrapText(c, pages[page].body, 40, 194, W - 80, 42, 5);
+    // Lange Texte kleiner setzen statt abschneiden
+    let type = 32;
+    const rows = () => Math.floor(214 / (type * 1.3));
+    do c.font = `400 ${type}px "IBM Plex Sans"`; while (c.measureText(pages[page].body).width > (W - 80) * (rows() - 0.6) && --type > 23);
+    wrapText(c, pages[page].body, 40, 194, W - 80, type * 1.3, rows());
     c.fillStyle = 'rgba(243,243,239,0.7)';
     c.font = '400 22px "IBM Plex Mono"';
     c.fillText('Antippen zum Blättern', 40, H - 34);

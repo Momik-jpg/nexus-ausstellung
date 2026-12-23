@@ -11,7 +11,7 @@
   Räume 02 und 04 heller, Schattentheater mit warmem Licht und kräftigerem Schatten.
 - **Halle:** weniger Grundlicht, dafür Licht vor jedem Eingang und auf dem Schriftzug; Kugellampen weniger hell.
 - **Lesbar:** Bodenschilder nur noch mit Nummer und Name (vorher liefen vier Zeilen ineinander), Raumnamen an der Wand
-  kräftiger, Infotafeln 25 % breiter mit grösserer Schrift, Nummern in 02, 04 und 10 nicht mehr
+  kräftiger, Infotafeln 25 % breiter mit grösserer Schrift und ohne abgeschnittene Texte, Nummern in 02, 04 und 10 nicht mehr
   von Rohren, Leuchtröhre oder Lampe verdeckt.
 - **Messen:** Die Technik-Anzeige zeigt die mittlere Bildrate je Raum, soweit besucht.
 - Farbabstimmung verglichen (ACES, AgX, Neutral): ACES bleibt, die anderen wirkten flauer oder dunkler.
