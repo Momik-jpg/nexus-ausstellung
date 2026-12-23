@@ -1,8 +1,21 @@
 # Veröffentlichungen
 
+## 23. Dezember 2026 · (34) Schwarze Bildhälfte behoben
+
+- **Stand:** **noch nicht deployt**.
+- **Fehler:** Vor Raum 06 wurde ein grosses Rechteck des Bildes schwarz. Der Dampf über der Teetasse (neu seit Version 33)
+  rechnete an seinem oberen Rand `pow` mit negativer Basis. Grafikkarten liefern dafür keine Zahl, und das Leuchten (Bloom)
+  verbreitet einen einzigen solchen Bildpunkt auf rund 1000 × 1000 Bildpunkte. Nachgestellt mit einem künstlich gesetzten
+  Bildpunkt; die Software-Darstellung der Tests rechnet mit negativer Basis weiter und zeigte den Fehler darum nie.
+- **Behoben:** alle `pow` in eigenen Shadern nach unten begrenzt (Dampf, Ferrum, Glas, Lichtschächte, Kreaturen).
+- **Netz darunter:** Ungültige Bildpunkte werden nach dem Szenendurchgang durch ihre Nachbarn ersetzt (`BROKEN_GLSL`), auch vor
+  dem Leuchten und in der zeitlichen Glättung. Kein Bildpunkt darf heller als 16 sein (hellste Lampe: 6).
+- **Test:** `tests/shader.test.mts` lässt keine unbegrenzte Basis mehr zu.
+
 ## 23. Dezember 2026 · (33) Feinschliff
 
-- **Stand:** **noch nicht deployt**. Vierte und letzte Etappe des Ausbauplans.
+- **Stand:** main `752fc7b` (PR 19), live seit 23.12.2026, 18:32 Uhr (`nexus-7ajt6zomi-momik`). Rückweg: `nexus-hv69ne6xo-momik`.
+  Vierte und letzte Etappe des Ausbauplans.
 - **Räume** (`modelle/raeume/feinschliff.mjs`): eine Farbe je Agent (03), offener Server auf dem Hubwagen (05), Teetasse mit
   Dampf (06), Mobile aus Papierfliegern (07), Bildleuchten und Namensschilder über und unter den Waffen (09), Kulisse mit
   Hügeln, Wald, Häusern und Wolken (11). Dampf und Papierflieger stehen bei reduzierter Bewegung still.

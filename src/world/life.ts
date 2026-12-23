@@ -11,7 +11,7 @@ export function createSteam(height: number): { mesh: THREE.Mesh; update(t: numbe
     uniforms: { uTime },
     // Die Fläche dreht sich um die Hochachse zur Kamera
     vertexShader: /* glsl */ `
-      varying vec2 vUv;
+      centroid varying vec2 vUv;
       void main() {
         vUv = uv;
         vec4 o = modelMatrix * vec4(0.0, position.y, 0.0, 1.0);
@@ -20,18 +20,19 @@ export function createSteam(height: number): { mesh: THREE.Mesh; update(t: numbe
       }`,
     fragmentShader: /* glsl */ `
       uniform float uTime;
-      varying vec2 vUv;
+      centroid varying vec2 vUv;
       float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n(vec2 p) {
         vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y);
       }
       void main() {
-        float y = vUv.y, t = mod(uTime, 512.0);
+        float y = clamp(vUv.y, 0.0, 1.0), t = mod(uTime, 512.0);
+        // Begrenzt: Bei Kantenglättung liegt die Pixelmitte am Rand ausserhalb, y wird dort grösser als 1
         // Die Fahne pendelt nach oben hin stärker und wird breiter
         float x = (vUv.x - 0.5) * 2.0 + (n(vec2(3.0, y * 2.2 - t * 0.22)) - 0.5) * 1.1 * y;
         float breit = 0.16 + 0.5 * y;
-        float a = exp(-x * x / (breit * breit)) * smoothstep(0.0, 0.08, y) * pow(1.0 - y, 1.3);
+        float a = exp(-x * x / (breit * breit)) * smoothstep(0.0, 0.08, y) * pow(max(1.0 - y, 0.0), 1.3);
         a *= 0.3 + 0.9 * n(vec2(x * 2.4 + 9.0, y * 4.5 - t * 0.42)) * n(vec2(x * 4.0, y * 8.0 - t * 0.6) + 31.0) * 1.6;
         a *= smoothstep(1.0, 0.7, abs(vUv.x - 0.5) * 2.0);
         gl_FragColor = vec4(vec3(0.8, 0.84, 0.82), a * 0.34);

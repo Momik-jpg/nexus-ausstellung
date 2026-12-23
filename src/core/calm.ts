@@ -1,5 +1,15 @@
 import { ShaderChunk } from 'three';
 
+/**
+ * Erkennt ungültige Farbwerte (keine Zahl oder unendlich) an den Bits: Vergleiche und `isnan` dürfen Treiber wegoptimieren.
+ * Ein einziger solcher Bildpunkt genügt, damit das Leuchten (Bloom) ein Rechteck von rund 1000 Bildpunkten schwarz macht:
+ * Jede Unschärfestufe trägt ihn weiter. Er entsteht zum Beispiel aus `pow` mit negativer Basis; Grafikkarten liefern dafür
+ * keine Zahl, die Software-Darstellung der Tests rechnet darüber hinweg.
+ */
+export const BROKEN_GLSL = /* glsl */ `
+bool broken(vec3 c) { return any(equal(floatBitsToUint(c) & uvec3(0x7f800000u), uvec3(0x7f800000u))); }
+`;
+
 /** Hellster Glanz, den ein Bildpunkt haben darf. Weiss auf dem Bildschirm liegt bei etwa 1. */
 const LIMIT = 4;
 
