@@ -149,7 +149,7 @@ export function cvp() {
 export function befund() {
   const r = new Raum('befund'), z = zufall(103);
   r.bank = null;
-  r.huelle = { wand: [{ bis: 3.3, stoff: 'putz', ton: '#3f5b52' }, { bis: H, stoff: 'putz', ton: '#b9b19f' }], decke: { stoff: 'putz', ton: '#a9a293' }, boden: { stoff: 'diele', ton: '#93806f' }, ziffer: '#2f3b36', lage: [-0.25, 0.85, 0.9] };
+  r.huelle = { wand: [{ bis: 3.3, stoff: 'putz', ton: '#3f5b52' }, { bis: H, stoff: 'putz', ton: '#b9b19f' }], decke: { stoff: 'putz', ton: '#a9a293' }, boden: { stoff: 'diele', ton: '#93806f' }, ziffer: '#2f3b36', lage: [-0.97, 0.6, 0.66] };
   const h = '#35503f', d = '#6d4d34';
   M.abschluesse(r, { sockel: ['matt', '#26392f'], gesims: ['matt', '#c9c2b1'], hoehe: 0.2 });
   M.waende(r, (l, s) => { if (s === 'hinten') { r.teil('matt', h, quader(l, 0.07, 0.07), 0, 3.63, 0.035); return; } M.kassetten(r, l, 0.2, 3.3, 7, ['matt', h], ['matt', '#46665a']); });
