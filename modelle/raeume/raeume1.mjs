@@ -76,7 +76,7 @@ export function umr() {
 /** 02 Leistungskern: Werkstatt mit Ziegelwand, Werkbank, Lochwand und Kupferrohren */
 export function ferrum() {
   const r = new Raum('ferrum'), z = zufall(23);
-  r.huelle = { wand: [{ bis: H, stoff: 'putz', ton: '#6a5a4e' }], hinten: [{ bis: H, stoff: 'ziegel', ton: '#a5705a' }], decke: { stoff: 'putz', ton: '#4a433e' }, boden: { stoff: 'putz', ton: '#6d6761', kachel: 3 }, ziffer: '#f1dfcf', lage: [1.9, 0, 1] };
+  r.huelle = { wand: [{ bis: H, stoff: 'putz', ton: '#80705f' }], hinten: [{ bis: H, stoff: 'ziegel', ton: '#a5705a' }], decke: { stoff: 'putz', ton: '#4a433e' }, boden: { stoff: 'putz', ton: '#6d6761', kachel: 3 }, ziffer: '#f1dfcf', lage: [1.9, 0, 1] };
   M.abschluesse(r, { sockel: ['matt', '#201d1b'], gesims: null, hoehe: 0.16 });
   // Stahlträger mit Laufkatze und Kette
   for (const q of [-2.9, -6.6, -9.6]) r.bei(0, 7.16, q, 0, () => { for (const y of [-0.15, 0.15]) r.teil('matt', '#7b3f2a', quader(11.94, 0.03, 0.24), 0, y, 0); r.teil('matt', '#6f3826', quader(11.94, 0.28, 0.03), 0, 0, 0); });
@@ -135,6 +135,7 @@ export function ferrum() {
   });
   for (const x of [-2.2, 0, 2.2]) M.pendel(r, x, 4.55, -5.6, 'glocke', '#2f3b38', '#ffd7a4', 30);
   M.schiene(r, -7.9, -5.2, 5.2, [{ x: -4, ziel: [-4.2, 2.6, -11] }, { x: -1.3, ziel: [-1.3, 3, -11] }, { x: 1.4, ziel: [1.4, 3, -11] }, { x: 4.1, ziel: [4.3, 2.2, -11] }].map((k) => ({ ...k, ton: '#ffd9ae', staerke: 58 })), 6.6);
+  M.schiene(r, -3, -5.2, 5.2, [{ x: 2.6, ziel: [6, 2.8, -4] }, { x: 3.2, ziel: [6, 2.4, -7] }, { x: -3, ziel: [-6, 2.6, -5] }].map((k) => ({ ...k, ton: '#ffd9ae', staerke: 54 })), 6.6);
   for (const s of [-1, 1]) M.strahlerkopf(r, [s * 3.2, 6.6, -4.2], [s * 6, 2.4, -6.2], '#ffd9ae', 52, 0.5);
   M.feuerloescher(r, 5.86, -2.0, -Math.PI / 2);
   r.pflanze('gummibaum', 5.2, -10.1, 2.0, 'rund', '#8a5a3f').pflanze('sansevieria', -5.3, -10.0, 0.9, 'kegel', '#3b3a38').pflanze('aloe', -5.5, -7.8, 0.32, 'klein', '#a5603f', 0.94);
@@ -195,7 +196,7 @@ export function agentdock() {
 /** 04 Spielhalle: Leuchtlinien, Planetenmobile, Flipper, Gewinnregal */
 export function orbit() {
   const r = new Raum('orbit'), z = zufall(41);
-  r.huelle = { wand: [{ bis: 1.15, stoff: 'stoff', ton: '#38306a' }, { bis: H, stoff: 'putz', ton: '#2c3257' }], decke: { stoff: 'putz', ton: '#1d2140' }, boden: { stoff: 'spielteppich', ton: '#c4cce0' }, ziffer: '#cfe0ff', lage: [-1.44, 0.15, 0.56] };
+  r.huelle = { wand: [{ bis: 1.15, stoff: 'stoff', ton: '#38306a' }, { bis: H, stoff: 'putz', ton: '#3a4378' }], decke: { stoff: 'putz', ton: '#262b52' }, boden: { stoff: 'spielteppich', ton: '#c4cce0' }, ziffer: '#cfe0ff', lage: [-1.74, 0.15, 0.46] };
   M.abschluesse(r, { sockel: ['matt', '#12142a'], gesims: null });
   M.waende(r, (l) => { r.teil('metall', '#8a93b8', quader(l, 0.05, 0.04), 0, 1.17, 0.02); });
   const roehre = (ton, p, zu = false, q = 0.016) => { r.teil('glimm', ton, rohr(p, q, 7, p.length * 6, zu)); };

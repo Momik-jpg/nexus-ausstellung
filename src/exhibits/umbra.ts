@@ -174,7 +174,7 @@ export function createUmbra(project: Project, env: ExhibitEnv): Exhibit {
       flame.rotation.z = -side * 0.16;
       flame.scale.set(1.7 - w * 0.08, 1.7 + w * 0.22, 1.7 - w * 0.08);
       if (!reduced) rampFlames(t);
-      spot.intensity = 32 * power * (flicker ? 0.85 + 0.15 * w : 1) * lightLevel;
+      spot.intensity = 58 * power * (flicker ? 0.85 + 0.15 * w : 1) * lightLevel;
       figures.forEach((f, i) => { f.mesh.rotation.y = Math.sin(t * 0.3 + i) * 0.25; });
     },
     buildControls(host) {

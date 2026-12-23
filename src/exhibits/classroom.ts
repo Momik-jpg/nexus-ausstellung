@@ -128,7 +128,7 @@ export function createClassroom(project: Project, env: ExhibitEnv): Exhibit {
   // Netzwerk: Leitung vom Wandbildschirm in jedes Zimmer; laufende Pakete nur bei freigegebenem Internet
   const Y = 0.02, BACK = -10.55;
   const linkMats = zones.map(() => new THREE.MeshBasicMaterial({ color: GREEN }));
-  const rugMats = zones.map(() => new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const rugMats = zones.map(() => new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   const packets = new THREE.InstancedMesh(box(0.05, 0.03, 0.16), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x9fe6d6) }), zones.length * 5);
   packets.frustumCulled = false;
   const strip = (w: number, d: number, x: number, z: number, m: THREE.Material) => {

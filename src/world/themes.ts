@@ -13,34 +13,34 @@ export interface RoomTheme {
   uplight: number;
   /** Stärke des farbigen Deckenlichts (0 = keines, dunkler Raum) */
   cove: number;
-  /** Ein Wort zur Stimmung, erscheint auf der Bodenmarke im Gang */
-  mood: string;
+  /** Helligkeit der Lampen für Ausstellungsstücke und bewegte Figuren */
+  lamps: number;
 }
 
 export const THEMES: Record<string, RoomTheme> = {
   // Labor mit Terrarium-Stimmung: Schiefer, grünliches Licht
-  umr: { color: 0x7fe0a8, finish: 'stone', floor: 0xa9b8ad, uplight: 0xdff5e6, cove: 1, mood: 'Labor' },
+  umr: { color: 0x7fe0a8, finish: 'stone', floor: 0xa9b8ad, uplight: 0xdff5e6, cove: 1, lamps: 1.5 },
   // Schmiede: dunkler Teppich, glutfarbenes Licht
-  ferrum: { color: 0xff8a4c, finish: 'carpet', floor: 0x3a3836, uplight: 0xffd9bd, cove: 1, mood: 'Werkstatt' },
+  ferrum: { color: 0xff8a4c, finish: 'carpet', floor: 0x3a3836, uplight: 0xffd9bd, cove: 1, lamps: 1.5 },
   // Leitstand: tiefblauer Teppich, kühles Blau
-  agentdock: { color: 0x7aa2ff, finish: 'carpet', floor: 0x2c3654, uplight: 0xdbe6ff, cove: 1, mood: 'Leitstand' },
+  agentdock: { color: 0x7aa2ff, finish: 'carpet', floor: 0x2c3654, uplight: 0xdbe6ff, cove: 1, lamps: 1.5 },
   // Spielhalle: gemusterter Teppich, Blau wie Schiff und Himmel im Spiel
-  orbit: { color: 0x4aa2f2, finish: 'arcade', floor: 0xb8c4d8, uplight: 0xcfe2ff, cove: 1, mood: 'Spielhalle' },
+  orbit: { color: 0x4aa2f2, finish: 'arcade', floor: 0xb8c4d8, uplight: 0xcfe2ff, cove: 1, lamps: 1.8 },
   // Serverraum: eigener Doppelboden, kaltes Blau
-  server: { color: 0x6fb6ff, finish: 'none', floor: 0xffffff, uplight: 0xd6eaff, cove: 0.9, mood: 'Serverraum' },
+  server: { color: 0x6fb6ff, finish: 'none', floor: 0xffffff, uplight: 0xd6eaff, cove: 0.9, lamps: 2.4 },
   // Lesesaal: gedämpftes Holz, warmes Bernstein
-  countdown: { color: 0xffc56b, finish: 'wood', floor: 0xb5a797, uplight: 0xffe6c2, cove: 0.9, mood: 'Lesesaal' },
+  countdown: { color: 0xffc56b, finish: 'wood', floor: 0xb5a797, uplight: 0xffe6c2, cove: 0.9, lamps: 1.5 },
   // Schulzimmer: matter graugrüner Teppich, Grün des Dashboards
-  classroom: { color: 0x3fbfa6, finish: 'carpet', floor: 0x5b6b68, uplight: 0xe6efe9, cove: 0.7, mood: 'Schulhaus' },
+  classroom: { color: 0x3fbfa6, finish: 'carpet', floor: 0x5b6b68, uplight: 0xe6efe9, cove: 0.7, lamps: 2.8 },
   // Lernatelier: dunkleres Holz, Tageslichtblau
-  ml: { color: 0x8fb8ff, finish: 'wood', floor: 0x8d7d6e, uplight: 0xfff0dc, cove: 0.6, mood: 'Atelier' },
+  ml: { color: 0x8fb8ff, finish: 'wood', floor: 0x8d7d6e, uplight: 0xfff0dc, cove: 0.6, lamps: 1.5 },
   // Waffenkammer: dunkler Stein, Fackelorange
-  cvp: { color: 0xff9a3d, finish: 'stone', floor: 0x9a8f86, uplight: 0xffd2a6, cove: 1, mood: 'Kammer' },
+  cvp: { color: 0xff9a3d, finish: 'stone', floor: 0x9a8f86, uplight: 0xffd2a6, cove: 1, lamps: 1.5 },
   // Archiv: dunkles Nussholz, papierweisses Licht
-  befund: { color: 0xbfe6ff, finish: 'wood', floor: 0x8f7a68, uplight: 0xf2f6ff, cove: 0.8, mood: 'Archiv' },
+  befund: { color: 0xbfe6ff, finish: 'wood', floor: 0x8f7a68, uplight: 0xf2f6ff, cove: 0.8, lamps: 1.5 },
   // Schattentheater: bleibt dunkel
-  umbra: { color: 0xffd9a8, finish: 'none', floor: 0xffffff, uplight: 0xffffff, cove: 0, mood: 'Theater' }
+  umbra: { color: 0xffd9a8, finish: 'none', floor: 0xffffff, uplight: 0xffffff, cove: 0, lamps: 0.25 }
 };
 
-export const DEFAULT_THEME: RoomTheme = { color: 0xffd9a8, finish: 'none', floor: 0xffffff, uplight: 0xffe6c2, cove: 0.8, mood: '' };
+export const DEFAULT_THEME: RoomTheme = { color: 0xffd9a8, finish: 'none', floor: 0xffffff, uplight: 0xffe6c2, cove: 0.8, lamps: 1.5 };
 export const themeFor = (id: string): RoomTheme => THEMES[id] ?? DEFAULT_THEME;

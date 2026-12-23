@@ -53,7 +53,7 @@ Einrichtung der elf Räume und des Gangs, geschrieben als Code (three.js in Node
 | `raeume1.mjs`, `raeume2.mjs` | Einrichtung je Raum: Beläge, Möbel, Leuchten, Bilder, Pflanzen |
 | `halle.mjs` | Lichtgesims, Schienen, Läufer und Pflanztröge des Gangs |
 | `werkzeug.mjs`, `moebel.mjs`, `pflanzen.mjs` | Grundformen, Möbel, acht Pflanzenarten |
-| `licht.mjs` | Wegverfolgung mit bis zu drei Rückwürfen und weicher Obergrenze |
+| `licht.mjs` | Wegverfolgung mit bis zu drei Rückwürfen und weicher Obergrenze; merkt sich auch die Richtung des Lichts |
 | `details.mjs` | Kleinteile und Requisiten je Raum, laufen nach der Grundausstattung |
 | `backen.mjs`, `backen-halle.mjs` | rechnen das Licht und schreiben `public/raeume/` |
 | `exponate.cjs` | liest die Exponate aus der laufenden Ausstellung (sie werfen Schatten) |
@@ -70,3 +70,8 @@ node modelle/raeume/fernbild.cjs /tmp/fern && python3 modelle/raeume/fernbild.py
 
 `exponate.cjs` und `fernbild.cjs` brauchen Playwright; mit `CHROMIUM=<Pfad>` nehmen sie einen vorhandenen Browser.
 Wer Möbel, Leuchten oder Farben ändert, muss den Raum neu rechnen: Das Licht steckt in den Dateien.
+
+Das Lichtbild (`<raum>.webp`, `halle.webp`) hat zwei Hälften. Oben steht die Helligkeit (Wurzel, 1 = `max`), unten in Grün die
+Offenheit und in Rot und Blau die Neigung des Lichts gegen die Fläche (0,5 = senkrecht). Achsen: Boden und Decke x/z,
+Rückwand x/y, Seitenwände z/y. `src/world/interior.ts` liest beide Hälften; ändert sich das Format, müssen alle Räume und die
+Halle neu gerechnet werden.

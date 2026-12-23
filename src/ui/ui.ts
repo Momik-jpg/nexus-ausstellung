@@ -49,6 +49,8 @@ export interface TechInfo {
   loadedRooms: number;
   /** Längster synchroner Raumaufbau seit dem Start */
   longestBuild: { ms: number; room: string };
+  /** Summe und Anzahl der gemessenen Bildraten: Halle, dann Raum 1 bis 11 (Lücken = noch nicht besucht) */
+  fpsByRoom: [number, number][];
   /** Tatsächlicher Zeichenpuffer in Pixeln */
   buffer: [number, number];
   /** Abtastpunkte der Kantenglättung (0 = keine) */
@@ -551,6 +553,7 @@ export class UI {
     const rows: [string, string][] = [
       ['Grafikstufe', `${TIER_LABEL[t.tier]}${t.mode === 'auto' ? ' (Automatik)' : ' (manuell)'}`],
       ['Bildrate', `${t.stats.fps} fps`],
+      ['Bildrate je Raum', t.fpsByRoom.map(([s, n], i) => `${i ? String(i).padStart(2, '0') : 'Halle'}: ${Math.round(s / n)}`).filter(Boolean).join(' · ')],
       ['Frame-Zeit p95', `${t.stats.p95} ms`],
       ['Ruckler > 50 ms', `${t.stats.stutters} pro Sekunde`],
       // Bezugsgrösse ist die native Auflösung des Fensters (CSS-Grösse × Gerätefaktor), gemessen am echten Zeichenpuffer

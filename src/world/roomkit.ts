@@ -126,7 +126,7 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
   const head = new THREE.Group();
   head.position.set(0, 1.18, 0.02);
   head.rotation.x = -0.42;
-  const housing = mesh(box(0.86, 0.6, 0.035), mats.blackMetal);
+  const housing = mesh(box(1.06, 0.74, 0.035), mats.blackMetal);
   // Doppelte Auflösung mit Mipmaps: Die Tafel wird nur beim Blättern neu gezeichnet und bleibt so auch
   // aus einigen Metern und schräg (beim freien Gehen) lesbar
   const screen = canvasScreen(688 * 2, 464 * 2);
@@ -134,15 +134,15 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
   screen.tex.generateMipmaps = true;
   screen.tex.minFilter = THREE.LinearMipmapLinearFilter;
   screen.tex.anisotropy = anisotropy;
-  const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.54), new THREE.MeshBasicMaterial({ map: screen.tex, toneMapped: false, color: new THREE.Color(0.93, 0.93, 0.93) }));
+  const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.675), new THREE.MeshBasicMaterial({ map: screen.tex, toneMapped: false, color: new THREE.Color(0.93, 0.93, 0.93) }));
   screenMesh.position.z = 0.019;
   const frameMat = new THREE.MeshBasicMaterial({ color: accent.clone().multiplyScalar(0.25) });
   // Rückseite: nur eine feine Linie in der Leitfarbe, keine leuchtende Fläche
   const frame = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.012), frameMat);
   frame.position.z = -0.0185;
   frame.rotation.y = Math.PI;
-  const rim = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.012), frameMat);
-  rim.position.set(0, -0.285, 0.0195);
+  const rim = new THREE.Mesh(new THREE.PlaneGeometry(1.04, 0.012), frameMat);
+  rim.position.set(0, -0.355, 0.0195);
   head.add(housing, screenMesh, frame, rim);
   stele.add(contactShadow(0.9, 0.7, 0.5), base, post, head);
   g.add(stele);
@@ -158,22 +158,22 @@ export function dressRoom(host: THREE.Group, p: Project, ex: Exhibit, mats: Mate
     const c = screen.ctx, W = 688, H = 464;
     c.fillStyle = '#131416'; c.fillRect(0, 0, W, H);
     c.fillStyle = hex; c.fillRect(40, 44, 14, 14);
-    c.font = '500 22px "IBM Plex Mono"'; c.textBaseline = 'alphabetic';
+    c.font = '500 25px "IBM Plex Mono"'; c.textBaseline = 'alphabetic';
     c.fillText(`R${p.index} · ${p.room.toUpperCase()}`, 66, 58);
     c.fillStyle = 'rgba(243,243,239,0.72)';
     c.textAlign = 'right';
     c.fillText(page === 0 ? STATUS_LABEL[p.status] : `${page + 1} / ${pages.length}`, W - 40, 58);
     c.textAlign = 'left';
     c.fillStyle = '#f3f3ef';
-    let size = 44;
+    let size = 54;
     c.font = `600 ${size}px "IBM Plex Sans"`;
     while (c.measureText(pages[page].title).width > W - 80 && size > 28) { size -= 2; c.font = `600 ${size}px "IBM Plex Sans"`; }
-    c.fillText(pages[page].title, 40, 132);
-    c.fillStyle = 'rgba(243,243,239,0.9)';
-    c.font = '400 26px "IBM Plex Sans"';
-    wrapText(c, pages[page].body, 40, 186, W - 80, 36, 6);
-    c.fillStyle = 'rgba(243,243,239,0.5)';
-    c.font = '400 19px "IBM Plex Mono"';
+    c.fillText(pages[page].title, 40, 138);
+    c.fillStyle = '#f3f3ef';
+    c.font = '400 32px "IBM Plex Sans"';
+    wrapText(c, pages[page].body, 40, 194, W - 80, 42, 5);
+    c.fillStyle = 'rgba(243,243,239,0.7)';
+    c.font = '400 22px "IBM Plex Mono"';
     c.fillText('Antippen zum Blättern', 40, H - 34);
     for (let i = 0; i < pages.length; i++) {
       c.fillStyle = i === page ? hex : 'rgba(243,243,239,0.25)';

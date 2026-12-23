@@ -6,6 +6,7 @@ import { TemporalPass } from './core/temporal';
 import { guideKeepsKey } from './core/guide';
 import { guard, type Failure } from './core/lifecycle';
 import { light as bayLight } from './exhibits/kit';
+import { ENV_SIZE, reflectRoom } from './world/reflections';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -135,7 +136,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   scene.background = new THREE.Color(0x0b0b0c);
   scene.fog = new THREE.FogExp2(0x0a0b0c, 0.0065);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04, 0.1, 100, { size: ENV_SIZE }).texture;
   pmrem.dispose();
   scene.environmentIntensity = 0.6;
 
@@ -388,8 +389,9 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   scene.add(frostProbe);
 
   // ---------- Räume bei Bedarf bauen ----------
-  const building = new Set<number>();
+  const building = new Set<number>(), reflected = new Set<number>();
   let longestBuild = { ms: 0, room: '' };
+  const fpsByRoom: [number, number][] = [];
   const ensureRoom = (i: number): Exhibit => {
     const bay = hall.bays[i];
     if (bay.exhibit) return bay.exhibit;
@@ -827,6 +829,10 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       lightScore[i] = b.exhibit ? d : Infinity;
     });
 
+    // Steht die Einrichtung eines Raums, bekommt er sein eigenes Rundumbild (ein Raum je Bild)
+    const bare = hall.bays.findIndex((b, i) => b.exhibit?.root.visible && !reflected.has(i) && !building.has(i) && b.group.getObjectByName('interior'));
+    if (bare >= 0) { reflected.add(bare); reflectRoom(renderer, scene, hall.bays[bare], mats); }
+
     // Lichter des festen Satzes ausschalten, deren Raum gerade nicht gezeichnet wird (sonst schienen sie durch Wände).
     // Der Raum setzt die Helligkeit in seinem nächsten update() selbst wieder.
     stageOwner.forEach((owner, light) => {
@@ -856,7 +862,7 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
       const target = THREE.MathUtils.smoothstep(34 - d, 0, 10) * byRank;
       poolLevel[k] += (target - poolLevel[k]) * (1 - Math.exp(-5 * dt));
       // Der Lichtschalter im Raum verstellt das Hauptlicht
-      s.intensity = L.intensity * 0.4 * poolLevel[k] * (bay.details?.light ?? 1);
+      s.intensity = L.intensity * 0.52 * poolLevel[k] * (bay.details?.light ?? 1);
     });
 
     if (started) ui.setProgress(director.progress);
@@ -878,9 +884,11 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
     statAcc += raw;
     if (statAcc > 0.5) {
       statAcc = 0;
+      // Bildrate je Raum mitschreiben (0 = Halle), damit sich langsame Stellen auf fremden Geräten finden lassen
+      if (!director.isFlying) { const r = fpsByRoom[activeIndex + 1] ??= [0, 0]; r[0] += quality.stats.fps; r[1]++; }
       const buf = renderer.getDrawingBufferSize(bufSize);
       ui.setTech({
-        gpu, tier: quality.tier, mode: quality.mode, stats: quality.stats, pixelRatio, loadedRooms: loadedRooms(), longestBuild,
+        gpu, tier: quality.tier, mode: quality.mode, stats: quality.stats, pixelRatio, loadedRooms: loadedRooms(), longestBuild, fpsByRoom,
         buffer: [buf.x, buf.y], samples: settings.postprocessing ? scenePass.samples : 0,
         resolution: resolutionReport(settings, window.innerWidth, window.innerHeight, buf.x, buf.y, quality.resScale)
       });

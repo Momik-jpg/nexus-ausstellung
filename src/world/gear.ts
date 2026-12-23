@@ -41,6 +41,7 @@ function materialFor(name: string, glow: boolean): THREE.Material {
       // Leuchtende Pixel wie im Spiel: bei Rüstungen eine eigene Maske, bei Waffen ganze Flächen
       ...(worn ? { emissiveMap: pixels(`${name}_glow`), emissive: 0xffffff, emissiveIntensity: 0.3 } : glow ? { emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.3 } : {})
     });
+    m.userData.shared = true;
     materials.set(key, m);
   }
   return m;

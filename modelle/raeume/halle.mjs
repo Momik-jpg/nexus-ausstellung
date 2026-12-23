@@ -24,7 +24,7 @@ export function halle() {
   for (let i = 0; i < HALLE.raeume; i++) {
     const { seite, z } = raumLage(i);
     M.strahlerkopf(r, [-seite * 1.7, 8.8, z + 1.2], [seite * 4.9, 6.3, z], '#ffe6c8', 34, 0.34);
-    M.strahlerkopf(r, [seite * 1.7, 8.8, z - 1.4], [seite * 2.8, 0, z], '#ffe6c8', 60, 0.3);
+    M.strahlerkopf(r, [seite * 1.7, 8.8, z - 1.4], [seite * 2.8, 0, z], '#ffe6c8', 125, 0.34);
     M.strahlerkopf(r, [seite * 1.7, 8.8, z - 0.6], [-seite * 4.6, 1.3, z], '#ffe6c8', 60, 0.3);
   }
   for (const s of [-1, 1]) M.strahlerkopf(r, [s * 1.7, 8.8, z1 + 6], [s * 2.2, 3.8, z1], '#ffe6c8', 70, 0.42);

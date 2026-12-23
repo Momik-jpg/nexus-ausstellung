@@ -15,7 +15,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import * as THREE from 'three';
 import { RAEUME } from './alle.mjs';
 import { rechner } from './licht.mjs';
-import { schreiben, wurzel } from './packen.mjs';
+import { schreiben, weich, wurzel } from './packen.mjs';
 import { pflanzen } from './pflanzen.mjs';
 import { B, H, OBERLICHT, T, quader, zufall } from './werkzeug.mjs';
 
@@ -25,6 +25,9 @@ const EXPONATE = process.env.EXPONATE ?? '/tmp/exponate', GUETE = Number(process
 const PX = 36, GROB = 4;
 /** Grundhelligkeit der Texturen, für den Rückwurf */
 const TEXTON = { holz: 0.42, putz: 0.62, stein: 0.5, ziegel: 0.6, fliese: 0.75, loch: 0.6, stoff: 0.7, teppich: 0.55, diele: 0.35, schiefer: 0.3, spielteppich: 0.05 };
+
+/** Farbe des Oberlichts: passt zur Lichtfarbe des Raums, damit nicht warmes und kaltes Licht nebeneinander stehen */
+const HIMMEL = { ferrum: [1.08, 0.97, 0.84], agentdock: [0.88, 0.96, 1.08], orbit: [0.86, 0.94, 1.1], server: [0.88, 0.97, 1.07], countdown: [1.08, 0.97, 0.82], ml: [1.05, 0.98, 0.88], cvp: [1.1, 0.96, 0.8], befund: [1.04, 0.98, 0.9] };
 
 if (isMainThread) {
   mkdirSync(AUS, { recursive: true });
@@ -67,14 +70,14 @@ function backen(id) {
   
   // Lichter; `nurRueckwurf`: rechnet die Ausstellung selbst
   const L = r.lichter.map((l) => ({ ...l }));
-  if (hell) L.push({ art: 'flaeche', pos: [0, H - 0.03, (O.z0 + O.z1) / 2], u: [O.x, 0, 0], v: [0, 0, (O.z1 - O.z0) / 2], n: [0, -1, 0], ton: [0.86, 0.95, 1.08], staerke: 3.6 });
+  if (hell) L.push({ art: 'flaeche', pos: [0, H - 0.03, (O.z0 + O.z1) / 2], u: [O.x, 0, 0], v: [0, 0, (O.z1 - O.z0) / 2], n: [0, -1, 0], ton: HIMMEL[id] ?? [0.97, 0.98, 1], staerke: 3.6 });
   if (ex?.light) L.push({ art: 'strahler', pos: ex.light.pos, ziel: ex.light.target, ton: linear(ex.light.color?.startsWith?.('#') && ex.light.color.length === 7 ? ex.light.color : '#ffffff'), staerke: ex.light.intensity * 0.9, winkel: ex.light.angle, rand: 0.6, nurRueckwurf: true });
-  // Gesamthelligkeit: hell genug, dass die Farben der Wände wirken, ohne dass eine Stelle ausbrennt
-  // Räume mit dunklen Wänden schlucken viel Licht und bekommen etwas mehr
-  const kraft = { umr: 1.85, ferrum: 2, agentdock: 1.85, orbit: 2.2, server: 2.05, cvp: 1.85, umbra: 2.3 }[id] ?? 1.65;
+  // Gesamthelligkeit: Räume mit dunklen Wänden schlucken viel Licht und bekommen mehr. Helle Räume bleiben etwas ruhiger,
+  // damit das Ausstellungsstück im Hauptlicht (src/engine.ts) klar heller ist als die Wand dahinter
+  const kraft = { umr: 1.6, ferrum: 2.35, agentdock: 2.5, orbit: 3.6, server: 1.85, countdown: 1.5, ml: 1.5, cvp: 1.9, befund: 1.45, umbra: 2.3 }[id] ?? 1.6;
   for (const l of L) if (!l.nurRueckwurf) l.staerke *= kraft;
   const HALLE = [0.3, 0.27, 0.23];
-  const { direkt, umgebung, deckeln } = rechner(Float32Array.from(tri), Float32Array.from(albedo), L, {
+  const { direkt, umgebung, deckeln, neigung } = rechner(Float32Array.from(tri), Float32Array.from(albedo), L, {
     rnd, sonne: (x, z) => hell && Math.abs(x) < O.x + 0.8 && z > O.z0 && z < O.z1, himmel: (_x, _y, dz) => dz > 0 ? HALLE : null,
     grund: hell ? [0.24, 0.23, 0.22] : [0.07, 0.06, 0.055]
   });
@@ -88,17 +91,20 @@ function backen(id) {
     links: { x: 0, y: bt + g, w: bt, h: bh, p: (u, v) => [-X + 0.09, v * (H - 0.02) + 0.01, Zv - 0.02 - u * D], n: [1, 0, 0] },
     rechts: { x: bt + g, y: bt + g, w: bt, h: bh, p: (u, v) => [X - 0.09, v * (H - 0.02) + 0.01, Zv - 0.02 - u * D], n: [-1, 0, 0] }
   };
-  const W = 3 * bw + 2 * g, HH = bt + g + bh, bild = new Float32Array(W * HH * 4), o = [0, 0, 0, 0], e = [0, 0, 0];
+  const W = 3 * bw + 2 * g, HH = bt + g + bh, bild = new Float32Array(W * HH * 4), richtung = new Float32Array(W * HH * 2), o = [0, 0, 0, 0], e = [0, 0, 0], vek = [0, 0, 0];
   const nU = Math.max(12, Math.round(190 * GUETE)), nD = Math.max(2, Math.round(20 * GUETE)), nE = Math.max(12, Math.round(110 * GUETE));
   for (const f of Object.values(flaechen)) {
-    const gw = Math.ceil(f.w / GROB) + 1, gh = Math.ceil(f.h / GROB) + 1; let grob = new Float32Array(gw * gh * 4);
-    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const p = f.p(Math.min(0.999, Math.max(0.001, i / (gw - 1))), Math.min(0.999, Math.max(0.001, j / (gh - 1)))); umgebung(...p, ...f.n, nU, o); grob.set(o, (j * gw + i) * 4); }
+    const gw = Math.ceil(f.w / GROB) + 1, gh = Math.ceil(f.h / GROB) + 1; let grob = new Float32Array(gw * gh * 4), grobV = new Float32Array(gw * gh * 3);
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const p = f.p(Math.min(0.999, Math.max(0.001, i / (gw - 1))), Math.min(0.999, Math.max(0.001, j / (gh - 1)))); vek.fill(0); umgebung(...p, ...f.n, nU, o, vek); grob.set(o, (j * gw + i) * 4); grobV.set(vek, (j * gw + i) * 3); }
+    grobV = weich(weich(weich(grobV, gw, gh), gw, gh), gw, gh);
     // Rest-Rauschen glätten; Kanten (grosse Sprünge) bleiben stehen
     for (let lauf = 0; lauf < 4; lauf++) { const neu = new Float32Array(grob); for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) for (let c = 0; c < 4; c++) { const m = grob[(j * gw + i) * 4 + c]; let s = 0, w = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const q = grob[(Math.min(gh - 1, Math.max(0, j + y)) * gw + Math.min(gw - 1, Math.max(0, i + x))) * 4 + c], k = Math.exp(-(((q - m) / (0.25 * m + 0.02)) ** 2)) * (x || y ? 0.7 : 1); s += q * k; w += k; } neu[(j * gw + i) * 4 + c] = s / w; } grob = neu; }
     for (let j = 0; j < f.h; j++) for (let i = 0; i < f.w; i++) {
-      const u = (i + 0.5) / f.w, v = (j + 0.5) / f.h, p = f.p(u, v); direkt(...p, ...f.n, nD, e);
+      const u = (i + 0.5) / f.w, v = (j + 0.5) / f.h, p = f.p(u, v); vek.fill(0); direkt(...p, ...f.n, nD, e, vek);
       const gx = u * (gw - 1), gy = v * (gh - 1), a = Math.min(gw - 2, Math.floor(gx)), b = Math.min(gh - 2, Math.floor(gy)), s = gx - a, t = gy - b, q = ((f.y + j) * W + f.x + i) * 4;
       for (let c = 0; c < 4; c++) { const G = (x, y) => grob[((b + y) * gw + a + x) * 4 + c]; bild[q + c] = (G(0, 0) * (1 - s) + G(1, 0) * s) * (1 - t) + (G(0, 1) * (1 - s) + G(1, 1) * s) * t + (c < 3 ? e[c] : 0); }
+      for (let c = 0; c < 3; c++) { const G = (x, y) => grobV[((b + y) * gw + a + x) * 3 + c]; vek[c] += (G(0, 0) * (1 - s) + G(1, 0) * s) * (1 - t) + (G(0, 1) * (1 - s) + G(1, 1) * s) * t; }
+      richtung.set(neigung(vek, f.n), q / 2);
       deckeln(bild, q);
     }
   }
@@ -130,7 +136,8 @@ function backen(id) {
   // ---------- Schreiben ----------
   const sortiert = Float32Array.from(bild.filter((_, i) => i % 4 < 3)).sort(), max = Math.max(1, sortiert[Math.floor(sortiert.length * 0.997)] * 1.05);
   const roh = Buffer.alloc(W * HH * 2 * 3);
-  for (let i = 0; i < W * HH; i++) for (let c = 0; c < 3; c++) { roh[i * 3 + c] = wurzel(bild[i * 4 + c], max); roh[(W * HH + i) * 3 + c] = Math.round(255 * Math.min(1, bild[i * 4 + 3])); }
+  // Untere Hälfte: Grün = wie frei die Stelle liegt, Rot und Blau = Neigung des Lichts
+  for (let i = 0; i < W * HH; i++) { for (let c = 0; c < 3; c++) roh[i * 3 + c] = wurzel(bild[i * 4 + c], max); const j = (W * HH + i) * 3; roh[j] = Math.round(255 * richtung[i * 2]); roh[j + 1] = Math.round(255 * Math.min(1, bild[i * 4 + 3])); roh[j + 2] = Math.round(255 * richtung[i * 2 + 1]); }
   const tmp = `${tmpdir()}/nexus-licht-${id}.rgb`; writeFileSync(tmp, roh);
   execFileSync('python3', ['-c', `from PIL import Image;Image.frombytes('RGB',(${W},${HH * 2}),open('${tmp}','rb').read()).save('${AUS}${id}.webp',quality=90,method=6)`]);
   const kopf = { max: +max.toFixed(3), atlas: { w: W, h: HH * 2, felder: Object.fromEntries(Object.entries(flaechen).map(([k, f]) => [k, [f.x, f.y, f.w, f.h]])) }, huelle: h, bank: r.bank, bilder, belegt: feld.join('') };

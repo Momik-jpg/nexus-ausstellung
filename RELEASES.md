@@ -1,8 +1,23 @@
 # Veröffentlichungen
 
+## 23. Dezember 2026 · (30) Licht und Lesbarkeit
+
+- **Stand:** Branch `claude/project-thread-byow68`, **noch nicht deployt**. Erste von vier Etappen des Ausbauplans.
+- **Licht mit Richtung:** Der Lichtrechner speichert neben der Helligkeit, aus welcher Seite das Licht kommt. Putz, Ziegel und
+  Holz bekommen dadurch wieder Relief. Alle elf Räume und die Halle sind neu gerechnet.
+- **Rundumbild je Raum** (`src/world/reflections.ts`): Figuren, Metall und Glas spiegeln ihren eigenen Raum statt eines
+  allgemeinen Studios. Aufgenommen wird es einmal je Raum, beim ersten Zeigen.
+- **Räume:** Ausstellungsstücke stärker angestrahlt, Wandstrahler laufen weich aus (vorher harte Bögen in 01),
+  Räume 02 und 04 heller, Schattentheater mit warmem Licht und kräftigerem Schatten.
+- **Halle:** weniger Grundlicht, dafür Licht vor jedem Eingang und auf dem Schriftzug; Kugellampen weniger hell.
+- **Lesbar:** Bodenschilder nur noch mit Nummer und Name (vorher liefen vier Zeilen ineinander), Raumnamen an der Wand
+  kräftiger, Infotafeln 25 % breiter mit grösserer Schrift, Nummer in Raum 10 nicht mehr verdeckt.
+- **Messen:** Die Technik-Anzeige zeigt die mittlere Bildrate je Raum, soweit besucht.
+- Farbabstimmung verglichen (ACES, AgX, Neutral): ACES bleibt, die anderen wirkten flauer oder dunkler.
+
 ## 23. Dezember 2026 · (29) Ruhiger Gang, Bänke frei, feinere Pflanzen
 
-- **Stand:** Branch `claude/project-thread-byow68`, **noch nicht deployt**.
+- **Stand:** main `b924b96` (PR 15), live seit 23.12.2026, 09:43 Uhr (`nexus-4v6u70t2n-momik`). Rückweg: `nexus-btip64mjj-momik`.
 - **Blinken im Gang (gemeldet).** Beim Gehen sprangen feine Muster von Bild zu Bild: Holzlamellen, Trogrippen, Blätter,
   Deckenkanten, ferne Schilder und Staubpunkte sind aus der Ferne schmaler als ein Bildpunkt. Neu verrechnet
   `src/core/temporal.ts` jedes Bild mit den vorangehenden (zeitliche Glättung über die Tiefe, Stufen Mittel bis Ultra).
