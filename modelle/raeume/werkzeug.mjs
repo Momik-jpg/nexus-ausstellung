@@ -62,6 +62,8 @@ export function quader(w, h, d, fase = Math.min(0.012, Math.min(w, h, d) * 0.22)
 export const zylinder = (r, h, n = 20, r2 = r) => new THREE.CylinderGeometry(r2, r, h, n, Math.max(1, Math.ceil(h / 0.9)));
 export const kugel = (r, n = 16) => new THREE.SphereGeometry(r, n, Math.ceil(n * 0.7));
 export const drehteil = (punkte, n = 24) => new THREE.LatheGeometry(punkte.map(([r, y]) => new THREE.Vector2(r, y)), n);
+/** Zifferblatt mit mehreren Ringen: Das Licht sitzt in den Eckpunkten, eine einzelne Mitte unter der Zeigernabe färbte alles dunkel */
+export const zifferblatt = (R, d, n = 48) => drehteil([[0, d / 2], ...[0.09, 0.14, 0.3, 0.5, 0.75, 1].map((k) => [R * k, d / 2]), [R, -d / 2]].reverse(), n);
 export const ring = (R, r, n = 32, m = 8, bogen = Math.PI * 2) => new THREE.TorusGeometry(R, r, m, n, bogen);
 export function rohr(punkte, r, n = 8, seg = punkte.length * 5, zu = false) {
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(punkte.map((p) => new THREE.Vector3(...p)), zu, 'centripetal'), seg, r, n, zu);

@@ -2,7 +2,7 @@
 // Pflanztröge mit Wandleuchte, die an jedem Wandstück stehen. Weltkoordinaten: Gang x = ±5, z = 14 bis -82, Decke 9,4.
 import * as M from './moebel.mjs';
 import { pflanzen } from './pflanzen.mjs';
-import { Raum, drehteil, leiste, quader, ring, rohr, zylinder } from './werkzeug.mjs';
+import { Raum, drehteil, leiste, quader, ring, rohr, zifferblatt, zylinder } from './werkzeug.mjs';
 
 export const HALLE = { x: 5, z0: 14, z1: -82, h: 9.4, tor: 5.4, schlitz: 0.45, raeume: 11 };
 export const raumLage = (i) => ({ seite: i % 2 === 0 ? -1 : 1, z: -7 * i });
@@ -64,7 +64,7 @@ function einrichten(r, z0, z1, H) {
   });
   // Uhr über dem Portal
   r.bei(0, 8.42, z0 - 0.02, Math.PI, () => {
-    r.teil('matt', M.SCHWARZ, zylinder(0.5, 0.07, 48), 0, 0, 0.035, [Q, 0, 0]); r.teil('metall', M.MESSING, ring(0.5, 0.02, 52, 8), 0, 0, 0.07); r.teil('matt', '#efe9dc', zylinder(0.46, 0.012, 48), 0, 0, 0.072, [Q, 0, 0]);
+    r.teil('matt', M.SCHWARZ, zylinder(0.5, 0.07, 48), 0, 0, 0.035, [Q, 0, 0]); r.teil('metall', M.MESSING, ring(0.5, 0.02, 52, 8), 0, 0, 0.07); r.teil('matt', '#efe9dc', zifferblatt(0.46, 0.012), 0, 0, 0.072, [Q, 0, 0]);
     for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; r.teil('matt', M.SCHWARZ, quader(0.022, i % 3 ? 0.06 : 0.11, 0.008, 0), Math.sin(a) * 0.38, Math.cos(a) * 0.38, 0.08, [0, 0, -a]); }
     r.teil('matt', M.SCHWARZ, quader(0.028, 0.25, 0.008, 0), 0.075, 0.075, 0.088, [0, 0, -0.785]); r.teil('matt', M.SCHWARZ, quader(0.02, 0.36, 0.008, 0), -0.12, 0.1, 0.098, [0, 0, 0.9]); r.teil('metall', M.MESSING, zylinder(0.025, 0.03, 16), 0, 0, 0.09, [Q, 0, 0]);
   });

@@ -1,7 +1,7 @@
 // Kleinteile und Requisiten der Räume 01 bis 11: alles, was einen Raum benutzt und bewohnt aussehen lässt.
 // Je Raum eine Funktion, die nach der Grundausstattung läuft. Freie Stellen: Grundriss aus raeume1.mjs/raeume2.mjs
 // und den Exponaten; nichts steht vor einem Exponat oder im Weg vom Eingang zur Tafel.
-import { H, drehteil, kugel, platte, quader, ring, rohr, zufall, zylinder } from './werkzeug.mjs';
+import { H, drehteil, kugel, platte, quader, ring, rohr, zifferblatt, zufall, zylinder } from './werkzeug.mjs';
 import * as M from './moebel.mjs';
 const { HINTEN, KUPFER, MESSING, NUSS, EICHE, SCHWARZ, SEITE, STAHL, WEISS } = M;
 const Q = Math.PI / 2;
@@ -277,11 +277,11 @@ export const DETAILS = {
     M.schachtel(r, -5.45, 0, -1.75, 0.42, 0.32, 0.4, f[0]); M.schachtel(r, -5.44, 0.322, -1.77, 0.4, 0.26, 0.38, f[3]); M.schachtel(r, -4.95, 0, -1.7, 0.4, 0.3, 0.38, f[2]);
     r.bei(0, 0, HINTEN, 0, () => { // Gerahmte Pläne über dem Gesims
       [[-1.5, 5, 0.9], [-0.35, 14, 0.9], [0.8, 10, 0.9]].forEach(([x, n, w]) => M.bild(r, n, x, 4.75, w, 1.05, '#6d4d34'));
-      r.teil('holz', '#6d4d34', drehteil([[0, 0], [0.36, 0], [0.38, 0.03], [0.33, 0.07], [0.3, 0.05]], 40), 5.0, 4.75, 0.01, [Q, 0, 0]); r.teil('matt', '#efe6d0', zylinder(0.305, 0.01, 40), 5.0, 4.75, 0.055, [Q, 0, 0]); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; r.teil('matt', SCHWARZ, quader(0.014, i % 3 ? 0.035 : 0.06, 0.003, 0), 5 + Math.sin(a) * 0.255, 4.75 + Math.cos(a) * 0.255, 0.0615, [0, 0, -a]); } r.teil('matt', SCHWARZ, quader(0.016, 0.16, 0.003, 0), 5.05, 4.8, 0.064, [0, 0, -0.8]); r.teil('matt', SCHWARZ, quader(0.011, 0.23, 0.003, 0), 4.955, 4.85, 0.067, [0, 0, 0.42]); });
+      r.teil('holz', '#6d4d34', drehteil([[0, 0], [0.36, 0], [0.38, 0.03], [0.33, 0.07], [0.3, 0.05]], 40), 5.0, 4.75, 0.01, [Q, 0, 0]); r.teil('matt', '#efe6d0', zifferblatt(0.305, 0.01), 5.0, 4.75, 0.055, [Q, 0, 0]); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; r.teil('matt', SCHWARZ, quader(0.014, i % 3 ? 0.035 : 0.06, 0.003, 0), 5 + Math.sin(a) * 0.255, 4.75 + Math.cos(a) * 0.255, 0.0615, [0, 0, -a]); } r.teil('matt', SCHWARZ, quader(0.016, 0.16, 0.003, 0), 5.05, 4.8, 0.064, [0, 0, -0.8]); r.teil('matt', SCHWARZ, quader(0.011, 0.23, 0.003, 0), 4.955, 4.85, 0.067, [0, 0, 0.42]); });
     wand(r, 'rechts', -5.75, () => heizkoerper(r, 0, 10, 0.68, '#c9c2b1'));
     // Schreibtisch: Stempel, Tintenfass, Lupe liegt schon da; Karteikasten
     r.bei(4.95, 0, -4.2, -Q, () => { for (let i = 0; i < 3; i++) { r.teil('holz', NUSS, drehteil([[0.018, 0], [0.018, 0.02], [0.008, 0.035], [0.015, 0.07], [0, 0.08]], 14), 0.36 + i * 0.06, 0.8, -0.28); r.teil('matt', '#7a2e26', quader(0.034, 0.008, 0.034, 0.001), 0.36 + i * 0.06, 0.801, -0.28); } r.bei(-0.22, 0.795, -0.24, 0.1, () => { r.teil('holz', '#7d5a3d', quader(0.3, 0.1, 0.2, 0.006), 0, 0.05, 0); for (let i = 0; i < 9; i++) r.teil('matt', i % 3 ? '#efe6d0' : '#d9b98a', quader(0.26, 0.07, 0.003, 0), 0, 0.12, -0.075 + i * 0.018, [-0.1, 0, 0]); }); tasse(r, 0.42, 0.795, 0.22, '#35503f', 0.8); });
-    for (const s of [-1, 1]) r.bei(0, 0, HINTEN, 0, () => { const x = s * 5.55; r.teil('metall', MESSING, drehteil([[0, 0], [0.06, 0], [0.05, 0.014], [0, 0.014]], 18), x, 3.0, 0.06, [Q, 0, 0]); r.teil('metall', MESSING, rohr([[x, 3.0, 0.07], [x, 2.95, 0.17], [x, 3.05, 0.22]], 0.009)); r.teil('glanz', '#2f7a55', drehteil([[0.1, 0], [0.085, 0.05], [0.03, 0.1], [0, 0.1]], 20), x, 3.02, 0.22); r.teil('glimm', '#ffe2b0', kugel(0.03, 10), x, 3.03, 0.22); r.lampe([x, 2.97, 0.26], '#ffdca4', 2, 0.06); });
+    for (const s of [-1, 1]) r.bei(0, 0, HINTEN, 0, () => { const x = s * 5.55; r.teil('metall', MESSING, drehteil([[0, 0], [0.06, 0], [0.05, 0.014], [0, 0.014]], 18), x, 3.0, 0.06, [Q, 0, 0]); r.teil('metall', MESSING, rohr([[x, 3.0, 0.07], [x, 2.95, 0.17], [x, 3.05, 0.22]], 0.009)); r.teil('glanz', '#2f7a55', drehteil([[0.1, 0], [0.085, 0.05], [0.03, 0.1], [0, 0.1]], 20), x, 3.02, 0.22); r.teil('glimm', '#ffe2b0', kugel(0.03, 10), x, 3.03, 0.22); r.lampe([x, 2.93, 0.27], '#ffdca4', 2, 0.03); });
   },
 
   /** Kostümstange, Mond und Sterne am Seil, Leiter, Sandsäcke, Notenpult, Klebeband auf der Bühne */
