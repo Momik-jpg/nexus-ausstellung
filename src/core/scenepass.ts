@@ -9,6 +9,7 @@
 // Die Verdeckung (GTAO) liest die Tiefe dieses Durchgangs, statt die ganze Szene ein weiteres Mal zu zeichnen.
 import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
+import { BROKEN_GLSL } from './calm';
 
 export class ScenePass extends Pass {
   private readonly scene: THREE.Scene;
@@ -34,7 +35,19 @@ export class ScenePass extends Pass {
     this.copy = new THREE.ShaderMaterial({
       uniforms: { tDiffuse: { value: null } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main() { gl_FragColor = texture2D(tDiffuse, vUv); }',
+      // Ungültige Bildpunkte durch den Mittelwert ihrer gültigen Nachbarn ersetzen, bevor das Leuchten sie verbreitet
+      fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv; ${BROKEN_GLSL}
+        void main() {
+          gl_FragColor = texture2D(tDiffuse, vUv);
+          if (broken(gl_FragColor.rgb)) {
+            ivec2 at = ivec2(gl_FragCoord.xy), top = textureSize(tDiffuse, 0) - 1; vec4 sum = vec4(0.0);
+            for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+              vec3 c = texelFetch(tDiffuse, clamp(at + ivec2(x, y), ivec2(0), top), 0).rgb;
+              if (!broken(c)) sum += vec4(c, 1.0);
+            }
+            gl_FragColor = vec4(sum.rgb / max(sum.a, 1.0), 1.0);
+          }
+        }`,
       depthTest: false, depthWrite: false, toneMapped: false
     });
     this.quad = new FullScreenQuad(this.copy);

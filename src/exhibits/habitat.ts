@@ -20,7 +20,7 @@ export function inGameLight<T extends THREE.MeshStandardMaterial>(m: T, block = 
       ${block
     ? 'vec3 gW = gN * gN; float gS = gW.x * 0.6 + gW.z * 0.8 + gW.y * (gN.y > 0.0 ? 1.0 : 0.5);'
     : 'float gS = min(1.0, 0.4 + 0.6 * (max(0.0, dot(gN, normalize(vec3(0.2, 1.0, 0.7)))) + max(0.0, dot(gN, normalize(vec3(-0.2, 1.0, -0.7))))));'}
-      vec3 gC = pow(pow(diffuseColor.rgb, vec3(1.0 / 2.2)) * gS, vec3(2.2)) + totalEmissiveRadiance;
+      vec3 gC = pow(max(pow(max(diffuseColor.rgb, 0.0), vec3(1.0 / 2.2)) * gS, 0.0), vec3(2.2)) + totalEmissiveRadiance;
       outgoingLight = mix(outgoingLight, gC, uGame);
     }
     #include <opaque_fragment>`);

@@ -166,7 +166,7 @@ export async function createMaterials(texSize: number, small: boolean, anisotrop
   // Streifend gesehen wird Glas dichter: So bleiben Ränder von Glocken, Bechern und Scheiben lesbar
   glass.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
-      float rand = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);
+      float rand = pow(max(1.0 - abs(dot(normal, normalize(vViewPosition))), 0.0), 2.5);
       outgoingLight += vec3(0.10, 0.12, 0.115) * rand;
       diffuseColor.a = min(0.8, diffuseColor.a + 0.35 * rand);
       #include <opaque_fragment>`);

@@ -7,6 +7,7 @@
 // damit nichts nachzieht. Läuft nach der Tonwertanpassung: Dort überstrahlt eine helle Lampe die Mittelung nicht.
 import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
+import { BROKEN_GLSL } from './calm';
 
 /** Halton-Folge (Basen 2 und 3): verteilt die Versätze gleichmässig im Bildpunkt */
 function halton(i: number, base: number): number {
@@ -45,6 +46,7 @@ export class TemporalPass extends Pass {
       fragmentShader: /* glsl */ `
         uniform sampler2D tNow, tPast; uniform highp sampler2D tDepth;
         uniform mat4 uToPast; uniform float uKeep; varying vec2 vUv;
+        ${BROKEN_GLSL}
         vec3 toY(vec3 c) { return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
         vec3 toRgb(vec3 c) { float t = c.x - c.z; return vec3(t + c.y, c.x + c.z, t - c.y); }
         // Bikubisch (Catmull-Rom) in fünf Zugriffen: Das verschobene Vorbild wird beim Gehen nicht mit jedem Bild weicher
@@ -77,6 +79,8 @@ export class TemporalPass extends Pass {
           if (keep <= 0.0) { gl_FragColor = vec4(toRgb(now), 1.0); return; }
           float moved = length((uv - vUv) * size);
           vec3 old = toY(moved < 0.01 ? texelFetch(tPast, at, 0).rgb : past(uv, size));
+          // Ein ungültiger Wert in der Vorgeschichte bliebe sonst für immer stehen
+          if (broken(old)) old = now;
           // Auf den Farbbereich der Umgebung begrenzen (Mittelwert ± Streuung, nie weiter als Minimum und Maximum)
           m1 /= 9.0; vec3 dev = sqrt(max(m2 / 9.0 - m1 * m1, 0.0)) * 1.25;
           lo = max(lo, min(m1 - dev, now)); hi = min(hi, max(m1 + dev, now));

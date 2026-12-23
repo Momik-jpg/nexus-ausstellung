@@ -19,7 +19,7 @@ import { GpuTimer } from './core/gputimer';
 import { Director } from './core/director';
 import { bayAt, type Obstacle } from './core/walk';
 import { Ambience } from './core/audio';
-import { calmHighlights } from './core/calm';
+import { BROKEN_GLSL, calmHighlights } from './core/calm';
 import { createMaterials } from './world/materials';
 import { buildHall, setDustPixelRatio, type Bay } from './world/hall';
 import { preloadModels } from './world/models';
@@ -214,6 +214,9 @@ export async function startEngine(o: EngineOptions): Promise<Engine> {
   // und werfen darum weiterhin keine Verdeckung. Erst ohne Vorgabe bauen, dann umstellen (r180 stürzt sonst ab).
   gtao.setGBuffer(scenePass.depthTexture);
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.5, 0.95);
+  // Auch hinter der Umgebungsverdeckung darf kein ungültiger Bildpunkt ins Leuchten geraten (siehe BROKEN_GLSL)
+  bloom.materialHighPassFilter.fragmentShader = BROKEN_GLSL + bloom.materialHighPassFilter.fragmentShader
+    .replace('float v = luminance', 'if (broken(texel.rgb)) texel = vec4(0.0);\n\t\t\tfloat v = luminance');
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const temporal = new TemporalPass(camera, scenePass.depthTexture);

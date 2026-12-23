@@ -35,7 +35,7 @@ export function createShaftMaterial(color: THREE.ColorRepresentation, intensity:
       void main() {
         vec3 V = normalize(cameraPosition - vWorld);
         float facing = abs(dot(normalize(vNormalW), V));
-        float core = pow(facing, 2.2);
+        float core = pow(max(facing, 0.0), 2.2);
         float fadeFloor = smoothstep(0.0, 0.45, vH);
         float fadeTop = 1.0 - smoothstep(0.92, 1.0, vH);
         vec3 q = vWorld * vec3(0.9, 0.35, 0.9) + vec3(0.0, -uTime * 0.12, uTime * 0.05);

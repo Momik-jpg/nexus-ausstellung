@@ -31,7 +31,7 @@ function traceMaterial(): THREE.ShaderMaterial {
         float a = d1 < d2 ? atan(c1.y, c1.x) : atan(c2.y, c2.x);
         float line = smoothstep(0.075, 0.02, d);
         float along = a * 2.0 + (id.x + id.y) * 1.7;
-        float flow = pow(0.5 + 0.5 * sin(along * 3.0 - uTime * (2.0 + uHeat * 10.0)), 6.0);
+        float flow = pow(max(0.5 + 0.5 * sin(along * 3.0 - uTime * (2.0 + uHeat * 10.0)), 0.0), 6.0);
         float edge = smoothstep(0.0, 0.08, min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y)));
         vec3 cool = vec3(0.12, 0.05, 0.02);
         vec3 hot = mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.86, 0.62), flow);
